@@ -1,11 +1,6 @@
 import AppKit
 import QuartzCore
 
-extension NSToolbarItem.Identifier {
-    static let toggleDocumentSidebar = NSToolbarItem.Identifier("local.yfff.Serein.toggleDocumentSidebar")
-    static let titlebarTabs = NSToolbarItem.Identifier("local.yfff.Serein.titlebarTabs")
-}
-
 private final class DocumentSidebarButton: NSButton {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -19,7 +14,7 @@ private final class DocumentSidebarButton: NSButton {
     }
 }
 
-final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindowDelegate {
+final class MainWindowController: NSWindowController, NSWindowDelegate {
     private struct WindowChromeState: Equatable {
         let tabPresentationMode: TabPresentationMode
         let tabsOnRight: Bool
@@ -58,10 +53,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     let documentStore: DocumentStore
     let windowID: UUID
     private let splitViewController: SplitViewController
-    private let toolbar = NSToolbar(identifier: "MainToolbar")
-    private let sidebarToggleItem = NSToolbarItem(itemIdentifier: .toggleDocumentSidebar)
+    private let titlebarAccessory = NSTitlebarAccessoryViewController()
     private let sidebarToggleButton = DocumentSidebarButton(title: "", target: nil, action: nil)
-    private let titlebarTabsItem = NSToolbarItem(itemIdentifier: .titlebarTabs)
     private var allowsTerminationWithoutPrompt = false
     private var demoModeSnapshot: DemoModeSnapshot?
     private var immersiveModeSnapshot: ImmersiveModeSnapshot?
@@ -72,6 +65,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     private var tabTransfer: TabTransfer?
     var shouldCloseHandler: ((MainWindowController) -> Bool)?
     var didCloseHandler: ((MainWindowController) -> Void)?
+    var onWindowActivationRequested: ((UUID) -> Void)?
 
     init(documentStore: DocumentStore, windowID: UUID) {
         self.documentStore = documentStore
@@ -81,8 +75,6 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
 
         window.title = "Serein"
         window.setContentSize(Self.defaultContentSize)
-        // A separate frame minimum would make AppKit raise the content minimum
-        // when the compact toolbar is attached.
         window.contentMinSize = Self.minimumWindowSize
         window.minFullScreenContentSize = Self.minimumWindowSize
         window.center()
@@ -91,11 +83,6 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.collectionBehavior.insert(.fullScreenAllowsTiling)
         window.tabbingMode = .disallowed
-        toolbar.displayMode = .iconOnly
-        toolbar.allowsUserCustomization = false
-        toolbar.showsBaselineSeparator = false
-        toolbar.centeredItemIdentifier = nil
-        window.toolbarStyle = .unifiedCompact
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -128,8 +115,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
             self?.handlePresentationShortcut(event) ?? false
         }
         window.delegate = self
-        toolbar.delegate = self
-        configureSidebarToggleItem()
+        configureTitlebarChrome()
         shouldCascadeWindows = true
         splitViewController.verticalTabsViewController.onCloseSessionRequested = { [weak self] sessionID in
             self?.requestCloseSession(sessionID)
@@ -137,6 +123,11 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         splitViewController.titlebarTabsController.onCloseSessionRequested = { [weak self] sessionID in
             self?.requestCloseSession(sessionID)
         }
+        let activateWindow: (UUID) -> Void = { [weak self] windowID in
+            self?.onWindowActivationRequested?(windowID)
+        }
+        splitViewController.verticalTabsViewController.onWindowActivationRequested = activateWindow
+        splitViewController.titlebarTabsController.onWindowActivationRequested = activateWindow
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleDocumentStoreDidChange),
@@ -192,17 +183,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         }
     }
 
-    private func configureTitlebarTabsItemIfNeeded() {
-        updateTitlebarTabsAvailableWidth()
-        let tabsView = splitViewController.titlebarTabsController.view
-        titlebarTabsItem.label = ""
-        titlebarTabsItem.paletteLabel = ""
-        titlebarTabsItem.view = tabsView
-        titlebarTabsItem.isBordered = false
-        titlebarTabsItem.visibilityPriority = .high
-    }
-
-    private func configureSidebarToggleItem() {
+    private func configureTitlebarChrome() {
         sidebarToggleButton.identifier = NSUserInterfaceItemIdentifier("toggleDocumentSidebar")
         sidebarToggleButton.isBordered = false
         sidebarToggleButton.bezelStyle = .regularSquare
@@ -216,12 +197,24 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
             sidebarToggleButton.widthAnchor.constraint(equalToConstant: 28),
             sidebarToggleButton.heightAnchor.constraint(equalToConstant: 26),
         ])
-        sidebarToggleItem.label = L10n.text("Document Sidebar", "文档侧栏")
-        sidebarToggleItem.paletteLabel = sidebarToggleItem.label
-        sidebarToggleItem.view = sidebarToggleButton
-        sidebarToggleItem.isBordered = false
-        // Keep the layout switch reachable before tabs enter the overflow menu.
-        sidebarToggleItem.visibilityPriority = .user
+        // A native titlebar accessory uses the compact window titlebar height
+        // without the toolbar's extra padding or invisible mouse-event region.
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 32))
+        container.identifier = NSUserInterfaceItemIdentifier("titlebarChrome")
+        let tabsView = splitViewController.titlebarTabsController.view
+        tabsView.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(sidebarToggleButton)
+        container.addSubview(tabsView)
+        NSLayoutConstraint.activate([
+            sidebarToggleButton.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            sidebarToggleButton.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            tabsView.leadingAnchor.constraint(equalTo: sidebarToggleButton.trailingAnchor, constant: 16),
+            tabsView.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+        ])
+        titlebarAccessory.layoutAttribute = .right
+        titlebarAccessory.view = container
+        updateTitlebarChromeLayout()
+        window?.addTitlebarAccessoryViewController(titlebarAccessory)
     }
 
     @objc
@@ -248,7 +241,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         sidebarToggleButton.refreshChromeColors()
     }
 
-    private func updateTitlebarTabsAvailableWidth() {
+    private func updateTitlebarChromeLayout() {
         guard let window else { return }
         let buttonEdge = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
             .compactMap { window.standardWindowButton($0) }
@@ -256,10 +249,15 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
             .map { $0.convert($0.bounds, to: nil).maxX }
             .max() ?? 0
         let leadingInset = max(buttonEdge + 16, 16)
-        // Reserve the persistent toggle and native spacing before sizing tabs.
+        // A right accessory's width determines its left edge. Size it with the
+        // window so the toggle stays beside the traffic lights in both modes.
+        let accessoryWidth = max(window.frame.width - leadingInset, 1)
+        titlebarAccessory.view.setFrameSize(NSSize(
+            width: accessoryWidth, height: titlebarAccessory.view.frame.height
+        ))
         let trailingInset: CGFloat = 20 + 28 + 16
         splitViewController.titlebarTabsController.setAvailableWidth(
-            max(window.frame.width - leadingInset - trailingInset, 1)
+            max(accessoryWidth - trailingInset, 1)
         )
     }
 
@@ -297,8 +295,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
             !state.isOverviewPresentationActive
 
         splitViewController.titlebarTabsController.setTabsStripVisible(shouldShowTitlebarTabs)
-        synchronizeWindowToolbar(isVisible: !state.isDemoModeEnabled)
-        synchronizeTitlebarTabsItem(isVisible: shouldShowTitlebarTabs)
+        titlebarAccessory.view.isHidden = state.isDemoModeEnabled
+        updateTitlebarChromeLayout()
         splitViewController.setTitlebarRegionVisible(shouldShowTitlebarTabs)
         startTabTransferIfReady()
     }
@@ -526,41 +524,6 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         transfer.panel.orderOut(nil)
     }
 
-    private func synchronizeWindowToolbar(isVisible: Bool) {
-        guard let window else { return }
-
-        if isVisible {
-            if window.toolbar !== toolbar {
-                window.toolbar = toolbar
-            }
-            window.toolbarStyle = .unifiedCompact
-            if toolbar.items.contains(where: { $0.itemIdentifier == .toggleDocumentSidebar }) == false {
-                toolbar.insertItem(withItemIdentifier: .toggleDocumentSidebar, at: 0)
-            }
-            return
-        }
-
-        window.toolbar = nil
-    }
-
-    private func synchronizeTitlebarTabsItem(isVisible: Bool) {
-        let itemIndex = toolbar.items.firstIndex(where: { $0.itemIdentifier == .titlebarTabs })
-
-        if isVisible {
-            configureTitlebarTabsItemIfNeeded()
-            if itemIndex == nil {
-                toolbar.insertItem(withItemIdentifier: .titlebarTabs, at: toolbar.items.count)
-            }
-            toolbar.centeredItemIdentifier = nil
-            return
-        }
-
-        toolbar.centeredItemIdentifier = nil
-        if let itemIndex {
-            toolbar.removeItem(at: itemIndex)
-        }
-    }
-
     private func refreshWindowTitle() {
         guard let window else { return }
         let state: WindowTitleState
@@ -574,25 +537,6 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         window.title = state.title
         window.representedURL = state.representedURL
         window.representedFilename = state.representedURL?.path ?? ""
-    }
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleDocumentSidebar, .titlebarTabs]
-    }
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        []
-    }
-
-    func toolbar(
-        _ toolbar: NSToolbar,
-        itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
-        willBeInsertedIntoToolbar flag: Bool
-    ) -> NSToolbarItem? {
-        if itemIdentifier == .toggleDocumentSidebar { return sidebarToggleItem }
-        guard itemIdentifier == .titlebarTabs else { return nil }
-        configureTitlebarTabsItemIfNeeded()
-        return titlebarTabsItem
     }
 
     func fitReaderToWidth() {
@@ -844,21 +788,21 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
-        updateTitlebarTabsAvailableWidth()
+        updateTitlebarChromeLayout()
         guard let snapshot = demoModeSnapshot else { return }
         demoModeSnapshot = nil
         restoreDemoMode(from: snapshot)
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
-        updateTitlebarTabsAvailableWidth()
+        updateTitlebarChromeLayout()
         guard demoModeSnapshot != nil else { return }
         scheduleDemoFitToPage()
     }
 
     func windowDidResize(_ notification: Notification) {
         cancelTabTransfer()
-        updateTitlebarTabsAvailableWidth()
+        updateTitlebarChromeLayout()
     }
 
     func installPlainShortcutHandler(_ handler: @escaping (NSEvent, NSWindow) -> Bool) {

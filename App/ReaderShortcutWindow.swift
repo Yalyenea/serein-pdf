@@ -91,6 +91,8 @@ final class ReaderShortcutWindow: NSWindow {
         guard event.type == .leftMouseDown,
               event.clickCount == 1,
               toolbar == nil,
+              // Native titlebar accessories handle their own controls and background dragging.
+              titlebarAccessoryViewControllers.allSatisfy({ $0.view.isHiddenOrHasHiddenAncestor }),
               styleMask.contains(.fullSizeContentView),
               styleMask.contains(.fullScreen) == false,
               isMovable else {

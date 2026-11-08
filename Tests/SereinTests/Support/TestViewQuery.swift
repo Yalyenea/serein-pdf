@@ -2,6 +2,19 @@ import AppKit
 @testable import Serein
 
 @MainActor
+func titlebarChromeView(in window: NSWindow?) -> NSView? {
+    window?.titlebarAccessoryViewControllers.first {
+        $0.view.identifier?.rawValue == "titlebarChrome"
+    }?.view
+}
+
+@MainActor
+func documentSidebarButton(in window: NSWindow?) -> NSButton? {
+    guard let chrome = titlebarChromeView(in: window) else { return nil }
+    return findView(identifier: "toggleDocumentSidebar", in: chrome) as? NSButton
+}
+
+@MainActor
 func waitForChromeLayout(in window: NSWindow?, timeout: TimeInterval = 1.5) -> Bool {
     guard let split = window?.contentViewController as? SplitViewController else { return true }
     let deadline = Date(timeIntervalSinceNow: timeout)

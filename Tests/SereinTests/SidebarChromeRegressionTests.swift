@@ -102,9 +102,9 @@ final class SidebarChromeRegressionTests: XCTestCase {
             window.setContentSize(NSSize(width: width, height: 500))
             settle(window)
             XCTAssertTrue(tabs.view.window === window,
-                          "Window width \(window.frame.width), strip \(tabs.preferredContentSize.width), visible toolbar items \(window.toolbar?.visibleItems?.count ?? 0)")
+                          "Window width \(window.frame.width), strip \(tabs.preferredContentSize.width)")
             XCTAssertLessThan(tabs.preferredContentSize.width, window.frame.width)
-            XCTAssertNil(window.toolbar?.centeredItemIdentifier)
+            XCTAssertNil(window.toolbar)
             if width == 1100 {
                 XCTAssertGreaterThan(tabs.preferredContentSize.width, 760)
             }
@@ -115,9 +115,16 @@ final class SidebarChromeRegressionTests: XCTestCase {
                 .max() ?? 0
             XCTAssertGreaterThan(stripFrame.minX, trafficLightEdge)
             XCTAssertLessThanOrEqual(stripFrame.maxX, window.frame.width)
-            let item = try XCTUnwrap(window.toolbar?.items.first { $0.itemIdentifier == .titlebarTabs })
-            XCTAssertFalse(item.isBordered)
-            XCTAssertEqual(item.view?.fittingSize.width ?? 0, tabs.preferredContentSize.width, accuracy: 0.5)
+            XCTAssertEqual(tabs.view.layer?.borderWidth ?? 0, 0)
+            XCTAssertEqual(tabs.view.frame.width, tabs.preferredContentSize.width, accuracy: 0.5)
+            let chrome = try XCTUnwrap(titlebarChromeView(in: window))
+            XCTAssertTrue(tabs.view.isDescendant(of: chrome))
+            XCTAssertLessThanOrEqual((window.contentView?.bounds.maxY ?? 0) - window.contentLayoutRect.maxY, 36)
+            let pdfView = split.readerViewController.pdfView
+            let pdfFrame = pdfView.convert(pdfView.bounds, to: nil)
+            let button = try XCTUnwrap(documentSidebarButton(in: window))
+            XCTAssertLessThan(pdfFrame.maxY, stripFrame.minY)
+            XCTAssertLessThan(pdfFrame.maxY, button.convert(button.bounds, to: nil).minY)
         }
         _ = store.newBlankTab()
         settle(window)
@@ -133,15 +140,15 @@ final class SidebarChromeRegressionTests: XCTestCase {
             let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
             window.setContentSize(NSSize(width: 560, height: 500))
             settle(window)
-            let toolbar = try XCTUnwrap(window.toolbar)
-            let item = try XCTUnwrap(toolbar.items.first)
-            XCTAssertEqual(item.itemIdentifier.rawValue, "local.yfff.Serein.toggleDocumentSidebar")
-            let button = try XCTUnwrap(item.view as? NSButton)
+            let chrome = try XCTUnwrap(titlebarChromeView(in: window))
+            let button = try XCTUnwrap(documentSidebarButton(in: window))
+            XCTAssertNil(window.toolbar)
             XCTAssertEqual(button.identifier?.rawValue, "toggleDocumentSidebar")
             XCTAssertEqual(button.frame.size.width, 28, accuracy: 0.5)
             // AppKit constraints measure content alignment, excluding button ornamentation.
             XCTAssertEqual(button.alignmentRect(forFrame: button.frame).height, 26, accuracy: 0.5)
-            XCTAssertTrue(toolbar.visibleItems?.contains(where: { $0 === item }) == true)
+            XCTAssertTrue(button.isDescendant(of: chrome))
+            XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
             let buttonFrame = button.convert(button.bounds, to: nil)
             let contentHeight = window.contentLayoutRect.height
             let windowID = controller.windowID
@@ -165,8 +172,15 @@ final class SidebarChromeRegressionTests: XCTestCase {
                     XCTAssertEqual(contentTop, window.contentView?.bounds.maxY ?? 0, accuracy: 0.5)
                 } else {
                     XCTAssertEqual(contentTop, window.contentLayoutRect.maxY, accuracy: 0.5)
+                    let pdfView = split.readerViewController.pdfView
+                    let pdfTop = pdfView.convert(pdfView.bounds, to: nil).maxY
+                    let tabsView = split.titlebarTabsController.view
+                    XCTAssertLessThan(pdfTop, tabsView.convert(tabsView.bounds, to: nil).minY)
+                    XCTAssertLessThan(pdfTop, button.convert(button.bounds, to: nil).minY)
                 }
-                XCTAssertTrue(toolbar.visibleItems?.contains(where: { $0 === item }) == true)
+                XCTAssertLessThanOrEqual((window.contentView?.bounds.maxY ?? 0) - window.contentLayoutRect.maxY, 36)
+                XCTAssertTrue(button.isDescendant(of: chrome))
+                XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
             }
         }
     }
@@ -200,8 +214,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
             controller.showWindow(nil)
             settle(window)
             let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
-            let item = try XCTUnwrap(window.toolbar?.items.first)
-            let button = try XCTUnwrap(item.view as? NSButton)
+            let button = try XCTUnwrap(documentSidebarButton(in: window))
             let buttonFrame = button.convert(button.bounds, to: nil)
             let widths = store.sidebarWidths(in: controller.windowID)
             let tabsItem = try XCTUnwrap(split.splitViewItems.first {
@@ -245,8 +258,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         defer { second.close(); first.close() }
         let firstVisible = store.isLeftSidebarVisible(in: first.windowID)
         let secondVisible = store.isLeftSidebarVisible(in: secondID)
-        let item = try XCTUnwrap(first.window?.toolbar?.items.first)
-        let button = try XCTUnwrap(item.view as? NSButton)
+        let button = try XCTUnwrap(documentSidebarButton(in: first.window))
 
         button.performClick(nil)
 
@@ -272,7 +284,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         settle(window)
         let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
         let sessionID = try XCTUnwrap(store.activeSessionID(in: controller.windowID))
-        let button = try XCTUnwrap(window.toolbar?.items.first?.view as? NSButton)
+        let button = try XCTUnwrap(documentSidebarButton(in: window))
 
         for mode in [TabPresentationMode.horizontalTitlebar, .verticalSidebar] {
             XCTAssertTrue(window.makeFirstResponder(split.readerViewController.pdfView))
@@ -458,7 +470,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
         let workspace = split.readerWorkspaceViewController
         let originalReader = try XCTUnwrap(workspace.readerViewController(for: .primary))
-        let button = try XCTUnwrap(window.toolbar?.items.first?.view as? NSButton)
+        let button = try XCTUnwrap(documentSidebarButton(in: window))
         controller.flushPendingReadingPositions()
         let originalPosition = store.session(for: original.id)?.lastReadPosition
 

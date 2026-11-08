@@ -76,6 +76,10 @@ final class VerticalTabsViewController: NSViewController {
     var onRevealInFinderRequested: ((UUID) -> Void)?
     var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
     private lazy var workspaceFooter = WorkspaceSelectorView(documentStore: documentStore, windowID: windowID, style: .sidebarFooter)
+    var onWindowActivationRequested: ((UUID) -> Void)? {
+        get { workspaceFooter.onWindowActivationRequested }
+        set { workspaceFooter.onWindowActivationRequested = newValue }
+    }
     private let emptyStateView = EmptyStateView(
         title: L10n.text("No Documents Open", "尚未打开文档"),
         detail: L10n.text("Press ⌘O to open a PDF", "按 ⌘O 打开 PDF")
@@ -366,7 +370,10 @@ final class VerticalTabsViewController: NSViewController {
                 isDirty: session.isDirty,
                 isContinuousReadingMember: continuousSessionSet.contains(session.id),
                 isContinuousReadingLeader: continuousLeaderID == session.id,
-                canStartContinuousReading: documentStore.canStartContinuousReadingFromSelection(in: windowID),
+                canStartContinuousReading: { [weak self] in
+                    guard let self else { return false }
+                    return self.documentStore.canStartContinuousReadingFromSelection(in: self.windowID)
+                },
                 dragPayload: session.isBlank
                     ? nil
                     : TabDragPayload(sourceWindowID: windowID, sessionID: session.id),
@@ -401,6 +408,9 @@ final class VerticalTabsViewController: NSViewController {
                 },
                 onMoveToWorkspaceMenu: { [weak self] sessionID in
                     self?.workspaceFooter.moveMenu(for: sessionID)
+                },
+                onMoveToWindowMenu: { [weak self] sessionID in
+                    self?.workspaceFooter.moveWindowMenu(for: sessionID)
                 }
             )
             if itemView === editingItem {
@@ -409,8 +419,7 @@ final class VerticalTabsViewController: NSViewController {
                     isTabSelected: selectedSessionIDs.contains(session.id),
                     isDirty: session.isDirty,
                     isContinuousReadingMember: continuousSessionSet.contains(session.id),
-                    isContinuousReadingLeader: continuousLeaderID == session.id,
-                    canStartContinuousReading: documentStore.canStartContinuousReadingFromSelection(in: windowID)
+                    isContinuousReadingLeader: continuousLeaderID == session.id
                 )
             }
             itemView.translatesAutoresizingMaskIntoConstraints = false

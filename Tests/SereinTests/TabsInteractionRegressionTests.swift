@@ -240,11 +240,69 @@ final class TabsInteractionRegressionTests: XCTestCase {
             let controller = makeTabsController(mode: mode, store: store)
             let window = host(controller, size: NSSize(width: 800, height: 480))
             defer { window.close() }
-            XCTAssertFalse(try continuousReadingMenuItem(in: controller.view, window: window).isEnabled)
+            XCTAssertNil(try continuousReadingMenuItem(in: controller.view, window: window))
 
             let second = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "tab-continuous-second"))
             store.selectSessions([first.id, blank.id, second.id], in: store.defaultWindowID)
-            XCTAssertTrue(try continuousReadingMenuItem(in: controller.view, window: window).isEnabled)
+            let start = try XCTUnwrap(continuousReadingMenuItem(in: controller.view, window: window))
+            XCTAssertTrue(start.isEnabled)
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(start.action), to: start.target, from: start))
+            XCTAssertEqual(store.continuousReadingSessionIDs(in: store.defaultWindowID), [first.id, second.id])
+
+            // The menu is requested from a row built while several PDFs were
+            // selected. Right-clicking a new row must clear that eligibility.
+            store.stopContinuousReading(in: store.defaultWindowID)
+            let third = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "tab-continuous-third"))
+            store.selectSessions([first.id, second.id], in: store.defaultWindowID)
+            let unselected: NSView?
+            if mode == .verticalSidebar {
+                unselected = findAllDescendants(of: VerticalTabItemView.self, in: controller.view)
+                    .first { $0.sessionID == third.id }
+            } else {
+                unselected = findAllDescendants(of: TitlebarTabItemView.self, in: controller.view)
+                    .first { $0.sessionID == third.id }
+            }
+            let item = try XCTUnwrap(unselected)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero,
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+            let menu = try XCTUnwrap(item.menu(for: event))
+            XCTAssertNil(menu.item(withTitle: "Start Continuous Reading"))
+            XCTAssertEqual(store.selectedSessionIDs(in: store.defaultWindowID), [third.id])
+            XCTAssertFalse(menu.items.last?.isSeparatorItem == true)
+        }
+    }
+
+    func testBothTabMenusCreateAWindowForTheClickedPDFAndRequestItBeShown() throws {
+        for mode in [TabPresentationMode.verticalSidebar, .horizontalTitlebar] {
+            let store = makeIsolatedDocumentStore()
+            let clicked = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "tab-menu-move-clicked"))
+            let remaining = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "tab-menu-move-remaining"))
+            store.setTabPresentationMode(mode)
+            let controller = MainWindowController(documentStore: store)
+            defer { controller.close() }
+            let window = try XCTUnwrap(controller.window)
+            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+            let item = try XCTUnwrap(mode == .verticalSidebar
+                ? split.verticalTabsViewController.tabItemView(for: clicked.id)
+                : split.titlebarTabsController.tabItemView(for: clicked.id))
+            var requestedWindowID: UUID?
+            controller.onWindowActivationRequested = { requestedWindowID = $0 }
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero,
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+            let menu = try XCTUnwrap(item.menu(for: event))
+            let spaces = try XCTUnwrap(menu.item(withTitle: "Move to Space")?.submenu)
+            XCTAssertEqual(spaces.items.map(\.title), ["New space"])
+            let windows = try XCTUnwrap(menu.item(withTitle: "Move to Window")?.submenu)
+            let create = try XCTUnwrap(windows.item(withTitle: "New window"))
+
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(create.action), to: create.target, from: create))
+
+            let destinationID = try XCTUnwrap(requestedWindowID)
+            XCTAssertNotEqual(destinationID, controller.windowID)
+            XCTAssertEqual(store.sessions(in: controller.windowID).map(\.id), [remaining.id])
+            XCTAssertEqual(store.sessions(in: destinationID).map(\.id), [clicked.id])
         }
     }
 
@@ -449,11 +507,11 @@ final class TabsInteractionRegressionTests: XCTestCase {
         XCTAssertTrue(scroll.documentVisibleRect.insetBy(dx: -1, dy: -1).contains(rect), "tab \(rect), viewport \(scroll.documentVisibleRect)", file: file, line: line)
     }
 
-    private func continuousReadingMenuItem(in root: NSView, window: NSWindow) throws -> NSMenuItem {
+    private func continuousReadingMenuItem(in root: NSView, window: NSWindow) throws -> NSMenuItem? {
         let item = try XCTUnwrap(selectedTab(in: root))
         let event = NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         let menu = try XCTUnwrap(item.menu(for: event))
-        return try XCTUnwrap(menu.item(withTitle: "Start Continuous Reading"))
+        return menu.item(withTitle: "Start Continuous Reading")
     }
 
     private func assertEditingColors(field: NSTextField, editor: NSTextView, appearance: NSAppearance) {

@@ -23,6 +23,11 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Use compact, flat tabs with regular text, a light selected background, and a bottom or left selection line. Reserve a solid titlebar region for horizontal tabs; collapse it in vertical mode so the PDF moves up beneath the window controls.
 - Animate visible PDF tabs and the active Space entry directly to their final positions in 200 ms. Continue from their current positions during rapid reversals, fade unmatched Space controls, and respect Reduce Motion.
 - Make `Cmd+Ctrl+L` enter immersive reading by hiding both sidebars and tabs; press it again while immersive to open both sidebars. Closing sidebars individually keeps horizontal tabs available.
+- Reduce the titlebar to 32 points while keeping 26-point horizontal tabs. Use a native titlebar accessory that adapts to the window width, keeps controls clear of the window buttons, and preserves native background dragging.
+
+### Tab menus
+- Show Start Continuous Reading only when at least two real PDFs are selected, excluding blank tabs. Recheck the selection after right-clicking another tab, and show Exit Continuous Reading only for tabs in the group.
+- Move the clicked PDF to another Space or open window from either tab layout. Always offer New space and New window; preserve the reading position, switch to a newly created Space, and bring the destination window forward. Hide move actions for blank tabs and revalidate destinations before acting.
 
 ### Spaces
 - Rename workspace controls to Spaces and replace the switcher menu with a compact themed panel. Keep the titlebar entry as the original group icon without a name or arrow.
@@ -32,6 +37,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Add a delete button to each Space row. Hide it while renaming or when only one Space remains; update its color with the current theme.
 
 ### Development
+- Validation (2026-11-08): targeted titlebar checks passed with 4 XCTest and 14 Swift Testing tests; targeted tab-menu checks passed with 2 XCTest and 4 Swift Testing tests. Coverage includes titlebar layout and dragging, immersive/demo visibility, continuous-reading eligibility, existing and new move destinations, reading-position preservation, and stale menus.
 - Validation (2026-11-08): two targeted XCTest regressions passed, covering three PDF tabs and two Spaces transferring to precomputed final positions without taking focus, stable endpoints after completion, and rapid sidebar reversals preserving the final state and preferred widths.
 - Validation (2026-10-30): complete `just test` passed with 720 XCTest tests (one publisher-PDF test skipped by default) and 250 Swift Testing tests in 22 suites. Rerunning the publisher-PDF test with the local fixture passed and validated 73 citation previews and reader navigation.
 - Use an optimized incremental Release build for `just install`, with a separate `.build/install` cache. Keep whole-module optimization for `just build`, `just install release`, `just dmg`, and `just ship`.

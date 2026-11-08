@@ -15,7 +15,7 @@ final class TitlebarTabItemView: NSView {
     private var isDirty: Bool
     private var isContinuousReadingMember: Bool
     private var isContinuousReadingLeader: Bool
-    private var canStartContinuousReading: Bool
+    private let canStartContinuousReading: () -> Bool
     private var onSelect: ((UUID, NSEvent.ModifierFlags) -> Void)?
     private var onAlternateSelect: ((UUID) -> Void)?
     private var onClose: ((UUID) -> Void)?
@@ -24,6 +24,7 @@ final class TitlebarTabItemView: NSView {
     private var onRevealInFinder: ((UUID) -> Void)?
     private var onOpenWithMenu: ((UUID) -> NSMenu?)?
     private var onMoveToWorkspaceMenu: ((UUID) -> NSMenu?)?
+    private var onMoveToWindowMenu: ((UUID) -> NSMenu?)?
     private var onStartContinuousReading: ((UUID) -> Void)?
     private var onExitContinuousReading: ((UUID) -> Void)?
     private var preEditTitle = ""
@@ -57,7 +58,7 @@ final class TitlebarTabItemView: NSView {
         isDirty: Bool,
         isContinuousReadingMember: Bool = false,
         isContinuousReadingLeader: Bool = false,
-        canStartContinuousReading: Bool = false,
+        canStartContinuousReading: @escaping () -> Bool = { false },
         dragPayload: TabDragPayload?,
         onSelect: @escaping (UUID, NSEvent.ModifierFlags) -> Void,
         onAlternateSelect: @escaping (UUID) -> Void,
@@ -68,7 +69,8 @@ final class TitlebarTabItemView: NSView {
         onOpenWithMenu: @escaping (UUID) -> NSMenu?,
         onStartContinuousReading: @escaping (UUID) -> Void,
         onExitContinuousReading: @escaping (UUID) -> Void,
-        onMoveToWorkspaceMenu: ((UUID) -> NSMenu?)? = nil
+        onMoveToWorkspaceMenu: ((UUID) -> NSMenu?)? = nil,
+        onMoveToWindowMenu: ((UUID) -> NSMenu?)? = nil
     ) {
         self.sessionID = sessionID
         self.isDirty = isDirty
@@ -83,6 +85,7 @@ final class TitlebarTabItemView: NSView {
         self.onRevealInFinder = onRevealInFinder
         self.onOpenWithMenu = onOpenWithMenu
         self.onMoveToWorkspaceMenu = onMoveToWorkspaceMenu
+        self.onMoveToWindowMenu = onMoveToWindowMenu
         self.onStartContinuousReading = onStartContinuousReading
         self.onExitContinuousReading = onExitContinuousReading
         super.init(frame: .zero)
@@ -252,9 +255,14 @@ final class TitlebarTabItemView: NSView {
             let moveItem = NSMenuItem(title: L10n.text("Move to Space", "移至空间"), action: nil, keyEquivalent: "")
             moveItem.submenu = workspaces
             menu.addItem(moveItem)
-            menu.addItem(.separator())
+        }
+        if let windows = onMoveToWindowMenu?(sessionID) {
+            let moveItem = NSMenuItem(title: L10n.text("Move to Window", "移至窗口"), action: nil, keyEquivalent: "")
+            moveItem.submenu = windows
+            menu.addItem(moveItem)
         }
         if let openWithMenu = onOpenWithMenu?(sessionID) {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
             let revealItem = NSMenuItem(
                 title: L10n.text("Reveal in Finder", "在访达中显示"),
                 action: #selector(handleRevealInFinder),
@@ -266,25 +274,24 @@ final class TitlebarTabItemView: NSView {
             let openWithItem = NSMenuItem(title: L10n.text("Open With", "打开方式"), action: nil, keyEquivalent: "")
             openWithItem.submenu = openWithMenu
             menu.addItem(openWithItem)
-            menu.addItem(.separator())
         }
-        let startItem = NSMenuItem(
-            title: L10n.text("Start Continuous Reading", "开始连续阅读"),
-            action: #selector(handleStartContinuousReading),
-            keyEquivalent: ""
-        )
-        startItem.target = self
-        startItem.isEnabled = canStartContinuousReading
-        menu.addItem(startItem)
-
-        let exitItem = NSMenuItem(
-            title: L10n.text("Exit Continuous Reading", "退出连续阅读"),
-            action: #selector(handleExitContinuousReading),
-            keyEquivalent: ""
-        )
-        exitItem.target = self
-        exitItem.isEnabled = isContinuousReadingMember || isContinuousReadingLeader
-        menu.addItem(exitItem)
+        // Right-clicking can replace the selection and rebuild tab views. Read
+        // eligibility now so this menu reflects that selection rather than an old row.
+        let canStart = canStartContinuousReading()
+        let canExit = isContinuousReadingMember || isContinuousReadingLeader
+        if (canStart || canExit), !menu.items.isEmpty { menu.addItem(.separator()) }
+        if canStart {
+            let item = NSMenuItem(title: L10n.text("Start Continuous Reading", "开始连续阅读"),
+                                  action: #selector(handleStartContinuousReading), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        if canExit {
+            let item = NSMenuItem(title: L10n.text("Exit Continuous Reading", "退出连续阅读"),
+                                  action: #selector(handleExitContinuousReading), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
         return menu
     }
 
@@ -366,15 +373,13 @@ final class TitlebarTabItemView: NSView {
 
     func updateState(
         isSelected: Bool, isTabSelected: Bool, isDirty: Bool,
-        isContinuousReadingMember: Bool, isContinuousReadingLeader: Bool,
-        canStartContinuousReading: Bool
+        isContinuousReadingMember: Bool, isContinuousReadingLeader: Bool
     ) {
         self.isSelected = isSelected
         self.isTabSelected = isTabSelected
         self.isDirty = isDirty
         self.isContinuousReadingMember = isContinuousReadingMember
         self.isContinuousReadingLeader = isContinuousReadingLeader
-        self.canStartContinuousReading = canStartContinuousReading
         dirtyIndicator.isHidden = !isDirty
         groupIndicator.isHidden = !(isContinuousReadingMember || isContinuousReadingLeader)
         contentStackView.edgeInsets.left = isContinuousReadingMember ? 12 : 9

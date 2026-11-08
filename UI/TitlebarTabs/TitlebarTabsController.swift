@@ -58,6 +58,10 @@ final class TitlebarTabsController: NSViewController {
     var onRevealInFinderRequested: ((UUID) -> Void)?
     var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
     private lazy var workspaceSelector = WorkspaceSelectorView(documentStore: documentStore, windowID: windowID)
+    var onWindowActivationRequested: ((UUID) -> Void)? {
+        get { workspaceSelector.onWindowActivationRequested }
+        set { workspaceSelector.onWindowActivationRequested = newValue }
+    }
     private let scrollView = TitlebarTabsScrollView()
     private let stackView = NSStackView()
     private let documentContainerView = NSView()
@@ -273,7 +277,10 @@ final class TitlebarTabsController: NSViewController {
                 isDirty: session.isDirty,
                 isContinuousReadingMember: continuousSessionSet.contains(session.id),
                 isContinuousReadingLeader: continuousLeaderID == session.id,
-                canStartContinuousReading: documentStore.canStartContinuousReadingFromSelection(in: windowID),
+                canStartContinuousReading: { [weak self] in
+                    guard let self else { return false }
+                    return self.documentStore.canStartContinuousReadingFromSelection(in: self.windowID)
+                },
                 dragPayload: session.isBlank
                     ? nil
                     : TabDragPayload(sourceWindowID: windowID, sessionID: session.id),
@@ -308,6 +315,9 @@ final class TitlebarTabsController: NSViewController {
                 },
                 onMoveToWorkspaceMenu: { [weak self] sessionID in
                     self?.workspaceSelector.moveMenu(for: sessionID)
+                },
+                onMoveToWindowMenu: { [weak self] sessionID in
+                    self?.workspaceSelector.moveWindowMenu(for: sessionID)
                 }
             )
             if itemView === editingItem {
@@ -316,8 +326,7 @@ final class TitlebarTabsController: NSViewController {
                     isTabSelected: selectedSessionIDs.contains(session.id),
                     isDirty: session.isDirty,
                     isContinuousReadingMember: continuousSessionSet.contains(session.id),
-                    isContinuousReadingLeader: continuousLeaderID == session.id,
-                    canStartContinuousReading: documentStore.canStartContinuousReadingFromSelection(in: windowID)
+                    isContinuousReadingLeader: continuousLeaderID == session.id
                 )
             }
             itemView.translatesAutoresizingMaskIntoConstraints = false

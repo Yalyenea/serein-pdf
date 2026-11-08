@@ -12,18 +12,18 @@ struct ImmersiveTabChromeTests {
         let (store, controller) = try makeController(sidebarsSwapped: sidebarsSwapped)
         defer { controller.close() }
         let split = try #require(controller.window?.contentViewController as? SplitViewController)
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
 
         controller.toggleImmersiveMode()
         for _ in 0..<3 {
             setOutlineVisible(true, store: store, swapped: sidebarsSwapped)
             controller.window?.layoutIfNeeded()
             #expect(controller.isImmersiveModeEnabled == false)
-            #expect(controller.window?.toolbar != nil)
+            #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
             #expect(split.titlebarTabsController.view.isHidden)
             setOutlineVisible(false, store: store, swapped: sidebarsSwapped)
             controller.window?.layoutIfNeeded()
-            #expect(controller.window?.toolbar != nil)
+            #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
             #expect(split.titlebarTabsController.view.isHidden)
         }
     }
@@ -34,7 +34,7 @@ struct ImmersiveTabChromeTests {
         defer { controller.close() }
         let split = try #require(controller.window?.contentViewController as? SplitViewController)
         store.setRightSidebarVisible(false)
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(!split.titlebarTabsController.view.isHidden)
         #expect(!controller.isImmersiveModeEnabled)
         controller.toggleImmersiveMode()
@@ -45,7 +45,7 @@ struct ImmersiveTabChromeTests {
         #expect(store.isLeftSidebarVisible)
         store.setLeftSidebarVisible(false)
         store.setRightSidebarVisible(true)
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(!split.titlebarTabsController.view.isHidden)
     }
 
@@ -58,7 +58,7 @@ struct ImmersiveTabChromeTests {
         let split = try #require(controller.window?.contentViewController as? SplitViewController)
         let reader = split.readerViewController
         reader.setAllPagesOverviewActive(true)
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(split.titlebarTabsController.view.isHidden)
 
         reader.setAllPagesOverviewActive(false)
@@ -78,9 +78,9 @@ struct ImmersiveTabChromeTests {
         #expect(store.isLeftSidebarVisible)
         store.setTabPresentationMode(.horizontalTitlebar)
         controller.window?.layoutIfNeeded()
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         _ = store.newBlankTab()
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
     }
 
     @Test(arguments: [false, true])
@@ -92,15 +92,15 @@ struct ImmersiveTabChromeTests {
             store.setRightSidebarVisible(true)
         }
         let split = try #require(controller.window?.contentViewController as? SplitViewController)
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(split.titlebarTabsController.view.isHidden == wasHidden)
 
         controller.toggleDemoMode()
-        #expect(controller.window?.toolbar == nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == true)
         controller.toggleDemoMode()
 
         #expect(store.isRightSidebarVisible)
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(split.titlebarTabsController.view.isHidden == wasHidden)
     }
 
@@ -111,12 +111,12 @@ struct ImmersiveTabChromeTests {
         store.setTabPresentationMode(.verticalSidebar)
         store.setRightSidebarVisible(false)
         store.setTabPresentationMode(.horizontalTitlebar)
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
 
         controller.toggleDemoMode()
-        #expect(controller.window?.toolbar == nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == true)
         controller.toggleDemoMode()
-        #expect(controller.window?.toolbar != nil)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(store.isLeftSidebarVisible == false)
         #expect(store.isRightSidebarVisible == false)
     }

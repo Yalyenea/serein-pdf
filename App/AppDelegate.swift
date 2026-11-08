@@ -541,6 +541,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controller.didCloseHandler = { [weak self] controller in
             self?.handleWindowDidClose(controller)
         }
+        controller.onWindowActivationRequested = { [weak self] windowID in
+            self?.bringWindowToFront(windowID)
+        }
         controller.installPlainShortcutHandler { [weak self] event, window in
             guard let self,
                   let readerShortcutsController = self.readerShortcutsController else { return false }
