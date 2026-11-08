@@ -152,20 +152,14 @@ final class UserDefaultsReadingStateStore: ReadingStateStore, @unchecked Sendabl
         if let data = userDefaults.data(forKey: Self.stateKey) {
             let decoded = try JSONDecoder().decode([String: PersistedReadingState].self, from: data)
             cache = decoded
-            let persistedOrder: [String]
-            if let lruData = userDefaults.data(forKey: Self.lruKey) {
-                persistedOrder = try JSONDecoder().decode([String].self, from: lruData)
-            } else {
-                // One-time migration from the original dictionary-only format.
-                persistedOrder = decoded.keys.sorted()
-            }
+            let persistedOrder = try userDefaults.data(forKey: Self.lruKey)
+                .map { try JSONDecoder().decode([String].self, from: $0) } ?? []
             lruOrder = normalizedLRUOrder(persistedOrder, cacheKeys: Set(decoded.keys))
-            let needsMigration = userDefaults.data(forKey: Self.lruKey) == nil && decoded.isEmpty == false
             let needsNormalization = lruOrder != persistedOrder
             if lruOrder.count > maxEntries {
                 pruneIfNeededLocked()
             }
-            if needsMigration || needsNormalization || isDirty {
+            if needsNormalization || isDirty {
                 markDirtyLocked()
             }
         }

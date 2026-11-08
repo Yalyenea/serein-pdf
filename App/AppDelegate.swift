@@ -166,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         runRecentFilesCleanupIfNeeded()
         updateRecentFilesMenu()
         startAutoSaveTimer()
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         requestDefaultUsersAccessIfNeeded()
 
         if pendingOpenURLs.isEmpty == false {
@@ -268,6 +268,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         false
     }
 
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let newWindowItem = NSMenuItem(
+            title: L10n.text("New Window", "新窗口"),
+            action: #selector(newWindow(_:)),
+            keyEquivalent: ""
+        )
+        newWindowItem.target = self
+        let openItem = NSMenuItem(
+            title: L10n.text("Open…", "打开…"),
+            action: #selector(openDocument(_:)),
+            keyEquivalent: ""
+        )
+        openItem.target = self
+        menu.addItem(newWindowItem)
+        menu.addItem(openItem)
+        return menu
+    }
+
     func applicationDidResignActive(_ notification: Notification) {
         commandPaletteController?.dismiss(restoreParent: false)
         recentFilesPaletteController?.close()
@@ -324,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         } catch {
             presentOpenError(error)
         }
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     private func requestDefaultUsersAccessIfNeeded() {
@@ -2761,7 +2780,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         settingsWindowController?.window?.appearance = appConfiguration.appearance.mode.appAppearance
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     @discardableResult

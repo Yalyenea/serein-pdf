@@ -30,11 +30,6 @@ final class SplitViewController: NSSplitViewController {
         let rightSidebarWidth: CGFloat
     }
 
-    private static let legacyAutosaveNames = [
-        "MainSplitView",
-        "SereinSplit.v2",
-        "SereinSplit.v3",
-    ]
     let documentStore: DocumentStore
     let windowID: UUID
     let verticalTabsViewController: VerticalTabsViewController
@@ -143,7 +138,6 @@ final class SplitViewController: NSSplitViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        purgeLegacyAutosaveKeys()
         view.wantsLayer = true
         splitView.isVertical = true
         splitView.dividerStyle = .thin
@@ -570,14 +564,6 @@ final class SplitViewController: NSSplitViewController {
         if documentStore.isRightSidebarVisible(in: windowID) != rightIsVisible {
             documentStore.setRightSidebarVisible(rightIsVisible, in: windowID)
         }
-    }
-
-    private func purgeLegacyAutosaveKeys() {
-        Self.legacyAutosaveNames.forEach { name in
-            UserDefaults.standard.removeObject(forKey: "NSSplitView Subview Frames \(name)")
-        }
-        UserDefaults.standard.removeObject(forKey: "Serein.Layout.lastConfigLeftWidth")
-        UserDefaults.standard.removeObject(forKey: "Serein.Layout.lastConfigRightWidth")
     }
 
     func refreshChromeColors() {

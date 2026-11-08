@@ -11,7 +11,7 @@ struct WorkspaceWorkflowTests {
         _ = NSApplication.shared
         let previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.accessory)
-        NSApp.activate(ignoringOtherApps: true)
+        TestActivation.forceFrontmost()
         defer { NSApp.setActivationPolicy(previousPolicy) }
         // Let AppKit finish activation so menu validation uses a real key window.
         Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { _ in
@@ -142,7 +142,6 @@ struct WorkspaceWorkflowTests {
         let output = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent(".tmp/\(name).png")
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
         settle(window)
         try await Task.sleep(for: .seconds(1))
         let capture = Process()

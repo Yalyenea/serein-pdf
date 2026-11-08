@@ -36,7 +36,13 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Use arrow keys and Enter to switch, F2 to rename, and Delete to remove a Space. Keep the final Space and protect unsaved annotations when deleting.
 - Add a delete button to each Space row. Hide it while renaming or when only one Space remains; update its color with the current theme.
 
+### Menus
+- Add New Window and Open… to the Dock menu, alongside the recent documents macOS lists there.
+
 ### Development
+- Remove legacy compatibility code: shortcut migrations, pre-v2 session formats, the dictionary-only reading-state format, old split-view autosave cleanup, and the unused `layout.sidebar_opacity` setting. Saved sessions now require schema version 2; reading records without `isHorizontalPanLocked` still load as unlocked.
+- Merge the sidebar and titlebar tab views into one `DocumentTabItemView`, and share one panel, row, and key-forwarding table across the five palettes. Replace `activate(ignoringOtherApps:)` and `lockFocus` in app code; keep the forced activation in one test helper because test processes cannot become frontmost cooperatively.
+- Validation (2026-11-08): `swift build` reports no warnings. XCTest ran 720 tests with one skip; `testSwitchingToSplitSpaceDuringSidebarAnimationPreservesBothDocuments` fails on floating-point equality. Swift Testing ran 254 tests; `openingOutlinePreservesManualVisibleWidthAndHiddenTabs` and `textFitTracksSidebarsAndRetainsReadingHeight` fail. All three fail identically on the previous `main`.
 - Validation (2026-11-08): targeted titlebar checks passed with 4 XCTest and 14 Swift Testing tests; targeted tab-menu checks passed with 2 XCTest and 4 Swift Testing tests. Coverage includes titlebar layout and dragging, immersive/demo visibility, continuous-reading eligibility, existing and new move destinations, reading-position preservation, and stale menus.
 - Validation (2026-11-08): two targeted XCTest regressions passed, covering three PDF tabs and two Spaces transferring to precomputed final positions without taking focus, stable endpoints after completion, and rapid sidebar reversals preserving the final state and preferred widths.
 - Validation (2026-10-30): complete `just test` passed with 720 XCTest tests (one publisher-PDF test skipped by default) and 250 Swift Testing tests in 22 suites. Rerunning the publisher-PDF test with the local fixture passed and validated 73 citation previews and reader navigation.

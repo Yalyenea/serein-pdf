@@ -1,66 +1,5 @@
 import AppKit
 
-final class CompactPalettePanel: NSPanel {
-    var onKeyEvent: ((NSEvent) -> Bool)?
-    var onFlagsChanged: ((NSEvent) -> Void)?
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .flagsChanged { onFlagsChanged?(event) }
-        if event.type == .keyDown, onKeyEvent?(event) == true { return }
-        super.sendEvent(event)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, onKeyEvent?(event) == true { return true }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func cancelOperation(_ sender: Any?) { close() }
-}
-
-final class CompactPaletteRowView: NSTableCellView {
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let detailLabel = NSTextField(labelWithString: "")
-    private let trailingLabel = NSTextField(labelWithString: "")
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        detailLabel.font = .systemFont(ofSize: 10)
-        trailingLabel.font = .systemFont(ofSize: 10)
-        titleLabel.lineBreakMode = .byTruncatingMiddle
-        detailLabel.lineBreakMode = .byTruncatingMiddle
-        trailingLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        for label in [titleLabel, detailLabel, trailingLabel] {
-            label.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(label)
-        }
-        NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingLabel.leadingAnchor, constant: -12),
-            detailLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
-            detailLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            trailingLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            trailingLabel.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func configure(title: String, detail: String, trailing: String = "", isActive: Bool = false, tooltip: String? = nil) {
-        titleLabel.stringValue = title
-        detailLabel.stringValue = detail
-        trailingLabel.stringValue = trailing
-        titleLabel.textColor = isActive ? NightModeStyle.highlightColor(for: .pink, appearance: effectiveAppearance) : NightModeStyle.primaryTextColor
-        detailLabel.textColor = NightModeStyle.secondaryTextColor
-        trailingLabel.textColor = NightModeStyle.tertiaryTextColor
-        toolTip = tooltip
-    }
-}
-
 @MainActor
 final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private static let panelWidth: CGFloat = 620
@@ -85,21 +24,9 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
         self.modifierFlags = modifierFlags
         self.onActivateSession = onActivateSession
         let panel = CompactPalettePanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: 160),
-            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false
+            size: NSSize(width: Self.panelWidth, height: 160),
+            title: L10n.text("Open Tabs", "已打开标签页")
         )
-        panel.title = L10n.text("Open Tabs", "已打开标签页")
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isFloatingPanel = true
-        panel.level = .modalPanel
-        panel.isReleasedWhenClosed = false
-        panel.isRestorable = false
-        panel.hidesOnDeactivate = false
-        panel.isMovableByWindowBackground = true
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            panel.standardWindowButton(button)?.isHidden = true
-        }
         super.init(window: panel)
         panel.delegate = self
         panel.onKeyEvent = { [weak self] in self?.handlePaletteKeyEvent($0) ?? false }
@@ -130,7 +57,7 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
         showWindow(nil)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(tableView)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         activateIfControlReleased(modifierFlags())
     }
 

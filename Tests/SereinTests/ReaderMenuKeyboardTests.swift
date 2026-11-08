@@ -123,7 +123,7 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         _ = NSApplication.shared
         let previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.accessory)
-        NSApp.activate(ignoringOtherApps: true)
+        TestActivation.forceFrontmost()
         defer { NSApp.setActivationPolicy(previousPolicy) }
         var failure: Error?
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -147,7 +147,7 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         _ = NSApplication.shared
         let previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.accessory)
-        NSApp.activate(ignoringOtherApps: true)
+        TestActivation.forceFrontmost()
         defer { NSApp.setActivationPolicy(previousPolicy) }
         var failure: Error?
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -198,7 +198,7 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         window.setContentSize(NSSize(width: 1300, height: 800))
         controller.showWindow(nil)
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        TestActivation.forceFrontmost()
         settle(window)
         delegate.installMenuForTesting(documentStore: store, controllers: [controller])
         let menu = try XCTUnwrap(NSApp.mainMenu)
@@ -296,7 +296,7 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         readerWindow.setContentSize(NSSize(width: 1400, height: 900))
         reader.showWindow(nil)
         readerWindow.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        TestActivation.forceFrontmost()
         settle(readerWindow)
         XCTAssertTrue(reader.splitCurrentPDF(layout: .sideBySide))
         settle(readerWindow)
@@ -400,6 +400,13 @@ final class ReaderMenuKeyboardTests: XCTestCase {
             default: break
             }
         }
+    }
+
+    func testDockMenuOffersNewWindowAndOpen() throws {
+        let delegate = AppDelegate()
+        let menu = try XCTUnwrap(delegate.applicationDockMenu(NSApplication.shared))
+        XCTAssertEqual(menu.items.map { $0.action?.description }, ["newWindow:", "openDocument:"])
+        XCTAssertTrue(menu.items.allSatisfy { $0.target === delegate })
     }
 
     private func find(_ command: ShortcutCommand, in menu: NSMenu) -> NSMenuItem? {

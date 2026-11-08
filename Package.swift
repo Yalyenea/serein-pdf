@@ -33,6 +33,7 @@ let package = Package(
                 "Website",
                 "build",
                 "docs",
+                "wrangler.website.jsonc",
             ],
             sources: [
                 "App",

@@ -21,7 +21,7 @@ private final class SidebarBackgroundView: NSView {
     }
 }
 
-class SidebarMaterialView: NSVisualEffectView {
+class SidebarMaterialView: NSView {
     private let tintView = SidebarBackgroundView()
 
     var tintAlpha: CGFloat {
@@ -50,10 +50,6 @@ class SidebarMaterialView: NSVisualEffectView {
 
     /// Paints a solid reader-matched surface so left/center/right read as one plane.
     func applySurface() {
-        // contentBackground + full opaque fill suppresses sidebar vibrancy seams.
-        material = .contentBackground
-        blendingMode = .withinWindow
-        state = .active
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let surface = NightModeStyle.readerBackdropColor
             layer?.backgroundColor = surface.cgColor

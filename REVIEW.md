@@ -27,7 +27,7 @@
 | S1 | [ ] | `AppDelegate` god object：菜单、share/export、open-URL、palette、config、`validateMenuItem` | `App/AppDelegate.swift` | 全局行为改动回归面大 |
 | S2 | ◐ | `DocumentStore` 仍承载 workspace / tab / split / annotation / undo / persistence；搜索已改窗口级显式快照 | `Core/DocumentStore.swift` | 非搜索职责的演进成本仍高 |
 | S3 | ◐ | 批注交互已提取；缩放 / viewport / overview 仍是隐式状态机 | `UI/CenterReader/ReaderViewController.swift` | 剩余几何逻辑易回归、难单测 |
-| S4 | ◐ | 最近文件、打开标签与最近窗口已共用紧凑 panel；打开标签与最近窗口共用 row；其余启动器尚未统一 | `App/*PaletteController.swift` | 其余 panel 外观与基础键处理改动仍要同步多处 |
+| S4 | ✓ | 各启动器已共用 `CompactPalettePanel` / `CompactPaletteRowView` / `KeyForwardingTableView` | `UI/Shared/CompactPalette.swift` | — |
 
 ### 2.2 性能
 
@@ -50,7 +50,6 @@
 - [ ] **S3** 继续拆 `ReaderViewController` → scale / viewport / overview；批注交互已提取
 - [ ] **S2** 继续拆 `DocumentStore` 的 tab / annotation / persistence；搜索已是显式窗口快照
 - [ ] **C1 根治** config schema 表驱动：单一 spec 生成 parser / render / defaults / requiredKeys
-- [ ] **S4** `PaletteWindowController` 共享 panel 与键处理
 - [ ] **P1 余量** 一般 content 的 workspace 写合并 / 节流
 
 ### 3.2 产品候选（增量小、复用现有管线）

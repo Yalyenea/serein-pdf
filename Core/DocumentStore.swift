@@ -1735,28 +1735,19 @@ final class DocumentStore {
             guard seenIDs.insert(reference.id).inserted else {
                 throw DocumentStoreError.invalidPersistedState(L10n.text("Duplicate reading session ID", "阅读会话 ID 重复"))
             }
-            let reading: PersistedReadingState?
-            let restoredScaleMode: ReaderScaleMode
-            if state.workspaceWindows != nil {
-                guard let savedReading = reference.readingState else {
-                    throw DocumentStoreError.invalidPersistedState(L10n.text("Missing saved reading position", "缺少已保存的阅读位置"))
-                }
-                reading = savedReading
-                restoredScaleMode = savedReading.scaleMode
-            } else {
-                reading = try readingStateStore.loadState(for: reference.url)
-                restoredScaleMode = resolvedScaleMode(reading?.scaleMode)
+            guard let reading = reference.readingState else {
+                throw DocumentStoreError.invalidPersistedState(L10n.text("Missing saved reading position", "缺少已保存的阅读位置"))
             }
             var session = DocumentSession(
                 id: reference.id, url: reference.url, title: reference.title,
-                currentPageIndex: reading?.readingPosition.pageIndex ?? 0,
-                displayMode: reading?.displayMode ?? appConfiguration.reader.defaultDisplayMode,
-                scaleMode: restoredScaleMode,
-                zoomScale: reading?.scaleFactor ?? 1,
-                isHorizontalPanLocked: reading?.isHorizontalPanLocked ?? false,
-                lastReadPosition: reading?.readingPosition,
+                currentPageIndex: reading.readingPosition.pageIndex,
+                displayMode: reading.displayMode,
+                scaleMode: reading.scaleMode,
+                zoomScale: reading.scaleFactor,
+                isHorizontalPanLocked: reading.isHorizontalPanLocked ?? false,
+                lastReadPosition: reading.readingPosition,
                 annotationSavePolicy: appConfiguration.annotations.autoSavePolicy)
-            if state.workspaceWindows != nil { session.needsInitialReadingPosition = reference.needsInitialReadingPosition }
+            session.needsInitialReadingPosition = reference.needsInitialReadingPosition
             session.tabSessionID = reference.tabSessionID
             sessions.append(session)
         }
@@ -1775,73 +1766,13 @@ final class DocumentStore {
                 sharedDocumentSources[reference.id] = source
             } else { sourceByURL[url] = reference.id }
         }
-        if let windows = state.workspaceWindows {
-            for window in windows {
-                guard !window.workspaces.isEmpty,
-                      window.workspaces.contains(where: { $0.id == window.activeWorkspaceID }) else {
-                    throw DocumentStoreError.invalidPersistedState(L10n.text("Invalid active workspace", "当前工作区无效"))
-                }
-            }
-            windowWorkspaces = windows
-        } else {
-            // One-time migration: each legacy window becomes one named workspace.
-            let ids = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0.id) })
-            let byURL = sessions.reduce(into: [URL: UUID]()) { result, session in
-                if result[session.url] == nil { result[session.url] = session.id }
-            }
-            windowWorkspaces = state.windows.map { record in
-                let primary = record.splitState.primarySessionID.flatMap { ids[$0] }
-                    ?? record.splitState.primarySessionURL.flatMap { byURL[$0] }
-                let secondary = record.splitState.secondarySessionID.flatMap { ids[$0] }
-                    ?? record.splitState.secondarySessionURL.flatMap { byURL[$0] }
-                return WindowWorkspace(
-                    id: record.id,
-                    sessionIDs: restoredSessionIDs(for: record, sessionIDByPersistedID: ids, firstSessionIDByURL: byURL),
-                    continuousReadingState: ContinuousReadingState(orderedSessionIDs: record.continuousReadingSessionIDs),
-                    tabPresentationMode: record.tabPresentationMode,
-                    isLeftSidebarVisible: record.isLeftSidebarVisible,
-                    isRightSidebarVisible: record.isRightSidebarVisible,
-                    rightSidebarMode: record.rightSidebarMode,
-                    searchQuery: record.searchQuery, searchScope: record.searchScope,
-                    isSplitEnabled: record.splitState.isEnabled && secondary != nil,
-                    primarySessionID: primary, secondarySessionID: secondary,
-                    focusedPane: record.splitState.focusedPane,
-                    recentlyClosedURLs: record.recentlyClosedURLs,
-                    leftSidebarWidth: appConfiguration.layout.leftSidebarWidth,
-                    rightSidebarWidth: appConfiguration.layout.rightSidebarWidth)
-            }
-            // Early multi-window records could point two windows at the same
-            // reading session. Preserve its first ID and give other windows
-            // independent reading state while retaining the shared PDF owner.
-            var assignedSessionIDs = Set<UUID>()
-            for windowIndex in windowWorkspaces.indices {
-                var window = windowWorkspaces[windowIndex]
-                var replacements: [UUID: UUID] = [:]
-                for sessionID in window.sessionIDs {
-                    if assignedSessionIDs.insert(sessionID).inserted { continue }
-                    guard let independentID = duplicateSessionForSplitComparison(from: sessionID, tabSessionID: sessionID),
-                          let index = sessions.firstIndex(where: { $0.id == independentID }) else {
-                        throw DocumentStoreError.invalidPersistedState(L10n.text("Missing migrated document", "缺少迁移后的文档"))
-                    }
-                    sessions[index].tabSessionID = nil
-                    replacements[sessionID] = independentID
-                }
-                window.sessionIDs = window.sessionIDs.map { replacements[$0] ?? $0 }
-                window.continuousReadingState.orderedSessionIDs = window.continuousReadingState.orderedSessionIDs.map {
-                    replacements[$0] ?? $0
-                }
-                for groupIndex in window.activeWorkspace.groups.indices {
-                    let paneIDs = window.activeWorkspace.groups[groupIndex].root.paneIDs
-                    for pane in paneIDs {
-                        if let oldID = window.activeWorkspace.groups[groupIndex].sessionIDsByPane[pane],
-                           let newID = replacements[oldID] {
-                            window.activeWorkspace.groups[groupIndex].sessionIDsByPane[pane] = newID
-                        }
-                    }
-                }
-                windowWorkspaces[windowIndex] = window
+        for window in state.workspaceWindows {
+            guard !window.workspaces.isEmpty,
+                  window.workspaces.contains(where: { $0.id == window.activeWorkspaceID }) else {
+                throw DocumentStoreError.invalidPersistedState(L10n.text("Invalid active workspace", "当前工作区无效"))
             }
         }
+        windowWorkspaces = state.workspaceWindows
         if windowWorkspaces.isEmpty { windowWorkspaces = [WindowWorkspace()] }
         for index in windowWorkspaces.indices {
             // Older sessions allowed hiding the document sidebar without changing
@@ -2350,31 +2281,6 @@ final class DocumentStore {
                 && referencedSessionIDs.contains(sessions[index].id) == false {
             sessions[index].searchCache.clear()
         }
-    }
-
-    private func restoredSessionIDs(
-        for record: PersistedDocumentStoreState.WindowRecord,
-        sessionIDByPersistedID: [UUID: UUID],
-        firstSessionIDByURL: [URL: UUID]
-    ) -> [UUID] {
-        let restoredIDs = record.sessionIDs.compactMap { sessionIDByPersistedID[$0] }
-        if restoredIDs.isEmpty == false {
-            return restoredIDs
-        }
-
-        let restoredURLs = record.sessionURLs.compactMap { firstSessionIDByURL[$0] }
-        if restoredURLs.isEmpty == false {
-            return restoredURLs
-        }
-
-        let fallbackIDs = [
-            record.splitState.primarySessionID.flatMap { sessionIDByPersistedID[$0] }
-                ?? record.splitState.primarySessionURL.flatMap { firstSessionIDByURL[$0] },
-            record.splitState.secondarySessionID.flatMap { sessionIDByPersistedID[$0] }
-                ?? record.splitState.secondarySessionURL.flatMap { firstSessionIDByURL[$0] },
-        ].compactMap { $0 }
-        var seen: Set<UUID> = []
-        return fallbackIDs.filter { seen.insert($0).inserted }
     }
 
     private static let logger = Logger(subsystem: "local.yfff.Serein", category: "DocumentStore")

@@ -12,24 +12,12 @@ final class DocumentLifecycleTests: XCTestCase {
         let windowID = UUID()
         let persistence = TestInMemoryDocumentStorePersistence()
         persistence.state = PersistedDocumentStoreState(
-            sessions: [.init(id: firstID, url: url), .init(id: secondID, url: url)],
-            windows: [.init(
+            sessions: [.init(id: firstID, url: url, readingState: readingState(for: url)),
+                       .init(id: secondID, url: url, readingState: readingState(for: url))],
+            workspaceWindows: [WindowWorkspace(
                 id: windowID,
                 sessionIDs: [firstID, secondID],
-                tabPresentationMode: .verticalSidebar,
-                isLeftSidebarVisible: true,
-                isRightSidebarVisible: true,
-                rightSidebarMode: .outline,
-                searchQuery: "",
-                searchScope: .currentDocument,
-                splitState: .init(
-                    isEnabled: false,
-                    primarySessionID: firstID,
-                    primarySessionURL: url,
-                    secondarySessionURL: nil,
-                    focusedPane: .primary
-                ),
-                recentlyClosedURLs: []
+                primarySessionID: firstID
             )]
         )
         let store = makeIsolatedDocumentStore(persistence: persistence)
@@ -246,5 +234,12 @@ final class DocumentLifecycleTests: XCTestCase {
         let url = try TestPDFFixtures.makeBlankPDF(named: name, pageCount: pageCount)
         addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         return url
+    }
+
+    private func readingState(for url: URL) -> PersistedReadingState {
+        PersistedReadingState(
+            url: url, displayMode: .singlePageContinuous, scaleMode: .manual,
+            scaleFactor: 1, readingPosition: .zero
+        )
     }
 }

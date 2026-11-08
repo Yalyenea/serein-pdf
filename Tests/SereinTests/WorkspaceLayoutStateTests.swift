@@ -726,7 +726,7 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         XCTAssertTrue(store.session(for: focusedSessionID)?.isDirty == true)
     }
 
-    func testLegacyWindowMigrationKeepsDuplicateURLSessionIDsAndSplitInSchemaTwo() throws {
+    func testRestoredDuplicateURLSplitRoundTripsInSchemaTwo() throws {
         let suiteName = "SereinTests.LegacyWorkspace.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -734,30 +734,24 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         let windowID = UUID()
         let firstID = UUID()
         let secondID = UUID()
-        let legacy = PersistedDocumentStoreState(
-            sessions: [.init(id: firstID, url: url), .init(id: secondID, url: url)],
-            windows: [.init(
+        let persisted = PersistedDocumentStoreState(
+            sessions: [
+                .init(id: firstID, url: url, readingState: readingState(for: url)),
+                .init(id: secondID, url: url, readingState: readingState(for: url)),
+            ],
+            workspaceWindows: [.init(
                 id: windowID,
                 sessionIDs: [firstID, secondID],
-                sessionURLs: [url, url],
                 tabPresentationMode: .horizontalTitlebar,
                 isLeftSidebarVisible: false,
                 isRightSidebarVisible: true,
-                rightSidebarMode: .outline,
-                searchQuery: "",
-                searchScope: .currentDocument,
-                splitState: .init(
-                    isEnabled: true,
-                    primarySessionID: firstID,
-                    secondarySessionID: secondID,
-                    primarySessionURL: url,
-                    secondarySessionURL: url,
-                    focusedPane: .secondary
-                ),
-                recentlyClosedURLs: []
+                isSplitEnabled: true,
+                primarySessionID: firstID,
+                secondarySessionID: secondID,
+                focusedPane: .secondary
             )]
         )
-        defaults.set(try JSONEncoder().encode(legacy), forKey: UserDefaultsDocumentStorePersistence.stateKey)
+        defaults.set(try JSONEncoder().encode(persisted), forKey: UserDefaultsDocumentStorePersistence.stateKey)
         let store = makePersistedStore(defaults: defaults)
         try store.restorePersistedState()
         XCTAssertEqual(store.workspaces(in: windowID).count, 1)
@@ -779,7 +773,7 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         XCTAssertEqual(savedJSON["schemaVersion"] as? Int, 2)
         let savedState = try JSONDecoder().decode(PersistedDocumentStoreState.self, from: savedData)
         XCTAssertEqual(Set(savedState.sessions.map(\.id)), [firstID, secondID])
-        XCTAssertEqual(savedState.workspaceWindows?.first?.id, windowID)
+        XCTAssertEqual(savedState.workspaceWindows.first?.id, windowID)
 
         let restored = makePersistedStore(defaults: defaults)
         try restored.restorePersistedState()
@@ -887,6 +881,13 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         annotation.color = .systemPink
         page.addAnnotation(annotation)
         store.noteHighlightsAdded([.init(pageIndex: 0, annotation: annotation)], for: sessionID)
+    }
+
+    private func readingState(for url: URL) -> PersistedReadingState {
+        PersistedReadingState(
+            url: url, displayMode: .singlePageContinuous, scaleMode: .manual,
+            scaleFactor: 1, readingPosition: .zero
+        )
     }
 
     private func makePersistedStore(defaults: UserDefaults) -> DocumentStore {

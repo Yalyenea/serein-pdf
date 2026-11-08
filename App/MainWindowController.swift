@@ -366,13 +366,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 continue
             }
             guard layer.opacity > 0.01, layer.bounds.width > 1, layer.bounds.height > 1 else { continue }
-            let image = NSImage(size: layer.bounds.size)
-            image.lockFocus()
-            if let context = NSGraphicsContext.current?.cgContext {
-                context.translateBy(x: -layer.bounds.minX, y: -layer.bounds.minY)
-                layer.render(in: context)
+            let scale = window?.backingScaleFactor ?? 2
+            guard let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: Int(layer.bounds.width * scale),
+                pixelsHigh: Int(layer.bounds.height * scale),
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ) else { continue }
+            rep.size = layer.bounds.size
+            if let context = NSGraphicsContext(bitmapImageRep: rep) {
+                context.cgContext.translateBy(x: -layer.bounds.minX, y: -layer.bounds.minY)
+                layer.render(in: context.cgContext)
             }
-            image.unlockFocus()
+            let image = NSImage(size: layer.bounds.size)
+            image.addRepresentation(rep)
             snapshots[id] = TabSnapshot(frame: layer.frame, image: image, isComposited: true)
         }
         return snapshots

@@ -90,7 +90,7 @@ flowchart LR
 | 批注摘要 | 只使用 PDFKit 文本层生成 snippet；无文本层时显示 `Untitled Highlight`，不做 OCR / 页面栅格化 |
 | 评论交互 | 有评论的高亮 / 下划线 / 删除线 hover 延迟显示预览(无评论不弹;右栏同条已选中时抑制);预览与编辑共用批注旁的无边框 `NSPanel`,单击图标或预览原地编辑,保持宽度与靠近图标的一角,避开图标;鼠标跨入卡片有 150ms 宽限,编辑时移出不关闭;双击批注 / `M` / 右键也可编辑,不强制打开右栏;应用接管批注点击与右键,不打开 PDFKit 黄色编辑器;评论标记为高亮色小圆点,放在命中旁的空白处(优先行右 / 页边,避开正文与其它标记),并隐藏 PDFKit 原生编号角标;卡片采用 6pt 圆角与紧凑底边距,空评论最小输入高度 20pt,长评论随内容增高并在上限后滚动;底部右侧显示 `Save ⌘↩`,Esc 保留取消操作但不显示提示;卡片随主题刷新;右栏为全高评论流,摘要最多 4 行、评论最多 8 行,轻选中态 + 细色条,不自动选中首条,支持行内编辑、右键改色 / 删除 / 复制,跳转用短时 pulse 而非虚线选区 |
 | 高亮颜色 | `HighlightColor` 保持 pink / yellow / green 语义色;`NightModeStyle` 按 Normal / Rose Pine Dawn / Rose Pine Moon 解析实际 sRGB/alpha 调色板 |
-| 系统文档集成 | 成功打开真实 PDF 后同步 `NSDocumentController` recent documents;主窗口 `representedURL` / `representedFilename` 跟随当前 active PDF;`serein://open?file=<encoded file URL>` 仅接收单个本地可读 PDF 并复用同一打开管线 |
+| 系统文档集成 | 成功打开真实 PDF 后同步 `NSDocumentController` recent documents;Dock 菜单提供新窗口 / 打开…入口,最近文档由系统自动追加;主窗口 `representedURL` / `representedFilename` 跟随当前 active PDF;`serein://open?file=<encoded file URL>` 仅接收单个本地可读 PDF 并复用同一打开管线 |
 | Codex 交接 | `Ctrl+Cmd+C` 按上下文发送:有选区时通过 `codex://new?prompt=…` 预填新任务,无选区时导出当前页临时 PNG;`Ctrl+Cmd+Shift+C` 使用原 PDF;文件通过 macOS 打开事件交给 `com.openai.codex`;Settings 可关闭整个集成;不传 workspace `path`,Codex 客户端可能自行把文件父目录作为 workspace |
 | 外部应用 | `Reveal in Finder` 与 `Open With` 保持独立;File 菜单和两种 tab 右键菜单按系统适配顺序动态列出已安装 PDF 应用,对 dirty PDF 先执行保存确认 |
 | 重复打开 | 普通打开复用当前工作区已有 PDF tab;同一文件可出现在其他工作区 / 窗口,阅读状态独立、底层 PDF 与批注共享;最近入口分屏保留来源窗口 |
@@ -112,7 +112,7 @@ flowchart LR
 | 空窗策略 | 无 session 时右栏(outline pane)自动折叠,中栏独占窗口;首开文档自动恢复右栏,除非空窗期间用户显式切换过可见性(显式操作让位);左栏常驻并托管 Recent 快捷入口 |
 | 右栏无文档态 | 无文档(无 session 或空白 tab)时隐藏 segmented 与各 mode 面板,只显示居中共享空态,模式机制与懒加载保持原样 |
 | 空态组件 | 左 / 右栏空态与 placeholder 共用 `EmptyStateView`(12 semibold / 11 secondary,居中文案块),宿主决定位置;面板级上下文空文案沿用 12pt secondary |
-| 侧栏外观 | 左右侧栏与中栏共用 `readerBackdrop` 实色平面(无 vibrancy 缝、无分割线);`layout.sidebarOpacity` 仅保留配置兼容,Settings 不再暴露无效控件;文档侧栏空白背景可拖窗,不抢 tab / close / scroll 事件 |
+| 侧栏外观 | 左右侧栏与中栏共用 `readerBackdrop` 实色平面(无 vibrancy 缝、无分割线);文档侧栏空白背景可拖窗,不抢 tab / close / scroll 事件 |
 | 高亮撤销 | 同一 PDF 的窗口 / 工作区 / pane 共享 undo 与 redo,撤销栈上限 50 |
 | 视图层订阅 | 通过 `Notification.Name.documentStoreDidChange` 与 `PDFViewPageChanged`,视图层不持业务状态 |
 
@@ -300,7 +300,6 @@ Settings → General → Reading 提供 `Auto lock after fit text width`，配�
 | `outlineTree: [OutlineNode]` | 目录树 |
 | `isDirty: Bool` | 是否有未保存批注 |
 | `fileSnapshot` | 外部文件变化检测快照(mtime / size / inode) |
-| `tabPresentationState` | 当前 tab 模式下的局部状态 |
 | `annotationSavePolicy` | `after10Minutes` / `never` |
 | `undoStack` | 高亮撤销栈,上限 50 |
 | `searchCache` | 内部搜索构建缓存(query + options + snippet + page + selection),不作为 UI 读取接口 |
@@ -340,7 +339,7 @@ Settings → General → Reading 提供 `Auto lock after fit text width`，配�
 | `recentlyClosedURLs` | 当前工作区最近关闭 tab 栈 |
 | `leftSidebarWidth` / `rightSidebarWidth` | 窗口级侧栏宽度,新窗口由配置初始化,随窗口恢复 |
 
-左侧栏默认宽度为 220 pt，默认最小宽度为 180 pt。`layout.left_sidebar_min_width` 同时约束启动恢复与拖动；恢复的窗口宽度过小时，显示宽度按下限调整。已有 `config.toml` 保留显式配置，旧配置中的 `left_sidebar_min_width = 36` 需改为 `180` 才会使用新下限。
+左侧栏默认宽度为 220 pt，默认最小宽度为 180 pt。`layout.left_sidebar_min_width` 同时约束启动恢复与拖动；恢复的窗口宽度过小时，显示宽度按下限调整。
 
 ### 5.4 辅助模型
 
@@ -380,10 +379,12 @@ App/                                      # AppKit 入口、窗口与设置/启�
   PDFLibraryPaletteController.swift       # PDF Library 二级浏览面板:库 tab / 文件夹 / PDF 列表 / 搜索
   OpenTabsPaletteController.swift         # 当前窗口跨工作区 MRU 列表与 Ctrl 松键确认
   OpenTabsPaletteState.swift              # MRU 列表冻结顺序与选中状态(纯模型)
+  SereinOpenURLResolver.swift             # `serein://open?file=` URL 解析与本地 PDF 校验
 
 Core/                                     # 文档 / 窗口 / 配置 / 持久化 核心模型
   AppConfiguration.swift                  # config.toml schema、默认值与 AppConfigurationStore 读写
   AppUpdateService.swift                  # GitHub Releases 检测 / 下载 DMG / 安装替换
+  Localization.swift                      # L10n 中英双语文案解析
   SecurityScopedAccessController.swift    # `/Users` 等访问 root 的 security-scoped bookmark 持久访问
   PDFLibrary.swift                        # PDF 库扫描、root / folder / item catalog
   CleanPDFService.swift                   # 生成保留 Link / Widget、移除可见用户批注的 PDF 副本
@@ -395,11 +396,13 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   PDFFileMonitor.swift                    # 已打开 PDF 的外部改写监听与文件快照
   DocumentAnnotations.swift               # 高亮分组 / 缓存 / 导出 相关数据模型
   DocumentSearch.swift                    # PDF 全文匹配与 preview snippet 构造(DocumentSearchService)
+  OpenDocumentSelectionResolver.swift     # 多文档批量打开时的落位与选中决策
   WindowWorkspace.swift                   # 窗口级工作区集合、chrome、关闭状态与跨工作区 MRU
   ReaderLayout.swift                      # 具名工作区、分屏组、递归布局树与稳定 pane ID
   OutlineLocationResolver.swift          # 根据阅读区顶部页内坐标定位当前章节
   OutlineExtractor.swift                  # PDFDocument.outlineRoot → [OutlineNode] 转换
   OutlineNode.swift                       # Outline 树节点数据结构
+  OverviewGridLayout.swift                # 全览网格的页序排布几何
   ReaderState.swift                       # 阅读区 UI 状态(夜间、高亮模式、高亮颜色)
   ReaderDisplayMode.swift                 # 显示模式 / 缩放模式 / ShortcutCommand 枚举
   ReadingPosition.swift                   # 页码 + 页内坐标的阅读位置
@@ -409,11 +412,9 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
 
 UI/LeftTabs/                              # 左侧垂直 tabs
   VerticalTabsViewController.swift        # 左侧 tabs 列表视图控制器,含可选最近文件 footer
-  VerticalTabItemView.swift               # 单个垂直 tab 条目视图
 
 UI/TitlebarTabs/                          # 标题栏水平 tabs
   TitlebarTabsController.swift            # 标题栏 tabs 控制器,挂在 NSToolbarItem 上
-  TitlebarTabItemView.swift               # 单个水平 tab 条目视图
 
 UI/CenterReader/                          # 中栏阅读区
   ReaderWorkspaceViewController.swift     # 动态 Reader 生命周期、嵌套分屏、焦点与放大还原
@@ -421,9 +422,16 @@ UI/CenterReader/                          # 中栏阅读区
   ReaderPageCounterView.swift             # 各区实际页序 / 双页范围与就地输入跳页
   FloatingOutlineViewController.swift     # 右栏隐藏时的 Notion 式目录 rail + hover / 高度拖拽 overlay
   ReaderViewController.swift              # 单 Reader:PDFView、find bar、高亮、全览 grid 等交互
+  OverviewGridView.swift                  # 全览页网格视图
   ReaderReferencePreviewController.swift  # 可固定 / 调整大小的连续内链预览、独立历史与当前位置分屏
+  ReferenceLinkDestination.swift          # 内链目标解析与跳转结果
+  ReferencePreviewColumnLayout.swift      # 内链预览的双栏文本布局
   ReferencePreviewPageWindow.swift        # 初始一页、最多三页的邻页副本窗口
   ReaderAnnotationInteractionController.swift # 高亮 hit-test、hover 预览、菜单、评论面板与 pulse
+  AnnotationCommentEditorViewController.swift # 批注旁评论编辑卡片的宿主与键盘处理
+  AnnotationCommentPlacement.swift        # 评论图标命中旁的空白落位计算
+  AnnotationPreviewView.swift             # 高亮 hover 评论预览卡片
+  PresentationAnnotationOverlayView.swift # 演示模式下随页同步的批注覆盖层
   PDFContainerView.swift                  # PDFView 宿主,承载阅读聚焦 overlay,切夜间模式时同步背景色
   ReaderAreaSelectionView.swift           # 单次框选复制、页内裁剪、取消与主题刷新
   ReadingFocusOverlayView.swift           # 鼠标跟随圆角镂空遮罩、页 / 栏 / 自定义宽度几何
@@ -438,20 +446,36 @@ UI/RightOutline/                          # 右栏 outline / pages / search / an
   AnnotationsViewController.swift         # 批注列表与 comment 编辑
 
 UI/Shared/                                # 跨栏复用视图
+  DocumentTabItemView.swift               # sidebar / titlebar 两种样式的单个 tab 条目视图
+  CompactPalette.swift                    # 紧凑启动器共用的 panel、行视图与键盘转发 table
   SidebarMaterialView.swift               # 侧栏主题表面
+  EmptyStateView.swift                    # 侧栏与面板共用的居中文案空态
   WorkspaceSelectorView.swift             # Space 入口、底部图标条及 tab 移动菜单
   SpacePickerController.swift             # 共用浮层、原地命名、图标选择与键盘操作
+  TabDragPayload.swift                    # tab 拖拽载荷与拖源按钮
+  TabsFingerprint.swift                   # tab 列表重建的差异指纹
+  ThemedSearchFieldCell.swift             # 主题适配的搜索框 cell
+  ThemedTableRowView.swift                # 主题适配的表行选中样式
 
 Features/Translation/                     # 选区翻译与译文注释
   ReaderTranslationController.swift       # AppKit 翻译小窗与语言选择
   AppleTranslationBridge.swift            # macOS 15+ SwiftUI TranslationSession 桥接
   SelectionTranslation.swift              # 原选区绑定、异步请求校验与单次批注写入
+  EnglishDictionary.swift                 # 内置英英词典查词
+  TranslationPanelContent.swift           # 翻译小窗展示内容的模型
 
 Features/Annotations/                     # 高亮批注功能域
   HighlightColor.swift                    # 高亮颜色枚举(pink / yellow / green)与相近色匹配
   HighlightService.swift                  # 应用 / 删除 / 重建 高亮的核心逻辑
   HighlightExporter.swift                 # 单文档 / 当前窗口汇总导出 Markdown / Plain / JSON
   HighlightUndoOperation.swift            # 撤销栈元素:added / removed
+  CommentIconPlacement.swift              # 评论小圆点相对高亮的落位策略
+
+Features/Codex/                           # Codex 集成
+  CodexShareCoordinator.swift             # codex:// 预填与临时页图导出
+
+Features/ExternalApps/                    # 外部应用集成
+  ExternalApplicationService.swift        # 已安装 PDF 应用探测与 Open With 打开
 
 Features/Theme/                           # 主题与夜间模式
   ThemeRegistry.swift                     # 主题 descriptor、背景覆盖与不可变 snapshot
@@ -465,11 +489,14 @@ Resources/                                # 资源
   AppIcon.icns                            # 应用图标(发布)
   AppIcon.png                             # 应用图标(源文件)
 
-Scripts/                                  # 打包脚本
+Scripts/                                  # 打包与校验脚本
+  test.sh                                 # XCTest + Swift Testing 全量测试入口
   ensure-local-codesign-identity.sh       # 创建 / 复用本机稳定签名身份
   make-app.sh                             # 构建 .app(稳定本机签名)
   make-dmg.sh                             # 打包 .dmg
   make-icon.sh                            # 生成 .icns 图标
+  check-website.py                        # 下载页版本与链接一致性检查
+  verify-github-update.sh                 # GitHub 更新通道端到端校验
 
 Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
   AppConfigurationTests.swift             # 配置加载 / 写回 / shortcut 冲突
@@ -570,7 +597,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 ### 8.4 多主题预设与自定义背景 ✅
 
 - 已实现 17 套浅色 / 28 套深色主题、当前外观主题循环及明暗独立的纸面 / 窗口背景覆盖；保留 `Mode + Light Theme + Dark Theme` 模型。
-- 原设计记录：[docs/theme-presets-plan.md](docs/theme-presets-plan.md)。
+- 原设计记录：[docs/theme-presets-plan.md](docs/archive/theme-presets-plan.md)。
 
 ### 8.5 工程债(摘要)
 

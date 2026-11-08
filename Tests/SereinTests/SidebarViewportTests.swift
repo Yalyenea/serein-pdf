@@ -75,8 +75,8 @@ struct SidebarViewportTests {
 
     private func capture(_ window: NSWindow, name: String, enabled: Bool) async throws {
         guard enabled else { return }
+        TestActivation.forceFrontmost()
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
         try await Task.sleep(for: .seconds(1))
         let capture = Process()
         capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")

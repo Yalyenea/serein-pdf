@@ -1,28 +1,5 @@
 import AppKit
 
-private final class PDFLibraryPaletteTableView: NSTableView {
-    var onKeyEvent: ((NSEvent) -> Bool)?
-
-    override func keyDown(with event: NSEvent) {
-        if onKeyEvent?(event) == true {
-            return
-        }
-        super.keyDown(with: event)
-    }
-}
-
-private final class PDFLibraryPalettePanel: NSPanel {
-    var onKeyEvent: ((NSEvent) -> Bool)?
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown,
-           onKeyEvent?(event) == true {
-            return
-        }
-        super.sendEvent(event)
-    }
-}
-
 private enum PDFLibraryPaletteTable: String {
     case folders
     case pdfs
@@ -40,12 +17,12 @@ private struct PDFLibraryFolderRow: Equatable {
     let subtitle: String
 }
 
-private final class PDFLibraryFolderCellView: NSTableCellView {
+private final class PDFLibraryCellView: NSTableCellView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(inset: CGFloat) {
+        super.init(frame: .zero)
         wantsLayer = true
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -61,8 +38,8 @@ private final class PDFLibraryFolderCellView: NSTableCellView {
         addSubview(subtitleLabel)
 
         NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
 
             subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
@@ -77,56 +54,11 @@ private final class PDFLibraryFolderCellView: NSTableCellView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(row: PDFLibraryFolderRow) {
+    func configure(title: String, subtitle: String) {
         titleLabel.textColor = NightModeStyle.primaryTextColor
         subtitleLabel.textColor = NightModeStyle.secondaryTextColor
-        titleLabel.stringValue = row.title
-        subtitleLabel.stringValue = row.subtitle
-    }
-}
-
-private final class PDFLibraryPDFCellView: NSTableCellView {
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(labelWithString: "")
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        titleLabel.lineBreakMode = .byTruncatingTail
-
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        subtitleLabel.font = .systemFont(ofSize: 10)
-        subtitleLabel.textColor = NightModeStyle.secondaryTextColor
-        subtitleLabel.lineBreakMode = .byTruncatingMiddle
-
-        addSubview(titleLabel)
-        addSubview(subtitleLabel)
-
-        NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-
-            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
-            subtitleLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func configure(item: PDFLibraryItem) {
-        titleLabel.textColor = NightModeStyle.primaryTextColor
-        subtitleLabel.textColor = NightModeStyle.secondaryTextColor
-        titleLabel.stringValue = item.title
-        subtitleLabel.stringValue = item.relativePath
+        titleLabel.stringValue = title
+        subtitleLabel.stringValue = subtitle
     }
 }
 
@@ -153,33 +85,16 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     private let queryField = NSTextField(frame: .zero)
     private let foldersScrollView = NSScrollView()
     private let pdfsScrollView = NSScrollView()
-    private let foldersTableView = PDFLibraryPaletteTableView()
-    private let pdfsTableView = PDFLibraryPaletteTableView()
+    private let foldersTableView = KeyForwardingTableView()
+    private let pdfsTableView = KeyForwardingTableView()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let footerView = NSStackView()
 
     init(onOpenURL: @escaping (URL) -> Void) {
         self.onOpenURL = onOpenURL
 
-        let panel = PDFLibraryPalettePanel(
-            contentRect: NSRect(origin: .zero, size: Self.panelSize),
-            styleMask: [.titled, .closable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        panel.title = L10n.text("PDF Library", "PDF 文档库")
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isFloatingPanel = true
-        panel.level = .modalPanel
-        panel.isReleasedWhenClosed = false
-        panel.isRestorable = false
-        panel.hidesOnDeactivate = false
+        let panel = CompactPalettePanel(size: Self.panelSize, title: L10n.text("PDF Library", "PDF 文档库"))
         panel.backgroundColor = SplitViewController.splitBackgroundColor
-        panel.isMovableByWindowBackground = true
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
 
         super.init(window: panel)
         panel.onKeyEvent = { [weak self] event in
@@ -219,7 +134,7 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         focusQueryField()
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
 
         if isLoadingCatalog {
             startCatalogBuild(folderURLs: normalizedFolderURLs, generation: generation)
@@ -438,13 +353,13 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
                 }
             }
             foldersTableView.enumerateAvailableRowViews { rowView, row in
-                (self.foldersTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PDFLibraryFolderCellView)?
-                    .configure(row: self.folderRows[row])
+                (self.foldersTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PDFLibraryCellView)?
+                    .configure(title: self.folderRows[row].title, subtitle: self.folderRows[row].subtitle)
                 rowView.needsDisplay = true
             }
             pdfsTableView.enumerateAvailableRowViews { rowView, row in
-                (self.pdfsTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PDFLibraryPDFCellView)?
-                    .configure(item: self.filteredItems[row])
+                (self.pdfsTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PDFLibraryCellView)?
+                    .configure(title: self.filteredItems[row].title, subtitle: self.filteredItems[row].relativePath)
                 rowView.needsDisplay = true
             }
         }
@@ -738,24 +653,24 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         if tableView === foldersTableView {
             let identifier = NSUserInterfaceItemIdentifier("PDFLibraryFolderCellView")
-            let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? PDFLibraryFolderCellView)
+            let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? PDFLibraryCellView)
                 ?? {
-                    let view = PDFLibraryFolderCellView()
+                    let view = PDFLibraryCellView(inset: 10)
                     view.identifier = identifier
                     return view
                 }()
-            view.configure(row: folderRows[row])
+            view.configure(title: folderRows[row].title, subtitle: folderRows[row].subtitle)
             return view
         }
 
         let identifier = NSUserInterfaceItemIdentifier("PDFLibraryPDFCellView")
-        let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? PDFLibraryPDFCellView)
+        let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? PDFLibraryCellView)
             ?? {
-                let view = PDFLibraryPDFCellView()
+                let view = PDFLibraryCellView(inset: 12)
                 view.identifier = identifier
                 return view
             }()
-        view.configure(item: filteredItems[row])
+        view.configure(title: filteredItems[row].title, subtitle: filteredItems[row].relativePath)
         return view
     }
 

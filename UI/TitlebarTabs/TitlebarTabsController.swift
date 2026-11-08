@@ -175,7 +175,7 @@ final class TitlebarTabsController: NSViewController {
         applyChromeColors()
         workspaceSelector.refreshChromeColors()
         stackView.arrangedSubviews
-            .compactMap { $0 as? TitlebarTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .forEach { $0.refreshChromeColors() }
     }
 
@@ -185,14 +185,14 @@ final class TitlebarTabsController: NSViewController {
                 forDisplayedSessionID: sessionID, in: windowID
               ) else { return nil }
         return stackView.arrangedSubviews
-            .compactMap { $0 as? TitlebarTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .first { $0.sessionID == tabSessionID }
     }
 
     func presentationItems() -> [(id: String, view: NSView)] {
         guard isViewLoaded else { return [] }
         let tabs = stackView.arrangedSubviews
-            .compactMap { $0 as? TitlebarTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .map { (id: "pdf:" + $0.sessionID.uuidString, view: $0 as NSView) }
         return tabs + workspaceSelector.presentationItems()
     }
@@ -250,7 +250,7 @@ final class TitlebarTabsController: NSViewController {
         displayedTabsFingerprint = fingerprint
 
         let editingItem = stackView.arrangedSubviews
-            .compactMap { $0 as? TitlebarTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .first(where: \.isEditing)
         let sessions = documentStore.sessions(in: windowID)
         if let editingItem, !sessions.contains(where: { $0.id == editingItem.sessionID }) {
@@ -268,7 +268,8 @@ final class TitlebarTabsController: NSViewController {
         let activeSessionID = fingerprint.activeSessionID
 
         for session in sessions {
-            let itemView = editingItem.flatMap { $0.sessionID == session.id ? $0 : nil } ?? TitlebarTabItemView(
+            let itemView = editingItem.flatMap { $0.sessionID == session.id ? $0 : nil } ?? DocumentTabItemView(
+                style: .titlebar,
                 sessionID: session.id,
                 title: session.title,
                 filename: session.isBlank ? nil : session.url.lastPathComponent,
@@ -431,7 +432,7 @@ final class TitlebarTabsController: NSViewController {
             let locationInView = view.convert(event.locationInWindow, from: nil)
             guard view.bounds.contains(locationInView) else { return event }
             guard scrollView.bounds.contains(scrollView.convert(event.locationInWindow, from: nil)) else { return event }
-            guard let itemView = stackView.arrangedSubviews.compactMap({ $0 as? TitlebarTabItemView }).first(where: {
+            guard let itemView = stackView.arrangedSubviews.compactMap({ $0 as? DocumentTabItemView }).first(where: {
                 $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
             }) else { return event }
             itemView.beginEditing()
@@ -466,9 +467,9 @@ final class TitlebarTabsController: NSViewController {
         return event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
     }
 
-    private func selectedTabItemView() -> TitlebarTabItemView? {
+    private func selectedTabItemView() -> DocumentTabItemView? {
         stackView.arrangedSubviews
-            .compactMap { $0 as? TitlebarTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .first { $0.isSelected }
     }
 
@@ -497,7 +498,7 @@ extension TitlebarTabsController {
 
     var testingTabDragSourceHitTargets: [Bool] {
         stackView.arrangedSubviews
-            .compactMap { $0 as? TitlebarTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .map { itemView in
                 itemView.hitTest(NSPoint(x: itemView.frame.midX, y: itemView.frame.midY))
                     is TabDragSourceButton

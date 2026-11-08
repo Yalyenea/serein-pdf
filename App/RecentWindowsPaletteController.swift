@@ -27,19 +27,9 @@ final class RecentWindowsPaletteController: NSWindowController, NSTableViewDataS
     init(onActivateWindow: @escaping (UUID) -> Void, onSplitWindow: @escaping (UUID, ReaderSplitLayout) -> Void) {
         self.onActivateWindow = onActivateWindow
         self.onSplitWindow = onSplitWindow
-        let panel = CompactPalettePanel(contentRect: NSRect(x: 0, y: 0, width: 620, height: 160),
-                                        styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        panel.title = L10n.text("Recent Windows", "最近窗口")
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isFloatingPanel = true
-        panel.level = .modalPanel
-        panel.isReleasedWhenClosed = false
-        panel.isRestorable = false
-        panel.isMovableByWindowBackground = true
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            panel.standardWindowButton(button)?.isHidden = true
-        }
+        let panel = CompactPalettePanel(size: NSSize(width: 620, height: 160),
+                                        title: L10n.text("Recent Windows", "最近窗口"))
+        panel.hidesOnDeactivate = true
         super.init(window: panel)
         panel.onKeyEvent = { [weak self] in self?.handleKeyEvent($0) ?? false }
         buildInterface(in: panel)
@@ -67,7 +57,7 @@ final class RecentWindowsPaletteController: NSWindowController, NSTableViewDataS
         showWindow(nil)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(queryField)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     func refreshChromeColors() {

@@ -1,17 +1,5 @@
 import AppKit
 
-private final class CommandPalettePanel: NSPanel {
-    var onKeyEvent: ((NSEvent) -> Bool)?
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, onKeyEvent?(event) == true { return }
-        super.sendEvent(event)
-    }
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, onKeyEvent?(event) == true { return true }
-        return super.performKeyEquivalent(with: event)
-    }
-}
-
 private final class CommandPaletteGridView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -94,19 +82,10 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     init(onInvokeCommand: @escaping (ShortcutCommand, UUID?) -> Void, onVisibilityChange: ((Bool) -> Void)? = nil) {
         self.onInvokeCommand = onInvokeCommand
         self.onVisibilityChange = onVisibilityChange
-        let panel = CommandPalettePanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 400),
-                                        styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
-        panel.title = L10n.text("Commands", "命令")
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isFloatingPanel = true
-        panel.level = .modalPanel
-        panel.isReleasedWhenClosed = false
-        panel.isRestorable = false
-        panel.hidesOnDeactivate = false
-        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            panel.standardWindowButton(type)?.isHidden = true
-        }
+        let panel = CompactPalettePanel(size: NSSize(width: 760, height: 400),
+                                        title: L10n.text("Commands", "命令"),
+                                        styleMask: [.titled, .fullSizeContentView])
+        panel.isMovableByWindowBackground = false
         super.init(window: panel)
         panel.delegate = self
         panel.onKeyEvent = { [weak self] in self?.handlePanelKeyEvent($0) ?? false }
@@ -141,7 +120,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         window?.makeFirstResponder(gridView)
         startKeyEventMonitor()
         onVisibilityChange?(true)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     func dismiss(restoreParent: Bool = true) {

@@ -238,8 +238,8 @@ final class DocumentStoreTests: XCTestCase {
 
         let state = try XCTUnwrap(persistence.state)
         XCTAssertEqual(state.sessions.map(\.url), [pdf.url])
-        XCTAssertEqual(state.windows.first?.sessionIDs, [pdf.id])
-        XCTAssertEqual(state.windows.first?.splitState.primarySessionID, pdf.id)
+        XCTAssertEqual(state.workspaceWindows.first?.sessionIDs, [pdf.id])
+        XCTAssertEqual(state.workspaceWindows.first?.primarySessionID, pdf.id)
     }
 
     func testOpenMultipleDocumentsKeepsAllSessionsAndActivatesLast() throws {
@@ -851,7 +851,7 @@ final class DocumentStoreTests: XCTestCase {
 
                 let expectedMode: TabPresentationMode = visible ? .verticalSidebar : .horizontalTitlebar
                 XCTAssertEqual(store.tabPresentationMode(in: windowID), expectedMode)
-                XCTAssertEqual(persistence.state?.workspaceWindows?.first { $0.id == windowID }?.tabPresentationMode, expectedMode)
+                XCTAssertEqual(persistence.state?.workspaceWindows.first { $0.id == windowID }?.tabPresentationMode, expectedMode)
                 XCTAssertEqual(store.tabPresentationMode(in: otherWindowID), .verticalSidebar)
                 XCTAssertFalse(store.isOutlinePaneVisible(in: windowID))
             }
@@ -861,34 +861,25 @@ final class DocumentStoreTests: XCTestCase {
     func testRestoringInconsistentTabModePreservesDocumentSidebarVisibility() throws {
         for swapped in [false, true] {
             for visible in [false, true] {
-                for usesWorkspaceWindows in [false, true] {
-                    var configuration = AppConfiguration.default
-                    configuration.layout.sidebarsSwapped = swapped
-                    let persistence = InMemoryDocumentStorePersistence()
-                    let oldMode: TabPresentationMode = visible ? .horizontalTitlebar : .verticalSidebar
-                    let leftVisible = swapped ? false : visible
-                    let rightVisible = swapped ? visible : false
-                    if usesWorkspaceWindows {
-                        persistence.state = PersistedDocumentStoreState(sessions: [], workspaceWindows: [
-                            WindowWorkspace(tabPresentationMode: oldMode,
-                                            isLeftSidebarVisible: leftVisible,
-                                            isRightSidebarVisible: rightVisible),
-                        ])
-                    } else {
-                        persistence.state = PersistedDocumentStoreState(
-                            sessions: [], activeSessionURL: nil, tabPresentationMode: oldMode,
-                            isLeftSidebarVisible: leftVisible, isRightSidebarVisible: rightVisible
-                        )
-                    }
-                    let store = makeStore(persistence: persistence, appConfiguration: configuration)
+                var configuration = AppConfiguration.default
+                configuration.layout.sidebarsSwapped = swapped
+                let persistence = InMemoryDocumentStorePersistence()
+                let oldMode: TabPresentationMode = visible ? .horizontalTitlebar : .verticalSidebar
+                let leftVisible = swapped ? false : visible
+                let rightVisible = swapped ? visible : false
+                persistence.state = PersistedDocumentStoreState(sessions: [], workspaceWindows: [
+                    WindowWorkspace(tabPresentationMode: oldMode,
+                                    isLeftSidebarVisible: leftVisible,
+                                    isRightSidebarVisible: rightVisible),
+                ])
+                let store = makeStore(persistence: persistence, appConfiguration: configuration)
 
-                    try store.restorePersistedState()
+                try store.restorePersistedState()
 
-                    let expectedMode: TabPresentationMode = visible ? .verticalSidebar : .horizontalTitlebar
-                    XCTAssertEqual(store.tabPresentationMode, expectedMode)
-                    XCTAssertEqual(swapped ? store.isRightSidebarVisible : store.isLeftSidebarVisible, visible)
-                    XCTAssertEqual(persistence.state?.workspaceWindows?.first?.tabPresentationMode, expectedMode)
-                }
+                let expectedMode: TabPresentationMode = visible ? .verticalSidebar : .horizontalTitlebar
+                XCTAssertEqual(store.tabPresentationMode, expectedMode)
+                XCTAssertEqual(swapped ? store.isRightSidebarVisible : store.isLeftSidebarVisible, visible)
+                XCTAssertEqual(persistence.state?.workspaceWindows.first?.tabPresentationMode, expectedMode)
             }
         }
     }
@@ -904,9 +895,9 @@ final class DocumentStoreTests: XCTestCase {
         store.setLeftSidebarVisible(false)
         store.setRightSidebarVisible(false)
 
-        XCTAssertEqual(persistence.state?.isLeftSidebarVisible, false)
-        XCTAssertEqual(persistence.state?.isRightSidebarVisible, false)
-        XCTAssertEqual(persistence.state?.tabPresentationMode, .horizontalTitlebar)
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.isLeftSidebarVisible, false)
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.isRightSidebarVisible, false)
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.tabPresentationMode, .horizontalTitlebar)
     }
 
     func testDocumentSidebarVisibilityChangePostsTabAndSidebarNotification() {
@@ -1063,24 +1054,13 @@ final class DocumentStoreTests: XCTestCase {
         let persistence = InMemoryDocumentStorePersistence()
         persistence.state = PersistedDocumentStoreState(
             sessions: [],
-            windows: [
-                .init(
+            workspaceWindows: [
+                WindowWorkspace(
                     id: windowID,
                     tabPresentationMode: .verticalSidebar,
                     isLeftSidebarVisible: true,
                     isRightSidebarVisible: true,
-                    rightSidebarMode: .outline,
-                    searchQuery: "",
-                    searchScope: .currentDocument,
-                    splitState: .init(
-                        isEnabled: false,
-                        primarySessionID: nil,
-                        secondarySessionID: nil,
-                        primarySessionURL: nil,
-                        secondarySessionURL: nil,
-                        focusedPane: .primary
-                    ),
-                    recentlyClosedURLs: []
+                    rightSidebarMode: .outline
                 ),
             ]
         )
@@ -1104,7 +1084,7 @@ final class DocumentStoreTests: XCTestCase {
         store.close(sessionID: session.id, from: store.defaultWindowID)
 
         XCTAssertFalse(store.isRightSidebarVisible(in: store.defaultWindowID))
-        XCTAssertEqual(persistence.state?.windows.first?.isRightSidebarVisible, true)
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.isRightSidebarVisible, true)
 
         let restoredStore = makeStore(persistence: persistence)
         try restoredStore.restorePersistedState()
@@ -1155,15 +1135,24 @@ final class DocumentStoreTests: XCTestCase {
         let secondURL = try makeTemporaryPDF(named: "restore-second")
         let persistence = InMemoryDocumentStorePersistence()
         let readingStateStore = InMemoryReadingStateStore()
+        let firstID = UUID()
+        let secondID = UUID()
+        let windowID = UUID()
         persistence.state = PersistedDocumentStoreState(
             sessions: [
-                .init(url: firstURL),
-                .init(url: secondURL),
+                .init(id: firstID, url: firstURL, readingState: persistedReadingState(for: firstURL)),
+                .init(id: secondID, url: secondURL, readingState: persistedReadingState(for: secondURL)),
             ],
-            activeSessionURL: firstURL,
-            tabPresentationMode: .horizontalTitlebar,
-            isLeftSidebarVisible: false,
-            isRightSidebarVisible: true
+            workspaceWindows: [
+                WindowWorkspace(
+                    id: windowID,
+                    sessionIDs: [firstID, secondID],
+                    tabPresentationMode: .horizontalTitlebar,
+                    isLeftSidebarVisible: false,
+                    isRightSidebarVisible: true,
+                    primarySessionID: firstID
+                ),
+            ]
         )
         let store = DocumentStore(
             persistence: persistence,
@@ -1183,12 +1172,17 @@ final class DocumentStoreTests: XCTestCase {
     func testRestorePersistedStateDoesNotNoteSystemRecentURLs() throws {
         let url = try makeTemporaryPDF(named: "restore-system-recent")
         let persistence = InMemoryDocumentStorePersistence()
+        let sessionID = UUID()
+        let windowID = UUID()
         persistence.state = PersistedDocumentStoreState(
-            sessions: [.init(url: url)],
-            activeSessionURL: url,
-            tabPresentationMode: .verticalSidebar,
-            isLeftSidebarVisible: true,
-            isRightSidebarVisible: true
+            sessions: [.init(id: sessionID, url: url, readingState: persistedReadingState(for: url))],
+            workspaceWindows: [
+                WindowWorkspace(
+                    id: windowID,
+                    sessionIDs: [sessionID],
+                    primarySessionID: sessionID
+                ),
+            ]
         )
         let store = DocumentStore(
             persistence: persistence,
@@ -1206,12 +1200,20 @@ final class DocumentStoreTests: XCTestCase {
     func testRestorePersistedVerticalModeWithCollapsedSidebarShowsHorizontalTabs() throws {
         let url = try makeTemporaryPDF(named: "restore-vertical")
         let persistence = InMemoryDocumentStorePersistence()
+        let sessionID = UUID()
+        let windowID = UUID()
         persistence.state = PersistedDocumentStoreState(
-            sessions: [.init(url: url)],
-            activeSessionURL: url,
-            tabPresentationMode: .verticalSidebar,
-            isLeftSidebarVisible: false,
-            isRightSidebarVisible: true
+            sessions: [.init(id: sessionID, url: url, readingState: persistedReadingState(for: url))],
+            workspaceWindows: [
+                WindowWorkspace(
+                    id: windowID,
+                    sessionIDs: [sessionID],
+                    tabPresentationMode: .verticalSidebar,
+                    isLeftSidebarVisible: false,
+                    isRightSidebarVisible: true,
+                    primarySessionID: sessionID
+                ),
+            ]
         )
         let store = DocumentStore(
             persistence: persistence,
@@ -2136,8 +2138,8 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertEqual(store.sessions.count, 2)
         XCTAssertEqual(store.sessions(in: windowID).map(\.id), [session.id])
         XCTAssertEqual(persistence.state?.sessions.map(\.id), [session.id, comparisonID])
-        XCTAssertEqual(persistence.state?.windows.first?.sessionIDs, [session.id])
-        XCTAssertEqual(persistence.state?.windows.first?.splitState.secondarySessionID, comparisonID)
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.sessionIDs, [session.id])
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.secondarySessionID, comparisonID)
         XCTAssertTrue(notedURLs.isEmpty)
 
         store.updateCurrentPage(index: 2, for: comparisonID)
@@ -2442,11 +2444,11 @@ final class DocumentStoreTests: XCTestCase {
 
         let persistedState = try XCTUnwrap(persistence.state)
         XCTAssertEqual(
-            persistedState.windows.first(where: { $0.id == sourceWindowID })?.sessionIDs,
+            persistedState.workspaceWindows.first(where: { $0.id == sourceWindowID })?.sessionIDs,
             [sourceAnchor.id]
         )
         XCTAssertEqual(
-            persistedState.windows.first(where: { $0.id == destinationWindowID })?.sessionIDs,
+            persistedState.workspaceWindows.first(where: { $0.id == destinationWindowID })?.sessionIDs,
             [destinationAnchor.id, moved.id]
         )
     }
@@ -2654,49 +2656,46 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertTrue(store.isPDFDocumentLoaded(for: sessions[2].id))
     }
 
-    func testRestorePersistedStatePreservesLegacySplitAndFocusedPane() throws {
+    func testRestorePersistedStatePreservesSplitAndFocusedPane() throws {
         let firstURL = try makeTemporaryPDF(named: "restore-window-first")
         let secondURL = try makeTemporaryPDF(named: "restore-window-second")
         let windowA = UUID()
         let windowB = UUID()
+        let firstSessionID = UUID()
+        let secondSessionID = UUID()
+        let sharedCopyID = UUID()
         let persistence = InMemoryDocumentStorePersistence()
         persistence.state = PersistedDocumentStoreState(
             sessions: [
-                .init(url: firstURL),
-                .init(url: secondURL),
+                .init(id: firstSessionID, url: firstURL, readingState: persistedReadingState(for: firstURL)),
+                .init(id: secondSessionID, url: secondURL, readingState: persistedReadingState(for: secondURL)),
+                .init(id: sharedCopyID, url: secondURL, documentSourceID: secondSessionID,
+                      readingState: persistedReadingState(for: secondURL)),
             ],
-            windows: [
-                .init(
+            workspaceWindows: [
+                WindowWorkspace(
                     id: windowA,
+                    sessionIDs: [firstSessionID, secondSessionID],
                     tabPresentationMode: .horizontalTitlebar,
                     isLeftSidebarVisible: false,
                     isRightSidebarVisible: true,
                     rightSidebarMode: .search,
                     searchQuery: "needle",
                     searchScope: .allOpen,
-                    splitState: .init(
-                        isEnabled: true,
-                        primarySessionURL: firstURL,
-                        secondarySessionURL: secondURL,
-                        focusedPane: .secondary
-                    ),
+                    isSplitEnabled: true,
+                    primarySessionID: firstSessionID,
+                    secondarySessionID: secondSessionID,
+                    focusedPane: .secondary,
                     recentlyClosedURLs: [secondURL]
                 ),
-                .init(
+                WindowWorkspace(
                     id: windowB,
+                    sessionIDs: [sharedCopyID],
                     tabPresentationMode: .verticalSidebar,
                     isLeftSidebarVisible: true,
                     isRightSidebarVisible: false,
                     rightSidebarMode: .pages,
-                    searchQuery: "",
-                    searchScope: .currentDocument,
-                    splitState: .init(
-                        isEnabled: false,
-                        primarySessionURL: secondURL,
-                        secondarySessionURL: nil,
-                        focusedPane: .primary
-                    ),
-                    recentlyClosedURLs: []
+                    primarySessionID: sharedCopyID
                 ),
             ]
         )
@@ -2709,14 +2708,11 @@ final class DocumentStoreTests: XCTestCase {
 
         try store.restorePersistedState()
 
-        let secondSessionID = try XCTUnwrap(store.sessions.first(where: { $0.url == secondURL })?.id)
-
         XCTAssertEqual(Set(store.windowIDs()), [windowA, windowB])
         XCTAssertEqual(store.tabPresentationMode(in: windowA), .horizontalTitlebar)
         XCTAssertEqual(store.rightSidebarMode(in: windowA), .search)
         XCTAssertEqual(store.searchQuery(in: windowA), "needle")
         XCTAssertEqual(store.searchScope(in: windowA), .allOpen)
-        let firstSessionID = try XCTUnwrap(store.sessions.first(where: { $0.url == firstURL })?.id)
         XCTAssertTrue(store.isSplitEnabled(in: windowA))
         XCTAssertEqual(store.displayedSessionID(for: .primary, in: windowA), firstSessionID)
         XCTAssertEqual(store.displayedSessionID(for: .secondary, in: windowA), secondSessionID)
@@ -2727,6 +2723,7 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertEqual(store.rightSidebarMode(in: windowB), .pages)
         XCTAssertFalse(store.isSplitEnabled(in: windowB))
         let independentID = try XCTUnwrap(store.displayedSessionID(for: .primary, in: windowB))
+        XCTAssertEqual(independentID, sharedCopyID)
         XCTAssertNotEqual(independentID, secondSessionID)
         XCTAssertEqual(store.session(for: independentID)?.url, secondURL)
         let windowAPosition = try XCTUnwrap(store.session(for: secondSessionID)?.lastReadPosition)
@@ -2746,27 +2743,17 @@ final class DocumentStoreTests: XCTestCase {
         let persistence = InMemoryDocumentStorePersistence()
         persistence.state = PersistedDocumentStoreState(
             sessions: [
-                .init(id: firstSessionID, url: duplicateURL),
-                .init(id: secondSessionID, url: duplicateURL),
+                .init(id: firstSessionID, url: duplicateURL, readingState: persistedReadingState(for: duplicateURL)),
+                .init(id: secondSessionID, url: duplicateURL, readingState: persistedReadingState(for: duplicateURL)),
             ],
-            windows: [
-                .init(
+            workspaceWindows: [
+                WindowWorkspace(
                     id: windowID,
-                    tabPresentationMode: .verticalSidebar,
-                    isLeftSidebarVisible: true,
-                    isRightSidebarVisible: true,
-                    rightSidebarMode: .outline,
-                    searchQuery: "",
-                    searchScope: .currentDocument,
-                    splitState: .init(
-                        isEnabled: true,
-                        primarySessionID: firstSessionID,
-                        secondarySessionID: secondSessionID,
-                        primarySessionURL: duplicateURL,
-                        secondarySessionURL: duplicateURL,
-                        focusedPane: .secondary
-                    ),
-                    recentlyClosedURLs: []
+                    sessionIDs: [firstSessionID, secondSessionID],
+                    isSplitEnabled: true,
+                    primarySessionID: firstSessionID,
+                    secondarySessionID: secondSessionID,
+                    focusedPane: .secondary
                 ),
             ]
         )
@@ -2797,28 +2784,15 @@ final class DocumentStoreTests: XCTestCase {
         let persistence = InMemoryDocumentStorePersistence()
         persistence.state = PersistedDocumentStoreState(
             sessions: [
-                .init(id: firstSessionID, url: firstURL),
-                .init(id: secondSessionID, url: secondURL),
+                .init(id: firstSessionID, url: firstURL, readingState: persistedReadingState(for: firstURL)),
+                .init(id: secondSessionID, url: secondURL, readingState: persistedReadingState(for: secondURL)),
             ],
-            windows: [
-                .init(
+            workspaceWindows: [
+                WindowWorkspace(
                     id: windowID,
                     sessionIDs: [firstSessionID, secondSessionID],
-                    continuousReadingSessionIDs: [firstSessionID, secondSessionID],
-                    tabPresentationMode: .verticalSidebar,
-                    isLeftSidebarVisible: true,
-                    isRightSidebarVisible: true,
-                    rightSidebarMode: .outline,
-                    searchQuery: "",
-                    searchScope: .currentDocument,
-                    splitState: .init(
-                        isEnabled: false,
-                        primarySessionID: secondSessionID,
-                        primarySessionURL: secondURL,
-                        secondarySessionURL: nil,
-                        focusedPane: .primary
-                    ),
-                    recentlyClosedURLs: []
+                    continuousReadingState: ContinuousReadingState(orderedSessionIDs: [firstSessionID, secondSessionID]),
+                    primarySessionID: secondSessionID
                 ),
             ]
         )
@@ -2836,6 +2810,13 @@ final class DocumentStoreTests: XCTestCase {
 
     private func makeTemporaryPDF(named name: String, pageCount: Int = 1) throws -> URL {
         try TestPDFFixtures.makeBlankPDF(named: name, pageCount: pageCount)
+    }
+
+    private func persistedReadingState(for url: URL) -> PersistedReadingState {
+        PersistedReadingState(
+            url: url, displayMode: .singlePageContinuous, scaleMode: .manual,
+            scaleFactor: 1, readingPosition: .zero
+        )
     }
 
     private func writeTemporaryPDF(to url: URL, pageCount: Int) throws {

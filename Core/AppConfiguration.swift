@@ -242,7 +242,6 @@ struct AppConfiguration: Equatable, Sendable {
         var rightSidebarMaxWidth: CGFloat
         var sidebarsSwapped: Bool
         var showRecentFilesInSidebar: Bool = true
-        var sidebarOpacity: CGFloat = 0.48
         var floatingOutlineHeight: CGFloat = 360
 
         static let `default` = Layout(
@@ -254,7 +253,6 @@ struct AppConfiguration: Equatable, Sendable {
             rightSidebarMaxWidth: 720,
             sidebarsSwapped: false,
             showRecentFilesInSidebar: true,
-            sidebarOpacity: 0.48,
             floatingOutlineHeight: 360
         )
     }
@@ -632,7 +630,6 @@ enum AppConfigurationError: LocalizedError {
     case invalidAnnotationSavePolicy(String)
     case invalidWidth(String)
     case invalidScrollSpeed(String)
-    case invalidOpacity(String)
     case invalidFloatingOutlineHeight(String)
 
     var errorDescription: String? {
@@ -669,8 +666,6 @@ enum AppConfigurationError: LocalizedError {
             L10n.text("Invalid scroll speed '\(value)'. Expected a number from 0.5 to 3.", "滚动速度 \(value) 无效，应在 0.5 到 3 之间。")
         case let .invalidWidth(value):
             L10n.text("Invalid sidebar width in config: \(value)", "配置中的侧栏宽度无效：\(value)")
-        case let .invalidOpacity(value):
-            L10n.text("Invalid sidebar opacity in config: \(value)", "配置中的侧栏不透明度无效：\(value)")
         case let .invalidFloatingOutlineHeight(value):
             L10n.text("Invalid floating outline height in config: \(value)", "配置中的浮动目录高度无效：\(value)")
         }
@@ -716,7 +711,6 @@ right_sidebar_min_width = 120
 right_sidebar_max_width = 720
 sidebars_swapped = false
 show_recent_files_in_sidebar = true
-sidebar_opacity = 0.48
 floating_outline_height = 360
 
 [library]
@@ -885,7 +879,6 @@ right_sidebar_min_width = \(Int(configuration.layout.rightSidebarMinWidth.rounde
 right_sidebar_max_width = \(Int(configuration.layout.rightSidebarMaxWidth.rounded()))
 sidebars_swapped = \(configuration.layout.sidebarsSwapped ? "true" : "false")
 show_recent_files_in_sidebar = \(configuration.layout.showRecentFilesInSidebar ? "true" : "false")
-sidebar_opacity = \(serializedDecimal(configuration.layout.sidebarOpacity))
 floating_outline_height = \(Int(configuration.layout.floatingOutlineHeight.rounded()))
 
 [library]
@@ -1048,7 +1041,6 @@ redo_last_highlight = "\(serializedShortcut(.redoLastHighlight, configuration: c
         "right_sidebar_max_width",
         "sidebars_swapped",
         "show_recent_files_in_sidebar",
-        "sidebar_opacity",
         "floating_outline_height",
         "[library]",
         "folders",
@@ -1380,8 +1372,6 @@ struct AppConfigurationParser {
             configuration.layout.sidebarsSwapped = try parseBool(rawValue)
         case ("layout", "show_recent_files_in_sidebar"):
             configuration.layout.showRecentFilesInSidebar = try parseBool(rawValue)
-        case ("layout", "sidebar_opacity"):
-            configuration.layout.sidebarOpacity = try parseOpacity(rawValue)
         case ("layout", "floating_outline_height"):
             configuration.layout.floatingOutlineHeight = try parseFloatingOutlineHeight(rawValue)
         case ("library", "folders"):
@@ -1653,14 +1643,6 @@ struct AppConfigurationParser {
         return CGFloat(value)
     }
 
-    private func parseOpacity(_ rawValue: String) throws -> CGFloat {
-        let trimmed = rawValue.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
-        guard let value = Double(trimmed), value.isFinite, (0...1).contains(value) else {
-            throw AppConfigurationError.invalidOpacity(rawValue)
-        }
-        return CGFloat(value)
-    }
-
     private func parseFloatingOutlineHeight(_ rawValue: String) throws -> CGFloat {
         let trimmed = rawValue.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
         guard let value = Double(trimmed),
@@ -1730,102 +1712,8 @@ struct AppConfigurationStore {
         let requiredKeys = AppConfigurationFile.requiredKeys
         let existingAssignmentPaths = Self.tomlAssignmentPaths(in: existingContent)
         let existingSections = Self.tomlSections(in: existingContent)
-        let hasShortcutKey: (String) -> Bool = {
-            existingAssignmentPaths.contains("shortcuts.\($0)")
-        }
 
-        var configuration = try parser.parse(existingContent)
-        let legacyRemoveHighlight = KeyboardShortcut(key: "d", modifiers: [.command, .shift])
-        let legacyGreenHighlight = KeyboardShortcut(key: "g", modifiers: [.command, .shift])
-        let legacyImmersiveMode = KeyboardShortcut(key: "l", modifiers: [.command, .option])
-        let legacyShowAllTabs = KeyboardShortcut(key: "t", modifiers: [.command, .option])
-        let legacyContinuousReading = KeyboardShortcut(key: "c", modifiers: [.command, .shift])
-        let legacyAddComment = KeyboardShortcut(key: "m", modifiers: [.command, .option])
-        var didMigrate = false
-        if configuration.shortcuts.bindings[.addComment] == legacyAddComment {
-            configuration.shortcuts.bindings[.addComment] = KeyboardShortcut(key: "m", modifiers: [])
-            didMigrate = true
-        }
-        if configuration.shortcuts.bindings[.removeHighlight] == legacyRemoveHighlight {
-            configuration.shortcuts.bindings[.removeHighlight] = KeyboardShortcut(key: "d", modifiers: [])
-            didMigrate = true
-        }
-        if hasShortcutKey("find_previous_match") == false,
-           configuration.shortcuts.bindings[.highlightColorGreen] == legacyGreenHighlight {
-            configuration.shortcuts.bindings[.highlightColorGreen] =
-                AppConfiguration.default.shortcuts.bindings[.highlightColorGreen]
-                ?? KeyboardShortcut(key: "g", modifiers: [.command, .control])
-            didMigrate = true
-        }
-        if configuration.shortcuts.bindings[.toggleImmersiveMode] == legacyImmersiveMode {
-            configuration.shortcuts.bindings[.toggleImmersiveMode] =
-                AppConfiguration.default.shortcuts.bindings[.toggleImmersiveMode]
-                ?? KeyboardShortcut(key: "l", modifiers: [.command, .control])
-            didMigrate = true
-        }
-        if configuration.shortcuts.bindings[.showAllTabs] == legacyShowAllTabs {
-            configuration.shortcuts.bindings[.showAllTabs] =
-                AppConfiguration.default.shortcuts.bindings[.showAllTabs]
-                ?? KeyboardShortcut(key: "tab", modifiers: [.control])
-            didMigrate = true
-        }
-        if hasShortcutKey(ShortcutCommand.togglePaneZoom.rawValue) == false,
-           configuration.shortcuts.bindings[.newBlankTab] == KeyboardShortcut(key: "t", modifiers: [.command]),
-           let newBlankTab = AppConfiguration.default.shortcuts.bindings[.newBlankTab],
-           configuration.shortcuts.bindings.contains(where: {
-               $0.key != .newBlankTab && $0.value == newBlankTab
-           }) == false {
-            configuration.shortcuts.bindings[.newBlankTab] = newBlankTab
-            didMigrate = true
-        }
-        if hasShortcutKey("copy_current_pdf_path") == false,
-           configuration.shortcuts.bindings[.toggleContinuousReading] == legacyContinuousReading {
-            configuration.shortcuts.bindings[.copyCurrentPDFPath] =
-                AppConfiguration.default.shortcuts.bindings[.copyCurrentPDFPath]
-                ?? legacyContinuousReading
-            configuration.shortcuts.bindings[.toggleContinuousReading] = nil
-            didMigrate = true
-        }
-        let hasLegacyCodexShortcuts =
-            hasShortcutKey("send_context_to_codex") == false &&
-            (hasShortcutKey("send_selection_to_codex") ||
-                hasShortcutKey("send_current_page_to_codex"))
-        if hasLegacyCodexShortcuts {
-            configuration.shortcuts.bindings[.sendContextToCodex] =
-                AppConfiguration.default.shortcuts.bindings[.sendContextToCodex]
-            if configuration.shortcuts.bindings[.sendCurrentPDFToCodex] == nil {
-                configuration.shortcuts.bindings[.sendCurrentPDFToCodex] =
-                    AppConfiguration.default.shortcuts.bindings[.sendCurrentPDFToCodex]
-            }
-            didMigrate = true
-        }
-        for command: ShortcutCommand in [
-            .underlineSelection, .strikethroughSelection, .translateSelection,
-            .quickOutline, .showRecentWindows, .splitCurrentPDFRight, .splitCurrentPDFDown,
-            .paletteSplitRight, .paletteSplitDown,
-            .focusPaneLeft, .focusPaneDown, .focusPaneUp, .focusPaneRight, .togglePaneZoom,
-        ]
-        where hasShortcutKey(command.rawValue) == false {
-            guard let shortcut = configuration.shortcuts.bindings[command] else { continue }
-            let hasConflict = configuration.shortcuts.bindings.contains {
-                $0.key != command && $0.value == shortcut
-            }
-            if hasConflict {
-                configuration.shortcuts.bindings[command] = nil
-                didMigrate = true
-            }
-        }
-
-        if hasShortcutKey(ShortcutCommand.toggleDisplayModeContinuity.rawValue) == false,
-           let shortcut = configuration.shortcuts.bindings[.toggleDisplayModeContinuity] {
-            let hasConflict = configuration.shortcuts.bindings.contains {
-                $0.key != .toggleDisplayModeContinuity && $0.value == shortcut
-            }
-            if hasConflict {
-                configuration.shortcuts.bindings[.toggleDisplayModeContinuity] = nil
-                didMigrate = true
-            }
-        }
+        let configuration = try parser.parse(existingContent)
 
         let requiredAssignmentKeys = Set(requiredKeys.filter { $0.hasPrefix("[") == false })
         let requiredAssignmentPaths = Self.tomlAssignmentPaths(in: AppConfigurationFile.defaultContents)
@@ -1837,7 +1725,7 @@ struct AppConfigurationStore {
                 && requiredKey.hasSuffix("]")
                 && existingSections.contains(String(requiredKey.dropFirst().dropLast())) == false
         } || requiredAssignmentPaths.isSubset(of: existingAssignmentPaths) == false
-        guard missingKeys || didMigrate else { return }
+        guard missingKeys else { return }
 
         try AppConfigurationFile.render(configuration).write(to: fileURL, atomically: true, encoding: .utf8)
     }

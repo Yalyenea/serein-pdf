@@ -160,7 +160,7 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         let window = makeWindow(for: controller.view)
         defer { window.close() }
 
-        let selectedTab = try XCTUnwrap(findDescendant(of: VerticalTabItemView.self, in: controller.view))
+        let selectedTab = try XCTUnwrap(findDescendant(of: DocumentTabItemView.self, in: controller.view))
         XCTAssertTrue(window.makeFirstResponder(selectedTab))
         XCTAssertNil(controller.testingHandleRenameKeyEvent(returnKeyEvent(in: window)))
         XCTAssertTrue(controller.testingIsSelectedTabEditing)
@@ -204,7 +204,7 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         let blankPoint = try XCTUnwrap(firstPoint(in: controller.view) { point in
             controller.view.hitTest(point) === backgroundView
         })
-        let tabItem = try XCTUnwrap(findDescendant(of: VerticalTabItemView.self, in: controller.view))
+        let tabItem = try XCTUnwrap(findDescendant(of: DocumentTabItemView.self, in: controller.view))
         let tabPoint = controller.view.convert(
             NSPoint(x: tabItem.bounds.midX, y: tabItem.bounds.midY),
             from: tabItem
@@ -254,7 +254,7 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         )
         XCTAssertFalse(controller.testingIsSelectedTabEditing)
 
-        let tabItem = try XCTUnwrap(findDescendant(of: VerticalTabItemView.self, in: controller.view))
+        let tabItem = try XCTUnwrap(findDescendant(of: DocumentTabItemView.self, in: controller.view))
         let tabPointInWindow = tabItem.convert(
             NSPoint(x: tabItem.bounds.midX, y: tabItem.bounds.midY),
             to: nil
@@ -277,7 +277,7 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         let window = makeWindow(for: controller.view)
         defer { window.close() }
 
-        let selectedTab = try XCTUnwrap(findDescendant(of: TitlebarTabItemView.self, in: controller.view))
+        let selectedTab = try XCTUnwrap(findDescendant(of: DocumentTabItemView.self, in: controller.view))
         XCTAssertTrue(window.makeFirstResponder(selectedTab))
         XCTAssertNil(controller.testingHandleRenameKeyEvent(returnKeyEvent(in: window)))
         XCTAssertTrue(controller.testingIsSelectedTabEditing)
@@ -376,7 +376,7 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         controller.view.frame = NSRect(x: 0, y: 0, width: 240, height: 480)
         controller.view.layoutSubtreeIfNeeded()
 
-        let tabItems = findAllDescendants(of: VerticalTabItemView.self, in: controller.view)
+        let tabItems = findAllDescendants(of: DocumentTabItemView.self, in: controller.view)
         XCTAssertEqual(tabItems.count, 3)
         XCTAssertGreaterThan(tabItems.map(\.frame.minY).max() ?? 0, tabItems.map(\.frame.minY).min() ?? 0)
         XCTAssertEqual(controller.testingTabDragSourceHitTargets, [true, true, true])
@@ -444,7 +444,7 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         let window = makeWindow(for: controller.view)
         defer { window.close() }
 
-        let tabItem = try XCTUnwrap(findDescendant(of: VerticalTabItemView.self, in: controller.view))
+        let tabItem = try XCTUnwrap(findDescendant(of: DocumentTabItemView.self, in: controller.view))
         let contextMenu = try XCTUnwrap(
             tabItem.menu(for: mouseDownEvent(in: window, at: .zero))
         )

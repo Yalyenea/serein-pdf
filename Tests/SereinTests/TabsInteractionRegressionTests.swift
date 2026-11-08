@@ -13,7 +13,7 @@ final class TabsInteractionRegressionTests: XCTestCase {
         let controller = TitlebarTabsController(documentStore: store)
         let window = host(controller, size: NSSize(width: 900, height: 480))
         defer { window.close() }
-        let items = findAllDescendants(of: TitlebarTabItemView.self, in: controller.view)
+        let items = findAllDescendants(of: DocumentTabItemView.self, in: controller.view)
         let inactive = try XCTUnwrap(items.first { $0.sessionID == first.id })
         let selected = try XCTUnwrap(items.first { $0.isSelected })
         let close = try XCTUnwrap(findAllDescendants(of: NSButton.self, in: inactive).first {
@@ -168,8 +168,8 @@ final class TabsInteractionRegressionTests: XCTestCase {
         horizontal.loadViewIfNeeded()
         XCTAssertNotNil(store.splitPane(from: .primary, layout: .sideBySide, in: store.defaultWindowID))
         XCTAssertNotEqual(store.activeSessionID, session.id)
-        XCTAssertEqual(findAllDescendants(of: VerticalTabItemView.self, in: vertical.view).filter(\.isSelected).count, 1)
-        XCTAssertEqual(findAllDescendants(of: TitlebarTabItemView.self, in: horizontal.view).filter(\.isSelected).count, 1)
+        XCTAssertEqual(findAllDescendants(of: DocumentTabItemView.self, in: vertical.view).filter(\.isSelected).count, 1)
+        XCTAssertEqual(findAllDescendants(of: DocumentTabItemView.self, in: horizontal.view).filter(\.isSelected).count, 1)
     }
 
     func testTitlebarActiveTabScrollsIntoViewAfterActivationAndResize() throws {
@@ -256,10 +256,10 @@ final class TabsInteractionRegressionTests: XCTestCase {
             store.selectSessions([first.id, second.id], in: store.defaultWindowID)
             let unselected: NSView?
             if mode == .verticalSidebar {
-                unselected = findAllDescendants(of: VerticalTabItemView.self, in: controller.view)
+                unselected = findAllDescendants(of: DocumentTabItemView.self, in: controller.view)
                     .first { $0.sessionID == third.id }
             } else {
-                unselected = findAllDescendants(of: TitlebarTabItemView.self, in: controller.view)
+                unselected = findAllDescendants(of: DocumentTabItemView.self, in: controller.view)
                     .first { $0.sessionID == third.id }
             }
             let item = try XCTUnwrap(unselected)
@@ -473,13 +473,13 @@ final class TabsInteractionRegressionTests: XCTestCase {
     }
 
     private func tabItems(in root: NSView) -> [NSView] {
-        findAllDescendants(of: VerticalTabItemView.self, in: root).map { $0 as NSView }
-            + findAllDescendants(of: TitlebarTabItemView.self, in: root).map { $0 as NSView }
+        findAllDescendants(of: DocumentTabItemView.self, in: root).map { $0 as NSView }
+            + findAllDescendants(of: DocumentTabItemView.self, in: root).map { $0 as NSView }
     }
 
     private func selectedTab(in root: NSView) -> NSView? {
         tabItems(in: root).first {
-            ($0 as? VerticalTabItemView)?.isSelected == true || ($0 as? TitlebarTabItemView)?.isSelected == true
+            ($0 as? DocumentTabItemView)?.isSelected == true || ($0 as? DocumentTabItemView)?.isSelected == true
         }
     }
 

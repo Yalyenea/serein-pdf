@@ -156,7 +156,7 @@ struct WindowChromeTests {
         #expect(controller.view.frame.size == controller.preferredContentSize)
         #expect(controller.view.layer?.backgroundColor == NSColor.clear.cgColor)
 
-        let selectedTab = try #require(findDescendant(of: TitlebarTabItemView.self, in: controller.view))
+        let selectedTab = try #require(findDescendant(of: DocumentTabItemView.self, in: controller.view))
         #expect(selectedTab.layer?.cornerRadius == 0)
         #expect(selectedTab.intrinsicContentSize.height == 26)
         #expect(selectedTab.intrinsicContentSize.height == controller.view.frame.height)
@@ -225,7 +225,7 @@ struct WindowChromeTests {
         controller.view.frame = NSRect(x: 0, y: 0, width: 640, height: 36)
         controller.view.layoutSubtreeIfNeeded()
 
-        let tabItems = findAllDescendants(of: TitlebarTabItemView.self, in: controller.view)
+        let tabItems = findAllDescendants(of: DocumentTabItemView.self, in: controller.view)
         #expect(tabItems.count == 3)
         #expect((tabItems.map(\.frame.minX).max() ?? 0) > (tabItems.map(\.frame.minX).min() ?? 0))
         #expect(controller.testingTabDragSourceHitTargets == [true, true, true])
@@ -876,10 +876,6 @@ struct WindowChromeTests {
         #expect(reader.pdfView.pageShadowsEnabled == false)
         let leftMaterial = try #require(splitController.verticalTabsViewController.view as? SidebarMaterialView)
         let rightMaterial = try #require(splitController.rightSidebarViewController.view as? SidebarMaterialView)
-        #expect(leftMaterial.material == .contentBackground)
-        #expect(rightMaterial.material == .contentBackground)
-        #expect(leftMaterial.blendingMode == .withinWindow)
-        #expect(rightMaterial.blendingMode == .withinWindow)
         #expect(abs(leftMaterial.tintAlpha - 1) < 0.01)
         #expect(abs(rightMaterial.tintAlpha - 1) < 0.01)
         reader.view.effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -944,45 +940,6 @@ struct WindowChromeTests {
             assertColor(updatedTint, matches: NightModeStyle.tertiaryTextColor)
         }
         #expect(abs(try rowTextColor().redComponent - originalRowColor.redComponent) > 0.01)
-    }
-
-    @Test
-    func splitViewClearsLegacyAutosavedDividerFrames() {
-        let defaults = UserDefaults.standard
-        let legacyKeys = [
-            "NSSplitView Subview Frames MainSplitView",
-            "NSSplitView Subview Frames SereinSplit.v2",
-            "NSSplitView Subview Frames SereinSplit.v3",
-        ]
-        let originals = legacyKeys.map { (key: $0, value: defaults.object(forKey: $0)) }
-        defer {
-            for entry in originals {
-                if let value = entry.value {
-                    defaults.set(value, forKey: entry.key)
-                } else {
-                    defaults.removeObject(forKey: entry.key)
-                }
-            }
-        }
-
-        for key in legacyKeys {
-            defaults.set(
-                [
-                    "0.000000, 0.000000, 264.500000, 900.000000, NO, NO",
-                    "265.500000, 0.000000, 973.500000, 900.000000, NO, NO",
-                    "1240.000000, 0.000000, 120.000000, 900.000000, NO, NO",
-                ],
-                forKey: key
-            )
-        }
-
-        let controller = SplitViewController(documentStore: makeIsolatedDocumentStore())
-        controller.loadViewIfNeeded()
-
-        for key in legacyKeys {
-            #expect(defaults.object(forKey: key) == nil)
-        }
-        #expect(controller.splitView.autosaveName == nil)
     }
 
     @Test
@@ -1792,13 +1749,13 @@ struct WindowChromeTests {
         #expect((tabsView.layer?.borderWidth ?? 0) == 0)
         #expect(!selector.isHiddenOrHasHiddenAncestor)
         #expect(selector.testingPicker.testingNewButton.title.contains("New space"))
-        #expect(findAllDescendants(of: TitlebarTabItemView.self, in: tabsView).isEmpty)
+        #expect(findAllDescendants(of: DocumentTabItemView.self, in: tabsView).isEmpty)
 
         let session = try store.open(documentAt: makeTemporaryPDF(named: "titlebar-open"))
         controller.window?.layoutIfNeeded()
 
         #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == false)
-        #expect(findAllDescendants(of: TitlebarTabItemView.self, in: tabsView).count == 1)
+        #expect(findAllDescendants(of: DocumentTabItemView.self, in: tabsView).count == 1)
         #expect(splitController.readerViewController.targetSessionID == session.id)
         #expect(splitController.readerViewController.pdfView.document != nil)
 
@@ -1807,7 +1764,7 @@ struct WindowChromeTests {
         #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(selector.window === window)
         #expect(!selector.isHiddenOrHasHiddenAncestor)
-        #expect(findAllDescendants(of: TitlebarTabItemView.self, in: tabsView).isEmpty)
+        #expect(findAllDescendants(of: DocumentTabItemView.self, in: tabsView).isEmpty)
         #expect(splitController.readerViewController.pdfView.document == nil)
     }
 
@@ -2563,55 +2520,6 @@ struct WindowChromeTests {
         #expect(
             textField(identifier: "readingFocusHeightValueLabel", in: contentView)?.stringValue == "132 pt"
         )
-    }
-
-    @Test
-    func legacySidebarOpacityDoesNotMakeSidebarSurfacesTranslucent() throws {
-        let app = NSApplication.shared
-        let previousAppearance = app.appearance
-        ThemeManager.shared.apply(light: .normal, dark: .rosePineMoon)
-        app.appearance = NSAppearance(named: .aqua)
-        defer {
-            ThemeManager.shared.apply(light: .normal, dark: .rosePineMoon)
-            app.appearance = previousAppearance
-        }
-
-        var configuration = AppConfiguration.default
-        configuration.layout.sidebarOpacity = 0.44
-        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
-        let controller = MainWindowController(documentStore: store)
-        defer { controller.close() }
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "sidebar-opacity"))
-        flushLayout(controller.window)
-
-        let splitController = try #require(controller.window?.contentViewController as? SplitViewController)
-        let leftMaterial = try #require(splitController.verticalTabsViewController.view as? SidebarMaterialView)
-        let rightMaterial = try #require(splitController.rightSidebarViewController.view as? SidebarMaterialView)
-        // Seamless chrome: solid reader-matched surface (opacity no longer opens a glass seam).
-        #expect(leftMaterial.material == .contentBackground)
-        #expect(leftMaterial.blendingMode == .withinWindow)
-        #expect(abs(leftMaterial.tintAlpha - 1) < 0.01)
-        #expect(rightMaterial.material == .contentBackground)
-        #expect(rightMaterial.blendingMode == .withinWindow)
-        #expect(abs(rightMaterial.tintAlpha - 1) < 0.01)
-
-        store.setRightSidebarMode(.search, in: controller.windowID)
-        store.setRightSidebarMode(.annotations, in: controller.windowID)
-        flushLayout(controller.window)
-        let tableAlphas = findAllDescendants(of: NSTableView.self, in: splitController.rightSidebarViewController.view)
-            .map(\.backgroundColor.alphaComponent)
-        #expect(tableAlphas.isEmpty == false)
-        #expect(tableAlphas.allSatisfy { abs($0) < 0.01 })
-
-        configuration.layout.sidebarOpacity = 0.72
-        store.updateAppConfiguration(configuration)
-        flushLayout(controller.window)
-
-        #expect(abs(leftMaterial.tintAlpha - 1) < 0.01)
-        #expect(abs(rightMaterial.tintAlpha - 1) < 0.01)
-        let refreshedTableAlphas = findAllDescendants(of: NSTableView.self, in: splitController.rightSidebarViewController.view)
-            .map(\.backgroundColor.alphaComponent)
-        #expect(refreshedTableAlphas.allSatisfy { abs($0) < 0.01 })
     }
 
     @Test

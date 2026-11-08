@@ -206,7 +206,6 @@ move_current_pdf_to_new_window = "command+option+n"
 
 [layout]
 show_recent_files_in_sidebar = false
-sidebar_opacity = 0.42
 floating_outline_height = 480
 
 [library]
@@ -270,29 +269,11 @@ open_library_pdf = "command+option+o"
         XCTAssertEqual(configuration.shortcuts.bindings[.mergeAllWindows], KeyboardShortcut(key: "m", modifiers: [.command, .option]))
         XCTAssertEqual(configuration.shortcuts.bindings[.moveCurrentPDFToNewWindow], KeyboardShortcut(key: "n", modifiers: [.command, .option]))
         XCTAssertFalse(configuration.layout.showRecentFilesInSidebar)
-        XCTAssertEqual(configuration.layout.sidebarOpacity, 0.42, accuracy: 0.001)
         XCTAssertEqual(configuration.layout.floatingOutlineHeight, 480, accuracy: 0.001)
         XCTAssertEqual(
             configuration.library.folderURLs.map(\.path),
             ["/tmp/Books", "/tmp/Papers"]
         )
-    }
-
-    func testParserRejectsOutOfRangeSidebarOpacity() {
-        let parser = AppConfigurationParser()
-
-        XCTAssertThrowsError(try parser.parse("[layout]\nsidebar_opacity = 1.2")) { error in
-            guard case AppConfigurationError.invalidOpacity = error else {
-                XCTFail("Unexpected error: \(error)")
-                return
-            }
-        }
-        XCTAssertThrowsError(try parser.parse("[layout]\nsidebar_opacity = -0.1")) { error in
-            guard case AppConfigurationError.invalidOpacity = error else {
-                XCTFail("Unexpected error: \(error)")
-                return
-            }
-        }
     }
 
     func testParserRejectsOutOfRangeFloatingOutlineHeight() {
@@ -358,7 +339,6 @@ fit_width = "command+9"
             // Sample of self-healed defaults (not every key).
             XCTAssertTrue(content.contains("highlight_selection = \"a\""))
             XCTAssertTrue(content.contains("new_blank_tab = \"command+option+t\""))
-            XCTAssertTrue(content.contains("sidebar_opacity = 0.48"))
         }
     }
 
@@ -379,141 +359,12 @@ fit_width = "command+9"
         }
     }
 
-    func testNewContinuityShortcutDoesNotOverrideExistingPlainCBinding() throws {
-        try withTemporaryConfigRoot(self) { rootURL in
-            let fileURL = rootURL.appendingPathComponent("config.toml")
-            try AppConfigurationFile.defaultContents
-                .replacingOccurrences(of: "book = \"none\"", with: "book = \"c\"")
-                .replacingOccurrences(of: "toggle_display_mode_continuity = \"c\"\n", with: "")
-                .write(to: fileURL, atomically: true, encoding: .utf8)
 
-            let configuration = try AppConfigurationStore(fileURL: fileURL).load()
 
-            XCTAssertEqual(
-                configuration.shortcuts.bindings[.book],
-                KeyboardShortcut(key: "c", modifiers: [])
-            )
-            XCTAssertNil(configuration.shortcuts.bindings[.toggleDisplayModeContinuity])
-        }
-    }
 
-    func testLegacyGreenShortcutMigratesAwayFromFindPreviousConflict() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
 
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(of: "highlight_color_green = \"command+control+g\"", with: "highlight_color_green = \"command+shift+g\"")
-            .replacingOccurrences(of: "find_previous_match = \"command+shift+g\"\n", with: "")
-            .write(to: fileURL, atomically: true, encoding: .utf8)
 
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
 
-        XCTAssertEqual(configuration.shortcuts.bindings[.highlightColorGreen], KeyboardShortcut(key: "g", modifiers: [.command, .control]))
-        XCTAssertEqual(configuration.shortcuts.bindings[.findPreviousMatch], KeyboardShortcut(key: "g", modifiers: [.command, .shift]))
-        XCTAssertTrue(persistedContent.contains("highlight_color_green = \"command+control+g\""))
-        XCTAssertTrue(persistedContent.contains("find_previous_match = \"command+shift+g\""))
-    }
-
-    func testBootstrapMigratesLegacyAddCommentShortcut() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
-
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(of: "add_comment = \"m\"", with: "add_comment = \"command+option+m\"")
-            .write(to: fileURL, atomically: true, encoding: .utf8)
-
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertEqual(configuration.shortcuts.bindings[.addComment], KeyboardShortcut(key: "m", modifiers: []))
-        XCTAssertTrue(persistedContent.contains("add_comment = \"m\""))
-        XCTAssertFalse(persistedContent.contains("add_comment = \"command+option+m\""))
-    }
-
-    func testBootstrapMigratesLegacyRemoveHighlightShortcut() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
-
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(of: "remove_highlight = \"d\"", with: "remove_highlight = \"command+shift+d\"")
-            .write(to: fileURL, atomically: true, encoding: .utf8)
-
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertEqual(configuration.shortcuts.bindings[.removeHighlight], KeyboardShortcut(key: "d", modifiers: []))
-        XCTAssertTrue(persistedContent.contains("remove_highlight = \"d\""))
-        XCTAssertFalse(persistedContent.contains("remove_highlight = \"command+shift+d\""))
-    }
-
-    func testBootstrapMigratesLegacyImmersiveModeShortcut() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
-
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(
-                of: "toggle_immersive_mode = \"command+control+l\"",
-                with: "toggle_immersive_mode = \"command+option+l\""
-            )
-            .write(to: fileURL, atomically: true, encoding: .utf8)
-
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertEqual(configuration.shortcuts.bindings[.toggleImmersiveMode], KeyboardShortcut(key: "l", modifiers: [.command, .control]))
-        XCTAssertTrue(persistedContent.contains("toggle_immersive_mode = \"command+control+l\""))
-        XCTAssertFalse(persistedContent.contains("toggle_immersive_mode = \"command+option+l\""))
-    }
-
-    func testBootstrapMigratesLegacyShowAllTabsShortcut() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
-
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(
-                of: "show_all_tabs = \"control+tab\"",
-                with: "show_all_tabs = \"command+option+t\""
-            )
-            .write(to: fileURL, atomically: true, encoding: .utf8)
-
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertEqual(configuration.shortcuts.bindings[.showAllTabs], KeyboardShortcut(key: "tab", modifiers: [.control]))
-        XCTAssertTrue(persistedContent.contains("show_all_tabs = \"control+tab\""))
-        XCTAssertFalse(persistedContent.contains("show_all_tabs = \"command+option+t\""))
-    }
-
-    func testLegacyNewBlankTabMovesToOptionCommandTWhenPaneZoomIsIntroduced() throws {
-        try withTemporaryConfigRoot(self) { rootURL in
-            let fileURL = rootURL.appendingPathComponent("config.toml")
-            try """
-            [shortcuts]
-            new_blank_tab = "command+t"
-            """.write(to: fileURL, atomically: true, encoding: .utf8)
-
-            let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-            XCTAssertEqual(configuration.shortcuts.bindings[.newBlankTab], KeyboardShortcut(key: "t", modifiers: [.command, .option]))
-            XCTAssertEqual(configuration.shortcuts.bindings[.togglePaneZoom], KeyboardShortcut(key: "t", modifiers: [.command]))
-            XCTAssertEqual(try AppConfigurationStore(fileURL: fileURL).load(), configuration)
-        }
-    }
 
     func testExplicitPaneZoomConfigurationPreservesCustomNewBlankTabShortcut() throws {
         try withTemporaryConfigRoot(self) { rootURL in
@@ -530,27 +381,6 @@ fit_width = "command+9"
         }
     }
 
-    func testNewReaderShortcutDefaultsPreserveExistingCustomBindings() throws {
-        try withTemporaryConfigRoot(self) { rootURL in
-            let fileURL = rootURL.appendingPathComponent("config.toml")
-            try """
-            [shortcuts]
-            new_blank_tab = "command+t"
-            show_recent_files_palette = "command+option+t"
-            toggle_night_mode = "t"
-            open_library_pdf = "b"
-            """.write(to: fileURL, atomically: true, encoding: .utf8)
-
-            let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-            XCTAssertEqual(configuration.shortcuts.bindings[.showRecentFilesPalette], KeyboardShortcut(key: "t", modifiers: [.command, .option]))
-            XCTAssertEqual(configuration.shortcuts.bindings[.newBlankTab], KeyboardShortcut(key: "t", modifiers: [.command]))
-            XCTAssertEqual(configuration.shortcuts.bindings[.toggleNightMode], KeyboardShortcut(key: "t", modifiers: []))
-            XCTAssertEqual(configuration.shortcuts.bindings[.openLibraryPDF], KeyboardShortcut(key: "b", modifiers: []))
-            XCTAssertNil(configuration.shortcuts.bindings[.togglePaneZoom])
-            XCTAssertNil(configuration.shortcuts.bindings[.translateSelection])
-            XCTAssertNil(configuration.shortcuts.bindings[.splitCurrentPDFRight])
-        }
-    }
 
     func testReturnShortcutTokensParseAndRoundTrip() throws {
         let expected = KeyboardShortcut(key: "return", modifiers: [.option, .shift])
@@ -578,86 +408,8 @@ fit_width = "command+9"
         }
     }
 
-    func testBootstrapMigratesLegacyContinuousReadingShortcutToCopyPath() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
 
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(of: "copy_current_pdf_path = \"command+shift+c\"\n", with: "")
-            .replacingOccurrences(
-                of: "toggle_continuous_reading = \"none\"",
-                with: "toggle_continuous_reading = \"command+shift+c\""
-            )
-            .write(to: fileURL, atomically: true, encoding: .utf8)
 
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertEqual(configuration.shortcuts.bindings[.copyCurrentPDFPath], KeyboardShortcut(key: "c", modifiers: [.command, .shift]))
-        XCTAssertNil(configuration.shortcuts.bindings[.toggleContinuousReading])
-        XCTAssertTrue(persistedContent.contains("copy_current_pdf_path = \"command+shift+c\""))
-        XCTAssertTrue(persistedContent.contains("toggle_continuous_reading = \"none\""))
-        XCTAssertFalse(persistedContent.contains("toggle_continuous_reading = \"command+shift+c\""))
-    }
-
-    func testBootstrapMigratesLegacyCodexShortcutsToContextPair() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
-
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(
-                of: "send_context_to_codex = \"command+control+c\"",
-                with: "send_selection_to_codex = \"none\"\nsend_current_page_to_codex = \"none\""
-            )
-            .replacingOccurrences(
-                of: "send_current_pdf_to_codex = \"command+control+shift+c\"",
-                with: "send_current_pdf_to_codex = \"none\""
-            )
-            .write(to: fileURL, atomically: true, encoding: .utf8)
-
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertEqual(
-            configuration.shortcuts.bindings[.sendContextToCodex],
-            KeyboardShortcut(key: "c", modifiers: [.command, .control])
-        )
-        XCTAssertEqual(
-            configuration.shortcuts.bindings[.sendCurrentPDFToCodex],
-            KeyboardShortcut(key: "c", modifiers: [.command, .control, .shift])
-        )
-        XCTAssertFalse(persistedContent.contains("send_selection_to_codex"))
-        XCTAssertFalse(persistedContent.contains("send_current_page_to_codex"))
-    }
-
-    func testBootstrapLeavesNewMarkupShortcutUnboundWhenLegacyBindingConflicts() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
-
-        try AppConfigurationFile.defaultContents
-            .replacingOccurrences(of: "underline_selection = \"u\"\n", with: "")
-            .replacingOccurrences(of: "highlight_selection = \"a\"", with: "highlight_selection = \"u\"")
-            .write(to: fileURL, atomically: true, encoding: .utf8)
-
-        let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertEqual(
-            configuration.shortcuts.bindings[.highlightSelection],
-            KeyboardShortcut(key: "u", modifiers: [])
-        )
-        XCTAssertNil(configuration.shortcuts.bindings[.underlineSelection])
-        XCTAssertTrue(persistedContent.contains("underline_selection = \"none\""))
-    }
 
     func testParseStringStripsInlineCommentsOutsideQuotes() throws {
         let parser = AppConfigurationParser()
@@ -859,18 +611,14 @@ root_bookmarks = ["\(entry)"]
 
         var configuration = try store.load()
         XCTAssertFalse(configuration.layout.sidebarsSwapped)
-        XCTAssertEqual(configuration.layout.sidebarOpacity, 0.48, accuracy: 0.001)
         configuration.layout.sidebarsSwapped = true
-        configuration.layout.sidebarOpacity = 0.48
 
         try store.save(configuration)
         let reloadedConfiguration = try store.load()
         let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
 
         XCTAssertTrue(reloadedConfiguration.layout.sidebarsSwapped)
-        XCTAssertEqual(reloadedConfiguration.layout.sidebarOpacity, 0.48, accuracy: 0.001)
         XCTAssertTrue(persistedContent.contains("sidebars_swapped = true"))
-        XCTAssertTrue(persistedContent.contains("sidebar_opacity = 0.48"))
     }
 
     func testClearedShortcutPersistsAsNone() throws {

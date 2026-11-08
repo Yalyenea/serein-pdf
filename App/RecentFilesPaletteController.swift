@@ -1,16 +1,5 @@
 import AppKit
 
-private final class RecentFilesPaletteResultsTableView: NSTableView {
-    var onKeyEvent: ((NSEvent) -> Bool)?
-
-    override func keyDown(with event: NSEvent) {
-        if onKeyEvent?(event) == true {
-            return
-        }
-        super.keyDown(with: event)
-    }
-}
-
 enum RecentFilesPaletteInteractionMode {
     case editingQuery
     case navigatingResults
@@ -99,7 +88,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
     private let emptyLabel = NSTextField(labelWithString: "")
     private let footerLabel = NSTextField(labelWithString: "")
     private let scrollView = NSScrollView()
-    private let tableView = RecentFilesPaletteResultsTableView()
+    private let tableView = KeyForwardingTableView()
 
     init(
         title: String = L10n.text("Recent Files", "最近文件"),
@@ -115,25 +104,8 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         self.onOpenURLs = onOpenURLs
         self.onSplitURL = onSplitURL
 
-        let panel = CompactPalettePanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: 120),
-            styleMask: [.titled, .closable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        panel.title = title
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isFloatingPanel = true
-        panel.level = .modalPanel
-        panel.isReleasedWhenClosed = false
-        panel.isRestorable = false
-        panel.hidesOnDeactivate = false
+        let panel = CompactPalettePanel(size: NSSize(width: Self.panelWidth, height: 120), title: title)
         panel.backgroundColor = SplitViewController.splitBackgroundColor
-        panel.isMovableByWindowBackground = true
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
 
         super.init(window: panel)
         panel.delegate = self
@@ -164,7 +136,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         window?.makeKeyAndOrderFront(nil)
         focusQueryField()
         startEscapeEventMonitor()
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 
     func configureSplitShortcuts(right: KeyboardShortcut?, down: KeyboardShortcut?) {

@@ -1,7 +1,14 @@
 import AppKit
 
-final class VerticalTabItemView: NSView {
+final class DocumentTabItemView: NSView {
+    enum Style {
+        case sidebar, titlebar
+    }
+
     override var acceptsFirstResponder: Bool { true }
+    private let style: Style
+    private static let minimumTitlebarWidth: CGFloat = 88
+    private static let maximumTitlebarWidth: CGFloat = 196
     let sessionID: UUID
     private let selectButton = TabDragSourceButton(title: "", target: nil, action: nil)
     private let dirtyIndicator = NSView()
@@ -10,6 +17,7 @@ final class VerticalTabItemView: NSView {
     private let closeButton = NSButton(title: "", target: nil, action: nil)
     private let selectionIndicator = NSView()
     private let contentStackView = NSStackView()
+    private var isDirty: Bool
     private var isContinuousReadingMember: Bool
     private var isContinuousReadingLeader: Bool
     private let canStartContinuousReading: () -> Bool
@@ -27,6 +35,7 @@ final class VerticalTabItemView: NSView {
     private var preEditTitle = ""
     private var isHovered = false
     private var hoverTrackingArea: NSTrackingArea?
+    private var preferredWidthConstraint: NSLayoutConstraint?
 
     var isSelected: Bool = false {
         didSet { updateAppearance() }
@@ -38,7 +47,16 @@ final class VerticalTabItemView: NSView {
 
     var isEditing: Bool { titleLabel.isEditable }
 
+    override var intrinsicContentSize: NSSize {
+        guard style == .titlebar else { return super.intrinsicContentSize }
+        let dirtyWidth: CGFloat = isDirty ? 12 : 0
+        let groupWidth: CGFloat = isContinuousReadingMember ? 8 : 0
+        let width = titleLabel.intrinsicContentSize.width + dirtyWidth + groupWidth + 40
+        return NSSize(width: min(max(width, Self.minimumTitlebarWidth), Self.maximumTitlebarWidth), height: 26)
+    }
+
     init(
+        style: Style,
         sessionID: UUID,
         title: String,
         filename: String? = nil,
@@ -61,7 +79,9 @@ final class VerticalTabItemView: NSView {
         onMoveToWorkspaceMenu: ((UUID) -> NSMenu?)? = nil,
         onMoveToWindowMenu: ((UUID) -> NSMenu?)? = nil
     ) {
+        self.style = style
         self.sessionID = sessionID
+        self.isDirty = isDirty
         self.isContinuousReadingMember = isContinuousReadingMember
         self.isContinuousReadingLeader = isContinuousReadingLeader
         self.canStartContinuousReading = canStartContinuousReading
@@ -134,54 +154,85 @@ final class VerticalTabItemView: NSView {
         closeButton.setContentHuggingPriority(.required, for: .horizontal)
         closeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        // Match the titlebar's active rule on the sidebar's leading edge.
         selectionIndicator.identifier = NSUserInterfaceItemIdentifier("tabSelectionIndicator")
         selectionIndicator.wantsLayer = true
         selectionIndicator.translatesAutoresizingMaskIntoConstraints = false
 
-        let row = contentStackView
-        [dirtyIndicator, titleLabel, closeButton].forEach(row.addArrangedSubview)
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.distribution = .fill
-        row.spacing = 6
-        row.edgeInsets = NSEdgeInsets(
+        let stack = contentStackView
+        switch style {
+        case .sidebar:
+            [dirtyIndicator, titleLabel, closeButton].forEach(stack.addArrangedSubview)
+        case .titlebar:
+            [groupIndicator, dirtyIndicator, titleLabel, closeButton].forEach(stack.addArrangedSubview)
+        }
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.distribution = .fill
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(
             top: 0,
-            left: isContinuousReadingMember ? 24 : 9,
+            left: isContinuousReadingMember ? (style == .sidebar ? 24 : 12) : 9,
             bottom: 0,
             right: 6
         )
 
         addSubview(selectButton)
-        addSubview(groupIndicator)
-        addSubview(row)
+        if style == .sidebar {
+            addSubview(groupIndicator)
+        }
+        addSubview(stack)
         addSubview(selectionIndicator, positioned: .below, relativeTo: selectButton)
         selectButton.translatesAutoresizingMaskIntoConstraints = false
-        row.translatesAutoresizingMaskIntoConstraints = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
 
-        NSLayoutConstraint.activate([
+        var constraints = [
             selectButton.leadingAnchor.constraint(equalTo: leadingAnchor),
             selectButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             selectButton.topAnchor.constraint(equalTo: topAnchor),
             selectButton.bottomAnchor.constraint(equalTo: bottomAnchor),
-            groupIndicator.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
-            groupIndicator.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            groupIndicator.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-            groupIndicator.widthAnchor.constraint(equalToConstant: 2),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             dirtyIndicator.widthAnchor.constraint(equalToConstant: 6),
             dirtyIndicator.heightAnchor.constraint(equalToConstant: 6),
             closeButton.widthAnchor.constraint(equalToConstant: 16),
             closeButton.heightAnchor.constraint(equalToConstant: 16),
-            heightAnchor.constraint(equalToConstant: 28),
-            selectionIndicator.leadingAnchor.constraint(equalTo: leadingAnchor),
-            selectionIndicator.topAnchor.constraint(equalTo: topAnchor),
-            selectionIndicator.bottomAnchor.constraint(equalTo: bottomAnchor),
-            selectionIndicator.widthAnchor.constraint(equalToConstant: 1.5),
-        ])
+        ]
+
+        switch style {
+        case .sidebar:
+            // Match the titlebar's active rule on the sidebar's leading edge.
+            constraints += [
+                groupIndicator.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
+                groupIndicator.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+                groupIndicator.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+                groupIndicator.widthAnchor.constraint(equalToConstant: 2),
+                heightAnchor.constraint(equalToConstant: 28),
+                selectionIndicator.leadingAnchor.constraint(equalTo: leadingAnchor),
+                selectionIndicator.topAnchor.constraint(equalTo: topAnchor),
+                selectionIndicator.bottomAnchor.constraint(equalTo: bottomAnchor),
+                selectionIndicator.widthAnchor.constraint(equalToConstant: 1.5),
+            ]
+        case .titlebar:
+            // A flush bottom rule anchors the active document to the titlebar plane.
+            let preferredWidthConstraint = widthAnchor.constraint(equalToConstant: intrinsicContentSize.width)
+            preferredWidthConstraint.priority = .defaultHigh
+            self.preferredWidthConstraint = preferredWidthConstraint
+            constraints += [
+                preferredWidthConstraint,
+                widthAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumTitlebarWidth),
+                widthAnchor.constraint(lessThanOrEqualToConstant: Self.maximumTitlebarWidth),
+                groupIndicator.widthAnchor.constraint(equalToConstant: 2),
+                groupIndicator.heightAnchor.constraint(equalToConstant: 14),
+                heightAnchor.constraint(equalToConstant: 26),
+                selectionIndicator.leadingAnchor.constraint(equalTo: leadingAnchor),
+                selectionIndicator.trailingAnchor.constraint(equalTo: trailingAnchor),
+                selectionIndicator.bottomAnchor.constraint(equalTo: bottomAnchor),
+                selectionIndicator.heightAnchor.constraint(equalToConstant: 1.5),
+            ]
+        }
+        NSLayoutConstraint.activate(constraints)
 
         self.isSelected = isSelected
         self.isTabSelected = isTabSelected
@@ -373,15 +424,20 @@ final class VerticalTabItemView: NSView {
     ) {
         self.isSelected = isSelected
         self.isTabSelected = isTabSelected
+        self.isDirty = isDirty
         self.isContinuousReadingMember = isContinuousReadingMember
         self.isContinuousReadingLeader = isContinuousReadingLeader
         dirtyIndicator.isHidden = !isDirty
         groupIndicator.isHidden = !(isContinuousReadingMember || isContinuousReadingLeader)
-        contentStackView.edgeInsets.left = isContinuousReadingMember ? 24 : 9
+        contentStackView.edgeInsets.left = isContinuousReadingMember ? (style == .sidebar ? 24 : 12) : 9
+        if style == .titlebar {
+            invalidateIntrinsicContentSize()
+        }
         updateAppearance()
     }
 
     private func updateAppearance() {
+        preferredWidthConstraint?.constant = intrinsicContentSize.width
         // Keep the close slot stable while hidden; its hit area belongs to selection.
         let showsCloseButton = isSelected || isHovered || isEditing
         closeButton.alphaValue = showsCloseButton ? 1 : 0
@@ -429,7 +485,7 @@ final class VerticalTabItemView: NSView {
     }
 }
 
-extension VerticalTabItemView: NSTextFieldDelegate {
+extension DocumentTabItemView: NSTextFieldDelegate {
     func controlTextDidEndEditing(_ obj: Notification) {
         commitEditing()
     }
@@ -451,7 +507,7 @@ extension VerticalTabItemView: NSTextFieldDelegate {
 }
 
 #if DEBUG
-extension VerticalTabItemView {
+extension DocumentTabItemView {
     var testingIsEditing: Bool {
         titleLabel.isEditable
     }

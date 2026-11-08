@@ -250,14 +250,14 @@ final class VerticalTabsViewController: NSViewController {
                 forDisplayedSessionID: sessionID, in: windowID
               ) else { return nil }
         return listStackView.arrangedSubviews
-            .compactMap { $0 as? VerticalTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .first { $0.sessionID == tabSessionID }
     }
 
     func presentationItems() -> [(id: String, view: NSView)] {
         guard isViewLoaded else { return [] }
         let tabs = listStackView.arrangedSubviews
-            .compactMap { $0 as? VerticalTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .map { (id: "pdf:" + $0.sessionID.uuidString, view: $0 as NSView) }
         return tabs + workspaceFooter.presentationItems()
     }
@@ -281,7 +281,7 @@ final class VerticalTabsViewController: NSViewController {
                 $0.contentTintColor = NightModeStyle.secondaryTextColor
             }
             listStackView.arrangedSubviews
-                .compactMap { $0 as? VerticalTabItemView }
+                .compactMap { $0 as? DocumentTabItemView }
                 .forEach { $0.refreshChromeColors() }
         }
     }
@@ -344,7 +344,7 @@ final class VerticalTabsViewController: NSViewController {
 
         let sessions = documentStore.sessions(in: windowID)
         let editingItem = listStackView.arrangedSubviews
-            .compactMap { $0 as? VerticalTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .first(where: \.isEditing)
         if let editingItem, !sessions.contains(where: { $0.id == editingItem.sessionID }) {
             editingItem.finishEditing()
@@ -361,7 +361,8 @@ final class VerticalTabsViewController: NSViewController {
         let activeSessionID = fingerprint.activeSessionID
 
         for session in sessions {
-            let itemView = editingItem.flatMap { $0.sessionID == session.id ? $0 : nil } ?? VerticalTabItemView(
+            let itemView = editingItem.flatMap { $0.sessionID == session.id ? $0 : nil } ?? DocumentTabItemView(
+                style: .sidebar,
                 sessionID: session.id,
                 title: session.title,
                 filename: session.isBlank ? nil : session.url.lastPathComponent,
@@ -545,9 +546,9 @@ final class VerticalTabsViewController: NSViewController {
         return nil
     }
 
-    private func tabItemView(at locationInWindow: NSPoint) -> VerticalTabItemView? {
+    private func tabItemView(at locationInWindow: NSPoint) -> DocumentTabItemView? {
         listStackView.arrangedSubviews
-            .compactMap { $0 as? VerticalTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .first { itemView in
                 itemView.bounds.contains(itemView.convert(locationInWindow, from: nil))
             }
@@ -577,9 +578,9 @@ final class VerticalTabsViewController: NSViewController {
             : documentStore.isLeftSidebarVisible(in: windowID)
     }
 
-    private func selectedTabItemView() -> VerticalTabItemView? {
+    private func selectedTabItemView() -> DocumentTabItemView? {
         listStackView.arrangedSubviews
-            .compactMap { $0 as? VerticalTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .first { $0.isSelected }
     }
 
@@ -645,7 +646,7 @@ extension VerticalTabsViewController {
 
     var testingTabDragSourceHitTargets: [Bool] {
         listStackView.arrangedSubviews
-            .compactMap { $0 as? VerticalTabItemView }
+            .compactMap { $0 as? DocumentTabItemView }
             .map { itemView in
                 itemView.hitTest(NSPoint(x: itemView.frame.midX, y: itemView.frame.midY))
                     is TabDragSourceButton
