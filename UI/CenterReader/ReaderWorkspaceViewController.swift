@@ -305,6 +305,13 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         allReaderViewControllers.forEach { $0.reflowForContainerSizeChange(completesChromeAnimation: true) }
     }
 
+    /// Keeps each reader's viewport center fixed across a synchronous height change.
+    func reflowReadersPreservingViewport(during change: () -> Void) {
+        let anchors = allReaderViewControllers.map { ($0, $0.captureChromeAnchor()) }
+        change()
+        anchors.forEach { $0.reflowForContainerSizeChange(completesChromeAnimation: true, anchor: $1) }
+    }
+
     func fitToHeight() {
         activeReaderViewController().fitToHeight()
     }

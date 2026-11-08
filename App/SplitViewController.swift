@@ -125,13 +125,17 @@ final class SplitViewController: NSSplitViewController {
         guard isTitlebarRegionVisible != isVisible else { return }
         isTitlebarRegionVisible = isVisible
         guard let contentTopToWindow, let contentTopToTitlebar else { return }
-        readerWorkspaceViewController.prepareReadersForChromeLayoutChange()
-        NSLayoutConstraint.deactivate([isVisible ? contentTopToWindow : contentTopToTitlebar])
-        NSLayoutConstraint.activate([isVisible ? contentTopToTitlebar : contentTopToWindow])
         // A sidebar animation already owns its reader anchor and final reflow.
-        if !isApplyingChromeLayout {
-            view.layoutSubtreeIfNeeded()
-            readerWorkspaceViewController.reflowReadersForChromeLayoutChange()
+        if isApplyingChromeLayout {
+            readerWorkspaceViewController.prepareReadersForChromeLayoutChange()
+            NSLayoutConstraint.deactivate([isVisible ? contentTopToWindow : contentTopToTitlebar])
+            NSLayoutConstraint.activate([isVisible ? contentTopToTitlebar : contentTopToWindow])
+        } else {
+            readerWorkspaceViewController.reflowReadersPreservingViewport {
+                NSLayoutConstraint.deactivate([isVisible ? contentTopToWindow : contentTopToTitlebar])
+                NSLayoutConstraint.activate([isVisible ? contentTopToTitlebar : contentTopToWindow])
+                view.layoutSubtreeIfNeeded()
+            }
         }
     }
 

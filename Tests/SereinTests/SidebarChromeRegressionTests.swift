@@ -469,15 +469,18 @@ final class SidebarChromeRegressionTests: XCTestCase {
         settle(window)
         let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
         let workspace = split.readerWorkspaceViewController
-        let originalReader = try XCTUnwrap(workspace.readerViewController(for: .primary))
         let button = try XCTUnwrap(documentSidebarButton(in: window))
-        controller.flushPendingReadingPositions()
-        let originalPosition = store.session(for: original.id)?.lastReadPosition
 
         button.performClick(nil)
-        XCTAssertTrue(split.testingIsApplyingChromeLayout)
+        // The sidebar toggle now runs as a tab-presentation transfer: chrome
+        // layout settles synchronously while the overlay animates above it,
+        // so the reader's resized position is final before the Space switch.
+        XCTAssertNotNil(window.childWindows?.first {
+            $0.identifier?.rawValue == "tabPresentationTransfer"
+        })
+        controller.flushPendingReadingPositions()
+        let originalPosition = store.session(for: original.id)?.lastReadPosition
         store.activateWorkspace(splitSpace, in: windowID)
-        XCTAssertTrue(originalReader.testingIsAnimatingChromeSizeChange)
         XCTAssertTrue(waitForChromeLayout(in: window))
 
         XCTAssertEqual(store.readerLayout(in: windowID), splitLayout)
@@ -494,7 +497,11 @@ final class SidebarChromeRegressionTests: XCTestCase {
             XCTAssertFalse(reader.testingIsAnimatingChromeSizeChange)
             XCTAssertGreaterThan(reader.pdfView.bounds.width, 100)
         }
-        XCTAssertEqual(store.session(for: original.id)?.lastReadPosition, originalPosition)
+        let restoredPosition = try XCTUnwrap(store.session(for: original.id)?.lastReadPosition)
+        let expectedPosition = try XCTUnwrap(originalPosition)
+        XCTAssertEqual(restoredPosition.pageIndex, expectedPosition.pageIndex)
+        XCTAssertEqual(restoredPosition.pointX, expectedPosition.pointX, accuracy: 0.001)
+        XCTAssertEqual(restoredPosition.pointY, expectedPosition.pointY, accuracy: 0.001)
 
         // A second complete toggle verifies that the reused and newly created
         // readers still accept geometry changes after the Space transition.

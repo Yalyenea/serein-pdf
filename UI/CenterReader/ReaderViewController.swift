@@ -20,7 +20,7 @@ private struct SubmittedSearchKey: Equatable {
     let options: SearchOptions
 }
 
-private struct PDFViewportAnchor {
+struct PDFViewportAnchor {
     let page: PDFPage
     let pagePoint: NSPoint
 }
@@ -1199,9 +1199,22 @@ final class ReaderViewController: NSViewController {
         )
     }
 
+    /// Captures the current viewport-center anchor for a synchronous chrome
+    /// change that pairs capture with a reflow on the same call stack.
+    func captureChromeAnchor() -> PDFViewportAnchor? {
+        guard isViewLoaded, !isApplyingStoreState, !isApplyingProgrammaticScale else { return nil }
+        flushPendingReadingPositionWriteback()
+        guard let session = targetSession(),
+              session.id == displayedSessionID,
+              let clip = pdfClipView(), clip.frame.width > 0,
+              let anchor = captureViewportAnchor() else { return nil }
+        return anchor
+    }
+
     /// Called after split chrome changes so fit modes track the new reader width
     /// instead of leaving the previous scale (which looks like a sidebar overlay).
-    func reflowForContainerSizeChange(completesChromeAnimation: Bool = false) {
+    func reflowForContainerSizeChange(completesChromeAnimation: Bool = false,
+                                      anchor: PDFViewportAnchor? = nil) {
         // Space/layout changes can request a reflow while the outer sidebar is
         // still moving. Preserve its anchor until that animation settles.
         guard !isAnimatingChromeSizeChange || completesChromeAnimation else { return }
@@ -1264,6 +1277,16 @@ final class ReaderViewController: NSViewController {
                 displayedReadingPosition = position
                 documentStore.updateReadingPosition(position, scaleFactor: pdfView.scaleFactor, for: session.id)
             }
+        }
+        if let anchor {
+            let wasApplying = isApplyingStoreState
+            isApplyingStoreState = true
+            applyProgrammaticScale(pdfView.scaleFactor, viewportAnchor: anchor)
+            if let position = currentReadingPosition() {
+                displayedReadingPosition = position
+                documentStore.updateReadingPosition(position, scaleFactor: pdfView.scaleFactor, for: session.id)
+            }
+            isApplyingStoreState = wasApplying
         }
         recenterDocumentViewIfNeeded()
     }

@@ -15,6 +15,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Allow narrow reader layouts by applying the search bar's width constraint only while it is visible. Cover both tab presentations, 795- and 560-point windows, and empty, PDF, search, and blank-tab transitions.
 - Truncate long file names in the PDF switch toast instead of widening the reader and window. On narrow screens, a long name without spaces had pushed the page right of center, cut off the right side in Fit Width, and left the window too wide for other PDFs.
 - Locate numbered bibliography entries when citation links specify only a page. Share the resolved position between previews, direct navigation, and splits; resolve unspecified navigation coordinates before scrolling.
+- Keep the reading center fixed when tabs move between the sidebar and the titlebar. The reader height changed without a saved anchor, so text-width fit shifted the page by about 10 pixels.
 - Keep hanging reference numbers inside single-column previews and fit a lone bibliography column without letting running headers or distant page content widen it.
 
 ### Sidebars

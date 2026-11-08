@@ -18,12 +18,17 @@ func documentSidebarButton(in window: NSWindow?) -> NSButton? {
 func waitForChromeLayout(in window: NSWindow?, timeout: TimeInterval = 1.5) -> Bool {
     guard let split = window?.contentViewController as? SplitViewController else { return true }
     let deadline = Date(timeIntervalSinceNow: timeout)
-    while split.testingIsApplyingChromeLayout, Date() < deadline {
+    func transferInFlight() -> Bool {
+        window?.childWindows?.contains {
+            $0.identifier?.rawValue == "tabPresentationTransfer"
+        } ?? false
+    }
+    while split.testingIsApplyingChromeLayout || transferInFlight(), Date() < deadline {
         window?.layoutIfNeeded()
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
     }
     window?.layoutIfNeeded()
-    return !split.testingIsApplyingChromeLayout
+    return !split.testingIsApplyingChromeLayout && !transferInFlight()
 }
 
 @MainActor
