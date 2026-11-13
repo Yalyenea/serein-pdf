@@ -6,6 +6,60 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct ReaderTabPositionTests {
+    @Test(arguments: [TabPresentationMode.verticalSidebar, .horizontalTitlebar], [false, true])
+    func textFitTabSwitchPreservesStoredAndVisibleReadingPosition(
+        _ tabs: TabPresentationMode, seamlessPages: Bool
+    ) throws {
+        _ = NSApplication.shared
+        SplitViewController.sidebarAnimationDuration = 0
+        var configuration = AppConfiguration.default
+        configuration.reader.seamlessPages = seamlessPages
+        let readingStates = TestInMemoryReadingStateStore()
+        let store = makeIsolatedDocumentStore(
+            appConfiguration: configuration, readingStateStore: readingStates
+        )
+        store.setTabPresentationMode(tabs)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try #require(controller.window)
+        window.setContentSize(NSSize(width: 1100, height: 700))
+        let first = try store.open(documentAt: TestPDFFixtures.makeSearchablePDF(
+            named: "text-fit-tab-position", pages: (1...8).map {
+                "Page \($0)\n" + String(repeating: "Keep the reading position when switching PDF tabs. ", count: 12)
+            }
+        ))
+        let second = try store.open(documentAt: TestPDFFixtures.makeSearchablePDF(
+            named: "text-fit-other-tab", pages: ["Another PDF document."]
+        ))
+        store.activate(sessionID: first.id)
+        settle(window)
+        let split = try #require(window.contentViewController as? SplitViewController)
+        let reader = split.readerViewController
+        reader.fitToTextWidth()
+        #expect(reader.go(to: ReadingPosition(pageIndex: 4, point: NSPoint(x: 72, y: 600)), recordHistory: false))
+        settle(window)
+        reader.flushPendingReadingPosition()
+        let before = try #require(reader.currentPosition)
+        #expect(before.pageIndex == 4)
+
+        for _ in 0..<3 {
+            store.activate(sessionID: second.id)
+            settle(window)
+            store.activate(sessionID: first.id)
+            // Restoring a PDF must never persist its temporary first-page viewport.
+            #expect(store.session(for: first.id)?.lastReadPosition.pageIndex == before.pageIndex)
+            #expect(readingStates.states[first.url]?.readingPosition.pageIndex == before.pageIndex)
+            settle(window)
+            NotificationCenter.default.post(name: .documentStoreDidChange, object: store)
+            settle(window)
+            let after = try #require(reader.currentPosition)
+            #expect(after.pageIndex == before.pageIndex)
+            #expect(abs(after.point.x - before.point.x) < 2)
+            #expect(abs(after.point.y - before.point.y) < 2)
+            #expect(store.session(for: first.id)?.scaleMode == .fitTextWidth)
+        }
+    }
+
     @Test(arguments: [ReaderDisplayMode.singlePageContinuous, .twoUpContinuous], [false, true])
     func switchingTabsRestoresViewportWhenCurrentPageDiffersFromTopPage(
         _ mode: ReaderDisplayMode, publishPageChange: Bool

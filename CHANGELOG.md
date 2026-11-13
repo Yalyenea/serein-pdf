@@ -5,6 +5,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 ## [Unreleased]
 
 ### Reading
+- Preserve the saved page and scroll position when switching PDF tabs in Fit Text Width mode; prevent the temporary first-page viewport during restoration from overwriting reading progress.
 - Copy embedded images from the context menu, preserving their appearance, rotation, clipping, and transparency.
 - Add Copy Area: drag a rectangle on one page and release to copy vectors, text, images, and annotations on white paper. Escape or right-click cancels; copying preserves PDF colors independently of reader zoom and themes.
 - Replace PDFKit's default context menu with actions for the clicked text, image, annotation, link, or page. Keep Open in Browser and Copy Link, group text markup in a submenu, and hide unrelated actions and automatic Services/Writing Tools entries.

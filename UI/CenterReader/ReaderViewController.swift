@@ -1178,7 +1178,9 @@ final class ReaderViewController: NSViewController {
         if let fittedSession = targetSession() {
             applyHorizontalPanLock(documentStore.effectiveHorizontalPanLock(for: fittedSession))
         }
-        if let position = currentReadingPosition() {
+        // A document restore fits before applying its saved destination. Its
+        // temporary viewport must not overwrite that destination in the store.
+        if !wasApplying, let position = currentReadingPosition() {
             displayedReadingPosition = position
             documentStore.updateReadingPosition(position, scaleFactor: pdfView.scaleFactor, for: session.id)
         }
