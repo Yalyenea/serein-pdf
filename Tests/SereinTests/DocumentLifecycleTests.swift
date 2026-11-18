@@ -5,6 +5,82 @@ import XCTest
 
 @MainActor
 final class DocumentLifecycleTests: XCTestCase {
+    func testClosingWindowReleasesCleanPDFAndRestoresReadingPositionOnDemand() throws {
+        let clock = ReleaseClock()
+        let store = clock.makeStore()
+        store.newBlankTab()
+        let window = store.createWindow()
+        let tab = try store.open(documentAt: fixture("closed-window", pageCount: 3), in: window)
+        weak var previousDocument: PDFDocument?
+        try autoreleasepool { previousDocument = try store.pdfDocument(for: tab.id) }
+        XCTAssertNotNil(previousDocument)
+        store.updateCurrentPage(index: 2, for: tab.id)
+
+        store.closeWindow(id: window)
+        clock.advance(by: 29)
+        XCTAssertNotNil(previousDocument)
+        store.reopenWindow(id: window)
+        XCTAssertTrue(try store.pdfDocument(for: tab.id) === previousDocument)
+        store.closeWindow(id: window)
+        clock.advance(by: 29)
+        XCTAssertNotNil(previousDocument)
+        clock.advance(by: 1)
+        XCTAssertNil(previousDocument)
+        store.reopenWindow(id: window)
+        XCTAssertFalse(store.isPDFDocumentLoaded(for: tab.id))
+        XCTAssertEqual(try store.pdfDocument(for: tab.id).pageCount, 3)
+        XCTAssertEqual(store.session(for: tab.id)?.currentPageIndex, 2)
+    }
+
+    func testClosingWindowPreservesSharedPDFInInactiveSpaceAndAnnotationHistory() throws {
+        let clock = ReleaseClock()
+        let store = clock.makeStore()
+        let mainWindow = store.defaultWindowID
+        let shared = try store.open(documentAt: fixture("shared-open"))
+        let document = try store.pdfDocument(for: shared.id)
+        let originalSpace = try XCTUnwrap(store.windowWorkspace(for: mainWindow)?.activeWorkspaceID)
+        _ = try XCTUnwrap(store.createWorkspace(name: "Empty", in: mainWindow))
+        let window = store.createWindow()
+        _ = try store.open(documentAt: shared.url, in: window)
+        let edited = try store.open(documentAt: fixture("closed-edited"), in: window)
+        try addHighlight(to: edited.id, in: store)
+        try store.saveAnnotations(for: edited.id)
+        let dirty = try store.open(documentAt: fixture("closed-dirty"), in: window)
+        try addHighlight(to: dirty.id, in: store)
+
+        store.closeWindow(id: window)
+        clock.advance(by: 30)
+        XCTAssertTrue(store.loadedPDFDocument(for: shared.id) === document)
+        XCTAssertTrue(store.isPDFDocumentLoaded(for: dirty.id))
+        store.activateWorkspace(originalSpace, in: mainWindow)
+        store.close(sessionID: shared.id, from: mainWindow)
+        clock.advance(by: 30)
+        XCTAssertFalse(store.isPDFDocumentLoaded(for: shared.id))
+        store.reopenWindow(id: window)
+        XCTAssertTrue(store.undoLastHighlight(for: edited.id))
+    }
+
+    @MainActor
+    private final class ReleaseClock {
+        private var now: TimeInterval = 0
+        private var scheduled: [(deadline: TimeInterval, work: DispatchWorkItem)] = []
+
+        func makeStore() -> DocumentStore {
+            DocumentStore(persistence: TestInMemoryDocumentStorePersistence(),
+                          readingStateStore: TestInMemoryReadingStateStore(),
+                          recentFilesStore: TestInMemoryRecentFilesStore()) { delay, work in
+                self.scheduled.append((self.now + delay, work))
+            }
+        }
+
+        func advance(by interval: TimeInterval) {
+            now += interval
+            let due = scheduled.filter { $0.deadline <= now }
+            scheduled.removeAll { $0.deadline <= now }
+            for entry in due { entry.work.perform() }
+        }
+    }
+
     func testRestoredSameURLTabsShareAnnotationsWhileComparisonsRemainOwnedByTheirTab() throws {
         let url = try fixture("restored-same-url")
         let firstID = UUID()

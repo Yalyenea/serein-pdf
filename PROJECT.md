@@ -311,6 +311,7 @@ Settings → General → Reading 提供 `Auto lock after fit text width`，配�
 - 每个 `WindowWorkspace` 管理自己的 `NamedWorkspace` 集合,open/close 作用于当前工作区;同文件跨工作区共享批注文档
 - 维护公开 tab 与内部阅读 session 的关系,按 `ReaderLayoutGroup` 恢复分屏布局和焦点
 - 按需创建 `PDFDocument`,用小容量 LRU 保留当前 pane / 分屏 pane / 最近文档;干净后台文档可释放
+- 仅由已关闭窗口引用的 PDF 若无未保存批注和撤销、重做记录，保留缓存 30 秒以便快速重开。重开取消计时，再次关闭重新计时。缓存超限或系统内存紧张时可提前回收。
 - 监听已打开 PDF 的外部改写;clean session 清理缓存并触发 UI 重读,Reader 在替换 document 前捕获实时阅读位并恢复;dirty session 不自动刷新
 - 持久化每个阅读 session 的独立状态、具名工作区、布局树与已关闭窗口组;工作区最近关闭 tab 栈上限 10
 - `DocumentStoreChange` 区分 chrome / content / `readingPosition`;翻页与缩放写回不触发 tab / search / annotations 列表全量重建;工作区快照含各 session 阅读状态,磁盘写入串行去重并 debounce

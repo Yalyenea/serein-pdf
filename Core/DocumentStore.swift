@@ -114,6 +114,8 @@ final class DocumentStore {
     private var outlineAutoHiddenWindowIDs: Set<UUID> = []
     private var pdfDocumentCache: [UUID: PDFDocument] = [:]
     private var pdfDocumentRecency: [UUID] = []
+    private var pendingDocumentReleases: [UUID: DispatchWorkItem] = [:]
+    private let scheduleDocumentRelease: (TimeInterval, DispatchWorkItem) -> Void
     private var searchSnapshots: [UUID: SearchSnapshot] = [:]
     private var searchOperations: [UUID: DocumentSearchOperation] = [:]
     private var outlineSnapshots: [UUID: [OutlineNode]] = [:]
@@ -130,12 +132,16 @@ final class DocumentStore {
         persistence: DocumentStorePersistence = UserDefaultsDocumentStorePersistence(),
         readingStateStore: ReadingStateStore = UserDefaultsReadingStateStore(),
         recentFilesStore: RecentFilesStore = UserDefaultsRecentFilesStore(),
-        appConfiguration: AppConfiguration = .default
+        appConfiguration: AppConfiguration = .default,
+        scheduleDocumentRelease: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
     ) {
         self.persistence = persistence
         self.readingStateStore = readingStateStore
         self.recentFilesStore = recentFilesStore
         self.appConfiguration = appConfiguration
+        self.scheduleDocumentRelease = scheduleDocumentRelease
         self.windowWorkspaces = [
             WindowWorkspace(
                 leftSidebarWidth: appConfiguration.layout.leftSidebarWidth,
@@ -254,12 +260,42 @@ final class DocumentStore {
     }
 
     func exclusiveDirtySessions(in windowID: UUID) -> [DocumentSession] {
-        let ownersInWindow = Set(windowWorkspace(for: windowID)?.workspaces.flatMap { Array($0.referencedSessionIDs) }
-            .map { documentSessionID(for: $0) } ?? [])
-        let ownersElsewhere = Set(windowWorkspaces.filter { $0.id != windowID && !$0.isClosed }
-            .flatMap { $0.workspaces.flatMap { Array($0.referencedSessionIDs) } }
-            .map { documentSessionID(for: $0) })
+        guard let window = windowWorkspace(for: windowID) else { return [] }
+        let ownersInWindow = documentOwners(in: [window])
+        let ownersElsewhere = documentOwners(in: windowWorkspaces.filter { $0.id != windowID && !$0.isClosed })
         return sessions.filter { $0.isDirty && ownersInWindow.contains($0.id) && !ownersElsewhere.contains($0.id) }
+    }
+
+    private func documentOwners(in windows: [WindowWorkspace]) -> Set<UUID> {
+        Set(windows.flatMap { $0.workspaces.flatMap { $0.referencedSessionIDs } }
+            .map { documentSessionID(for: $0) })
+    }
+
+    private func updateClosedDocumentReleases() {
+        guard !pdfDocumentCache.isEmpty,
+              !pendingDocumentReleases.isEmpty || windowWorkspaces.contains(where: \.isClosed) else { return }
+        let openOwners = documentOwners(in: windowWorkspaces.filter { !$0.isClosed })
+        for owner in pdfDocumentCache.keys {
+            if openOwners.contains(owner) {
+                pendingDocumentReleases.removeValue(forKey: owner)?.cancel()
+            } else if pendingDocumentReleases[owner] == nil, canReleaseClosedDocument(owner) {
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.pendingDocumentReleases.removeValue(forKey: owner)
+                    let openOwners = self.documentOwners(in: self.windowWorkspaces.filter { !$0.isClosed })
+                    guard !openOwners.contains(owner), self.canReleaseClosedDocument(owner) else { return }
+                    self.discardPDFDocumentCache(for: owner)
+                }
+                pendingDocumentReleases[owner] = work
+                scheduleDocumentRelease(30, work)
+            }
+        }
+    }
+
+    private func canReleaseClosedDocument(_ owner: UUID) -> Bool {
+        // Even after saving, undo and redo can reference this exact PDFKit instance.
+        guard let session = session(for: owner) else { return false }
+        return !session.isDirty && session.undoStack.isEmpty && session.redoStack.isEmpty
     }
 
     func createWindow(copyingFrom sourceWindowID: UUID? = nil) -> UUID {
@@ -1725,6 +1761,8 @@ final class DocumentStore {
         for operation in searchOperations.values { operation.cancel() }
         searchOperations.removeAll()
         sessions = []
+        pendingDocumentReleases.values.forEach { $0.cancel() }
+        pendingDocumentReleases.removeAll()
         pdfDocumentCache.removeAll()
         pdfDocumentRecency.removeAll()
         searchSnapshots.removeAll()
@@ -2146,6 +2184,7 @@ final class DocumentStore {
     }
 
     private func discardPDFDocumentCache(for sessionID: UUID) {
+        pendingDocumentReleases.removeValue(forKey: sessionID)?.cancel()
         pdfDocumentCache.removeValue(forKey: sessionID)
         pdfDocumentRecency.removeAll { $0 == sessionID }
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
@@ -2305,6 +2344,9 @@ final class DocumentStore {
         sessionIDs: Set<UUID>? = nil,
         persistState: Bool? = nil
     ) {
+        if !change.intersection([.content, .tabs, .annotations]).isEmpty {
+            updateClosedDocumentReleases()
+        }
         if change.contains(.content) || change.contains(.tabs) {
             if let windowIDs {
                 for windowID in windowIDs {
