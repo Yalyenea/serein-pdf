@@ -154,21 +154,81 @@ struct ThemeCustomizationTests {
         #expect(dark.selectedItem?.representedObject as? String == DarkTheme.rosePineMoon.rawValue)
 
         controller.showWindow(nil)
+        controller.selectPage(.appearance)
         light.selectItem(withTitle: try #require(LightTheme.allCases.map(\.menuTitle).max { $0.count < $1.count }))
         dark.selectItem(withTitle: try #require(DarkTheme.allCases.map(\.menuTitle).max { $0.count < $1.count }))
         let window = try #require(controller.window)
         window.layoutIfNeeded()
         content.layoutSubtreeIfNeeded()
-        #expect(abs(content.bounds.width - 680) < 1)
+        let pairedWidth = max(light.intrinsicContentSize.width, dark.intrinsicContentSize.width)
+        #expect(abs(light.bounds.width - pairedWidth) < 0.5)
+        #expect(abs(dark.bounds.width - pairedWidth) < 0.5)
+        window.setContentSize(window.contentMinSize)
+        content.layoutSubtreeIfNeeded()
+        let selectors = findAllDescendants(of: NSPopUpButton.self, in: content)
+        #expect(selectors.count == 7)
+        #expect(selectors.allSatisfy { $0 is SettingsPopUpButton && !$0.isBordered })
+        for selector in [light, dark] {
+            selector.selectItem(at: 0)
+            #expect(abs(selector.bounds.width - pairedWidth) < 0.5,
+                    "Preset selectors should keep their fitted width as the window and selection change.")
+        }
+        let heading: NSTextField = try control("settingsPageTitle", in: content)
+        let leadingEdge = heading.convert(heading.bounds, to: content).minX
         for identifier in [
             "lightThemePopUp", "darkThemePopUp", "lightPageBackground", "lightWindowBackground",
             "darkPageBackground", "darkWindowBackground", "resetLightBackground", "resetDarkBackground",
         ] {
             let view: NSControl = try control(identifier, in: content)
             let frame = view.convert(view.bounds, to: content)
+            #expect(!view.isHiddenOrHasHiddenAncestor, "Control is hidden: \(identifier)")
             #expect(frame.width > 0, "Control has no width: \(identifier)")
-            #expect(frame.minX >= 0, "Control crosses the leading edge: \(identifier)")
+            #expect(frame.minX >= leadingEdge, "Control overlaps the sidebar: \(identifier)")
             #expect(frame.maxX <= content.bounds.maxX, "Control crosses the trailing edge: \(identifier)")
+        }
+    }
+
+    @Test
+    func settingsThemeSampleAndHeadingOpenTheirOwnPresetMenu() throws {
+        _ = NSApplication.shared
+        let light = RecordingThemePopUpButton()
+        let dark = RecordingThemePopUpButton()
+        let appearance = SettingsAppearanceView(mode: NSPopUpButton(), lightPreset: light, darkPreset: dark,
+                                                lightColors: NSView(), darkColors: NSView())
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 540),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let root = try #require(window.contentView)
+        let parent = try #require(root.superview)
+        appearance.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(appearance)
+        NSLayoutConstraint.activate([
+            appearance.topAnchor.constraint(equalTo: root.topAnchor),
+            appearance.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            appearance.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
+        window.layoutIfNeeded()
+        root.layoutSubtreeIfNeeded()
+        for (style, menu) in [("light", light), ("dark", dark)] {
+            for (index, prefix) in ["themePreview", "themeHeading"].enumerated() {
+                let target = try #require(findView(identifier: "\(prefix).\(style)", in: root))
+                if prefix == "themePreview" {
+                    #expect(abs(target.bounds.height - target.bounds.width * 2 / 3) < 1)
+                }
+                let point = target.convert(NSPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
+                let hit = try #require(root.hitTest(parent.convert(point, from: nil)))
+                #expect(hit === target)
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                        eventNumber: index, clickCount: 1, pressure: 1))
+                }
+                hit.mouseDown(with: try event(.leftMouseDown))
+                #expect(menu.openCount == index)
+                hit.mouseUp(with: try event(.leftMouseUp))
+                #expect(menu.openCount == index + 1)
+            }
         }
     }
 
@@ -187,6 +247,7 @@ struct ThemeCustomizationTests {
             controller.close()
             controller = nil
         }
+        controller.selectPage(.appearance)
         let content = try #require(controller.window?.contentView)
         let lightPage: NSColorWell = try control("lightPageBackground", in: content)
         let lightWindow: NSColorWell = try control("lightWindowBackground", in: content)
@@ -260,19 +321,145 @@ struct ThemeCustomizationTests {
         #expect(publications == 8)
     }
 
+    @Test
+    func settingsChromeAndAnActiveFieldEditorFollowLiveThemeChanges() throws {
+        _ = NSApplication.shared
+        let manager = ThemeManager.shared
+        let priorSelection = manager.selection
+        defer {
+            manager.apply(light: priorSelection.light, dark: priorSelection.dark,
+                          lightBackground: priorSelection.lightBackground, darkBackground: priorSelection.darkBackground)
+        }
+
+        var configuration = AppConfiguration.default
+        var publications = 0
+        let controller = SettingsWindowController(configuration: configuration) { _ in publications += 1 }
+        defer { controller.close() }
+        controller.showWindow(nil)
+        controller.selectPage(.layout)
+        let window = try #require(controller.window)
+        let content = try #require(window.contentView)
+        window.layoutIfNeeded()
+
+        let heading: NSTextField = try control("settingsPageTitle", in: content)
+        let field: NSTextField = try control("leftSidebarWidthField", in: content)
+        let displayField: NSTextField = try control("rightSidebarWidthField", in: content)
+        let selected: NSButton = try control("settingsNav.layout", in: content)
+        let unselected: NSButton = try control("settingsNav.general", in: content)
+        let divider = try #require(findView(identifier: "settingsDivider", in: content))
+        let stepper = try #require(findAllDescendants(of: NSStepper.self, in: content).first)
+
+        func applyAndCheck(_ mode: AppearanceMode, _ selection: ThemeSelection) throws {
+            // Follow the configuration update path with the existing settings window open.
+            configuration.appearance.mode = mode
+            configuration.appearance.lightTheme = selection.light
+            configuration.appearance.darkTheme = selection.dark
+            configuration.appearance.lightBackground = selection.lightBackground
+            configuration.appearance.darkBackground = selection.darkBackground
+            manager.apply(light: selection.light, dark: selection.dark,
+                          lightBackground: selection.lightBackground, darkBackground: selection.darkBackground)
+            window.appearance = mode.appAppearance
+            controller.refreshChromeColors()
+            controller.sync(configuration: configuration)
+
+            let appearance = content.effectiveAppearance
+            #expect(appearance.bestMatch(from: [.aqua, .darkAqua]) == mode.appAppearance?.name)
+            let descriptor = ThemeRegistry.snapshot(for: selection).descriptor(for: appearance)
+            let rootBackground = try #require(content.layer?.backgroundColor)
+            let dividerColor = try #require(divider.layer?.backgroundColor)
+            let rowBackground = try #require(selected.layer?.backgroundColor)
+            func expectColor(_ actual: NSColor?, _ role: ThemeColorRole) {
+                let expected = descriptor.color(for: role, appearance: appearance)
+                appearance.performAsCurrentDrawingAppearance {
+                    #expect(actual?.usingColorSpace(.sRGB) == expected.usingColorSpace(.sRGB))
+                }
+            }
+            expectColor(window.backgroundColor, .splitBackground)
+            expectColor(NSColor(cgColor: rootBackground), .splitBackground)
+            expectColor(NSColor(cgColor: dividerColor), .chromeDivider)
+            expectColor(heading.textColor, .primaryText)
+            let hint: NSTextField = try control("shortcutsHintLabel", in: content)
+            try expectReadable(try #require(hint.textColor), on: window.backgroundColor)
+            let surface = try #require(ThemeHexColor(color: window.backgroundColor)).components
+            let nativeAppearance: NSAppearance.Name = surface.luminance <= 0.179 ? .darkAqua : .aqua
+            #expect(stepper.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == nativeAppearance)
+            #expect(rowBackground != unselected.layer?.backgroundColor)
+            let sidebar = descriptor.color(for: .readerBackdrop, appearance: appearance)
+            for (button, surface) in [(selected, try #require(NSColor(cgColor: rowBackground))), (unselected, sidebar)] {
+                let color = try #require(button.contentTintColor)
+                try #require(button.attributedTitle.length > 0)
+                #expect(button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == color)
+                try expectReadable(color, on: surface)
+            }
+
+            let text = try #require(displayField.textColor)
+            let background = try #require(displayField.backgroundColor)
+            appearance.performAsCurrentDrawingAppearance {
+                let primary = descriptor.color(for: .primaryText, appearance: appearance).usingColorSpace(.sRGB)
+                let expectedBackground = primary.flatMap {
+                    window.backgroundColor.blended(withFraction: 0.05, of: $0.withAlphaComponent(1))
+                }
+                #expect(background.usingColorSpace(.sRGB) == expectedBackground?.usingColorSpace(.sRGB))
+            }
+            try expectReadable(text, on: background)
+
+            if let editor = field.currentEditor() as? NSTextView {
+                let selectionColor = try #require(editor.selectedTextAttributes[.backgroundColor] as? NSColor)
+                let selectionText = try #require(editor.selectedTextAttributes[.foregroundColor] as? NSColor)
+                #expect(editor.textColor?.usingColorSpace(.sRGB) == text.usingColorSpace(.sRGB))
+                #expect(editor.insertionPointColor.usingColorSpace(.sRGB) == text.usingColorSpace(.sRGB))
+                #expect(editor.backgroundColor.usingColorSpace(.sRGB) == background.usingColorSpace(.sRGB))
+                #expect(selectionColor.usingColorSpace(.sRGB) != background.usingColorSpace(.sRGB))
+                try expectReadable(selectionText, on: selectionColor)
+            }
+        }
+
+        try applyAndCheck(.light, .default)
+        #expect(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        #expect(editor.textColor == field.textColor)
+        #expect(editor.insertionPointColor == field.textColor)
+        editor.selectAll(nil)
+        editor.insertText("245", replacementRange: editor.selectedRange())
+        let selectionRange = NSRange(location: 1, length: 1)
+        editor.setSelectedRange(selectionRange)
+
+        let lightBackground = ThemeBackgroundOverrides(window: ThemeHexColor(hex: "#ddecfa"))
+        let darkBackground = ThemeBackgroundOverrides(window: ThemeHexColor(hex: "#243350"))
+        let overrides = [
+            ThemeSelection(light: .rosePineDawn, dark: .rosePineMoon,
+                           lightBackground: lightBackground, darkBackground: darkBackground),
+            ThemeSelection(light: .rosePineDawn, dark: .rosePineMoon,
+                           lightBackground: darkBackground, darkBackground: lightBackground),
+        ]
+        let lightThemes = LightTheme.allCases.map { ThemeSelection(light: $0, dark: .rosePineMoon) }
+        let darkThemes = DarkTheme.allCases.map { ThemeSelection(light: .rosePineDawn, dark: $0) }
+        for (mode, themes) in [(AppearanceMode.light, lightThemes + overrides), (.dark, darkThemes + overrides)] {
+            for theme in themes {
+                try applyAndCheck(mode, theme)
+                #expect(window.firstResponder === editor)
+                #expect(field.currentEditor() === editor)
+                #expect(editor.string == "245")
+                #expect(editor.selectedRange() == selectionRange)
+            }
+        }
+        #expect(publications == 0)
+    }
+
     private var backgroundKeys: [String] {
         ["light_page_background", "light_window_background", "dark_page_background", "dark_window_background"]
     }
 
+    private func expectReadable(_ foreground: NSColor, on background: NSColor) throws {
+        let foregroundLuminance = try #require(ThemeHexColor(color: foreground)).components.luminance
+        let backgroundLuminance = try #require(ThemeHexColor(color: background)).components.luminance
+        let contrast = (max(foregroundLuminance, backgroundLuminance) + 0.05)
+            / (min(foregroundLuminance, backgroundLuminance) + 0.05)
+        #expect(contrast >= 4.45)
+    }
+
     private func control<T: NSControl>(_ identifier: String, in root: NSView) throws -> T {
-        var pending = [root]
-        while let view = pending.popLast() {
-            if view.identifier?.rawValue == identifier, let control = view as? T {
-                return control
-            }
-            pending.append(contentsOf: view.subviews)
-        }
-        throw CocoaError(.coderValueNotFound)
+        try #require(findView(identifier: identifier, in: root) as? T)
     }
 
     private func sendAction(_ control: NSControl) throws {
@@ -285,5 +472,13 @@ struct ThemeCustomizationTests {
         let item = try #require(popUp.itemArray.first { ($0.representedObject as? String) == rawValue })
         popUp.select(item)
         try sendAction(popUp)
+    }
+}
+
+private final class RecordingThemePopUpButton: NSPopUpButton {
+    private(set) var openCount = 0
+
+    override func performClick(_ sender: Any?) {
+        openCount += 1
     }
 }

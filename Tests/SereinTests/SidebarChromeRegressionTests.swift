@@ -205,13 +205,69 @@ final class SidebarChromeRegressionTests: XCTestCase {
         }
     }
 
+    func testVisibleBackgroundReaderAppliesTabPlacementImmediately() throws {
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                      "Requires animations to distinguish foreground and background updates")
+        let app = NSApplication.shared
+        let previousPolicy = activateForKeyWindowTests()
+        defer { app.setActivationPolicy(previousPolicy) }
+        let settingsWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+        settingsWindow.isReleasedWhenClosed = false
+        defer { settingsWindow.close() }
+
+        for swapped in [false, true] {
+            let (store, controller) = try makeWindow(swapped: swapped)
+            defer { controller.close() }
+            let window = try XCTUnwrap(controller.window)
+            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+            let tabsItem = try XCTUnwrap(split.splitViewItems.first {
+                $0.viewController === split.verticalTabsViewController
+            })
+            let tabOverlay = { window.childWindows?.first { $0.identifier?.rawValue == "tabPresentationTransfer" } }
+            let tabsStrip = split.titlebarTabsController.view
+            window.makeKeyAndOrderFront(nil)
+            settle(window)
+            XCTAssertTrue(window.isKeyWindow)
+            controller.chooseTabPresentationMode(.horizontalTitlebar)
+            let foregroundOverlay = try XCTUnwrap(tabOverlay())
+
+            // Settings can open while the reader is already between placements.
+            settingsWindow.makeKeyAndOrderFront(nil)
+            XCTAssertTrue(app.keyWindow === settingsWindow)
+            XCTAssertTrue(window.isVisible)
+            XCTAssertNil(foregroundOverlay.parent)
+            XCTAssertEqual(tabsStrip.alphaValue, 1)
+
+            for mode in [TabPresentationMode.verticalSidebar, .horizontalTitlebar, .verticalSidebar] {
+                controller.chooseTabPresentationMode(mode)
+
+                XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), mode)
+                XCTAssertEqual(tabsItem.isCollapsed, mode == .horizontalTitlebar)
+                XCTAssertEqual(tabsStrip.isHidden, mode == .verticalSidebar)
+                XCTAssertEqual(tabsStrip.alphaValue, 1)
+                XCTAssertFalse(split.isApplyingSidebarLayout)
+                XCTAssertNil(tabOverlay())
+                XCTAssertTrue(app.keyWindow === settingsWindow)
+            }
+            settle(window, duration: 0.3)
+            XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), .verticalSidebar)
+            XCTAssertFalse(tabsItem.isCollapsed)
+            XCTAssertTrue(tabsStrip.isHidden)
+            XCTAssertNil(tabOverlay())
+        }
+    }
+
     func testRepeatedDocumentSidebarClicksSettleAtLatestStateWithoutChangingPreferredWidths() throws {
+        let previousPolicy = activateForKeyWindowTests()
+        defer { NSApp.setActivationPolicy(previousPolicy) }
         for swapped in [false, true] {
             let (store, controller) = try makeWindow(swapped: swapped)
             defer { controller.close() }
             let window = try XCTUnwrap(controller.window)
             window.setContentSize(NSSize(width: 1200, height: 700))
             controller.showWindow(nil)
+            window.makeKeyAndOrderFront(nil)
             settle(window)
             let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
             let button = try XCTUnwrap(documentSidebarButton(in: window))
@@ -266,11 +322,109 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertEqual(store.isLeftSidebarVisible(in: secondID), secondVisible)
     }
 
+    func testSettingsTabPlacementFollowsTheReaderAndUpdatesItsSidebar() throws {
+        _ = NSApplication.shared
+        var configuration = AppConfiguration.default
+        let persistence = TestInMemoryDocumentStorePersistence()
+        let store = makeIsolatedDocumentStore(appConfiguration: configuration, persistence: persistence)
+        let firstID = store.defaultWindowID
+        let secondID = store.createWindow(copyingFrom: firstID)
+        _ = try store.open(documentAt: TestPDFFixtures.makeLabeledPDF(named: "settings-tab-placement"), in: firstID)
+        let first = MainWindowController(documentStore: store, windowID: firstID)
+        let second = MainWindowController(documentStore: store, windowID: secondID)
+        var configurationPublications = 0
+        let settings = SettingsWindowController(configuration: configuration, documentStore: store) { _ in
+            configurationPublications += 1
+        }
+        defer { settings.close(); first.close(); second.close() }
+
+        settings.selectPage(.layout)
+        let settingsContent = try XCTUnwrap(settings.window?.contentView)
+        let sidebar = try XCTUnwrap(findView(identifier: "settingsTabs.verticalSidebar", in: settingsContent) as? NSButton)
+        let titlebar = try XCTUnwrap(findView(identifier: "settingsTabs.horizontalTitlebar", in: settingsContent) as? NSButton)
+        let split = try XCTUnwrap(first.window?.contentViewController as? SplitViewController)
+        let sidebarItem = try XCTUnwrap(split.splitViewItems.first {
+            $0.viewController === split.verticalTabsViewController
+        })
+        let sidebarToggle = try XCTUnwrap(documentSidebarButton(in: first.window))
+
+        func assertPlacement(_ mode: TabPresentationMode?, line: UInt = #line) {
+            XCTAssertEqual(sidebar.isEnabled, mode != nil, line: line)
+            XCTAssertEqual(titlebar.isEnabled, mode != nil, line: line)
+            XCTAssertEqual(sidebar.state, mode == .verticalSidebar ? .on : .off, line: line)
+            XCTAssertEqual(titlebar.state, mode == .horizontalTitlebar ? .on : .off, line: line)
+        }
+
+        assertPlacement(nil)
+        settings.followReaderWindow(first)
+        assertPlacement(.verticalSidebar)
+        let settingsWindow = try XCTUnwrap(settings.window)
+        settingsWindow.layoutIfNeeded()
+        for card in [sidebar, titlebar] {
+            let cell = try XCTUnwrap(card.cell)
+            // NSButton.performClick bypasses the radio cell's pointer hit test.
+            for point in [NSPoint(x: card.bounds.midX, y: card.bounds.midY),
+                          NSPoint(x: card.bounds.maxX - 4, y: 8),
+                          NSPoint(x: 18, y: card.bounds.maxY - 16)] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: card.convert(point, to: nil),
+                    modifierFlags: [], timestamp: 0, windowNumber: settingsWindow.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+                ))
+                XCTAssertTrue(cell.hitTest(for: event, in: card.bounds, of: card).contains(.trackableArea))
+            }
+        }
+        titlebar.performClick(nil)
+        assertPlacement(.horizontalTitlebar)
+        XCTAssertTrue(sidebarItem.isCollapsed)
+        XCTAssertFalse(split.titlebarTabsController.view.isHidden)
+        XCTAssertFalse(store.isLeftSidebarVisible(in: firstID))
+        XCTAssertTrue(store.isLeftSidebarVisible(in: secondID))
+        XCTAssertEqual(store.tabPresentationMode(in: secondID), .verticalSidebar)
+        // Placement is saved with the reader window's workspace state.
+        let savedWindows = try XCTUnwrap(persistence.state?.workspaceWindows)
+        XCTAssertEqual(savedWindows.first { $0.id == firstID }?.tabPresentationMode, .horizontalTitlebar)
+        XCTAssertEqual(savedWindows.first { $0.id == secondID }?.tabPresentationMode, .verticalSidebar)
+
+        sidebarToggle.performClick(nil)
+        XCTAssertFalse(sidebarItem.isCollapsed)
+        XCTAssertTrue(split.titlebarTabsController.view.isHidden)
+        assertPlacement(.verticalSidebar)
+        store.setTabPresentationMode(.horizontalTitlebar, in: firstID)
+        assertPlacement(.horizontalTitlebar)
+        settings.followReaderWindow(second)
+        assertPlacement(.verticalSidebar)
+
+        configuration.layout.sidebarsSwapped = true
+        store.updateAppConfiguration(configuration)
+        settings.sync(configuration: configuration)
+        assertPlacement(.verticalSidebar)
+        XCTAssertEqual(store.tabPresentationMode(in: firstID), .horizontalTitlebar)
+        XCTAssertFalse(store.isRightSidebarVisible(in: firstID))
+        XCTAssertTrue(store.isRightSidebarVisible(in: secondID))
+
+        store.setRightSidebarVisible(false, in: secondID)
+        assertPlacement(.horizontalTitlebar)
+        store.setRightSidebarVisible(true, in: firstID)
+        assertPlacement(.horizontalTitlebar)
+        store.closeWindow(id: secondID)
+        assertPlacement(nil)
+        sidebar.performClick(nil)
+        XCTAssertEqual(store.tabPresentationMode(in: secondID), .horizontalTitlebar)
+        settings.followReaderWindow(first)
+        assertPlacement(.verticalSidebar)
+        settings.followReaderWindow(nil)
+        assertPlacement(nil)
+        XCTAssertEqual(configurationPublications, 0)
+    }
+
     func testAllPDFsAndSpaceTransferToPrecomputedPositionsWithoutTakingFocus() throws {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             throw XCTSkip("Tab transfer is disabled when Reduce Motion is enabled")
         }
         let (store, controller) = try makeWindow(swapped: false)
+        let previousPolicy = activateForKeyWindowTests()
+        defer { NSApp.setActivationPolicy(previousPolicy) }
         defer { controller.close() }
         let spaceID = try XCTUnwrap(store.activeWorkspaceID(in: controller.windowID))
         for index in 1...2 {
@@ -281,6 +435,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         window.setContentSize(NSSize(width: 1200, height: 700))
         controller.showWindow(nil)
+        window.makeKeyAndOrderFront(nil)
         settle(window)
         let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
         let sessionID = try XCTUnwrap(store.activeSessionID(in: controller.windowID))
@@ -433,7 +588,8 @@ final class SidebarChromeRegressionTests: XCTestCase {
     func testSwitchingToSplitSpaceDuringSidebarAnimationPreservesBothDocuments() throws {
         try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
                       "Requires sidebar animation to exercise the overlapping Space transition")
-        _ = NSApplication.shared
+        let previousPolicy = activateForKeyWindowTests()
+        defer { NSApp.setActivationPolicy(previousPolicy) }
         let store = makeIsolatedDocumentStore()
         let windowID = store.defaultWindowID
         let original = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(
@@ -466,6 +622,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         window.setContentSize(NSSize(width: 1200, height: 700))
         controller.showWindow(nil)
+        window.makeKeyAndOrderFront(nil)
         settle(window)
         let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
         let workspace = split.readerWorkspaceViewController
@@ -524,6 +681,25 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let controller = MainWindowController(documentStore: store)
         controller.window?.layoutIfNeeded()
         return (store, controller)
+    }
+
+    private func activateForKeyWindowTests() -> NSApplication.ActivationPolicy {
+        let app = NSApplication.shared
+        let previousPolicy = app.activationPolicy()
+        guard !app.isActive else { return previousPolicy }
+        app.setActivationPolicy(.accessory)
+        TestActivation.forceFrontmost()
+        // XCTest does not run AppKit's launch loop, which assigns real key windows.
+        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                app.stop(nil)
+                app.postEvent(NSEvent.otherEvent(with: .applicationDefined, location: .zero,
+                    modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    subtype: 0, data1: 0, data2: 0)!, atStart: false)
+            }
+        }
+        app.run()
+        return previousPolicy
     }
 
     private func settle(_ window: NSWindow, duration: TimeInterval = 0.05) {

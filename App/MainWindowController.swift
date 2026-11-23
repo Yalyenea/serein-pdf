@@ -227,6 +227,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    func chooseTabPresentationMode(_ mode: TabPresentationMode) {
+        documentStore.setTabPresentationMode(mode, in: windowID)
+        // Immersive mode can hide the already-selected titlebar placement.
+        guard mode == .horizontalTitlebar, hidesTitlebarTabs, !isDemoModeEnabled else { return }
+        hidesTitlebarTabs = false
+        applyWindowChromeState()
+    }
+
     private func refreshSidebarToggle(tabsOnRight: Bool, isVisible: Bool) {
         let label = isVisible
             ? L10n.text("Hide Document Sidebar", "隐藏文档侧栏")
@@ -393,9 +401,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @discardableResult
     private func beginTabTransferIfNeeded() -> Bool {
-        guard let window, window.isVisible,
-              SplitViewController.sidebarAnimationDuration > 0,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+        guard let window, splitViewController.canAnimateSidebarChanges,
               !isDemoModeEnabled, !isAllPagesOverviewActive,
               let previous = appliedWindowChromeState, !previous.hidesTitlebarTabs,
               previous.tabPresentationMode != documentStore.tabPresentationMode(in: windowID) else { return false }
@@ -816,6 +822,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func windowDidResize(_ notification: Notification) {
         cancelTabTransfer()
         updateTitlebarChromeLayout()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        cancelTabTransfer()
     }
 
     func installPlainShortcutHandler(_ handler: @escaping (NSEvent, NSWindow) -> Bool) {

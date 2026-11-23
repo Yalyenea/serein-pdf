@@ -2125,27 +2125,171 @@ struct WindowChromeTests {
     }
 
     @Test
-    func settingsWindowSwitchesPageHeightsWithoutChangingWidth() throws {
-        let controller = SettingsWindowController(configuration: .default) { _ in }
+    func settingsSidebarShowsOnePageWithoutResizingTheWindow() throws {
+        var configuration = AppConfiguration.default
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(String(repeating: "long-pdf-library-", count: 12))
+        configuration.library.folderURLs = [folder]
+        let controller = SettingsWindowController(configuration: configuration) { _ in }
         defer { controller.close() }
-        controller.showWindow(nil)
 
         let window = try #require(controller.window)
-        #expect(window.contentRect(forFrameRect: window.frame).size == NSSize(width: 680, height: 794))
-        controller.selectPageForTesting(1)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        let defaultSize = NSSize(width: 900, height: 600)
+        let requestedFrame = window.frame
+        #expect(window.contentRect(forFrameRect: requestedFrame).size == defaultSize)
+        // AppKit can fit windows to the current display when it orders them on screen.
+        let fittingScreen = NSScreen.screens.first {
+            $0.visibleFrame.width >= requestedFrame.width && $0.visibleFrame.height >= requestedFrame.height
+        }
+        if let fittingScreen {
+            let visibleFrame = fittingScreen.visibleFrame
+            window.setFrameOrigin(NSPoint(x: visibleFrame.midX - requestedFrame.width / 2,
+                                          y: visibleFrame.midY - requestedFrame.height / 2))
+        }
+        controller.showWindow(nil)
 
-        #expect(window.contentRect(forFrameRect: window.frame).size == NSSize(width: 680, height: 484))
+        let content = try #require(window.contentView)
+        let pageMarkers: [SettingsPage: String] = [
+            .general: "languagePopUp",
+            .appearance: "lightThemePopUp",
+            .reading: "defaultDisplayModePopUp",
+            .layout: "leftSidebarWidthField",
+            .library: folder.path,
+            .shortcuts: "shortcutSearchField",
+        ]
+        let pages = try SettingsPage.allCases.map { page in
+            let button = try #require(findView(identifier: "settingsNav.\(page)", in: content) as? NSButton)
+            let identifier = try #require(pageMarkers[page])
+            let marker = try #require(findView(identifier: identifier, in: content))
+            return (page: page, button: button, marker: marker)
+        }
+        let pageTitle = try #require(findView(identifier: "settingsPageTitle", in: content))
+        let sectionTitles = findAllDescendants(of: NSTextField.self, in: content).filter {
+            $0.identifier?.rawValue == "settingsSectionTitle"
+        }
+        let sectionCounts: [SettingsPage: Int] = [.general: 3, .reading: 2, .layout: 3]
+        window.layoutIfNeeded()
+        let buttonWidth = try #require(pages.first?.button.bounds.width)
+        #expect(buttonWidth > 0)
+        #expect(pages.allSatisfy { abs($0.button.bounds.width - buttonWidth) < 0.5 })
 
-        controller.selectPageForTesting(2)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        let initialFrame = window.frame
+        #expect(window.styleMask.contains(.resizable))
+        if fittingScreen != nil {
+            #expect(window.contentRect(forFrameRect: initialFrame).size == defaultSize)
+        }
+        #expect(pages.filter { $0.button.state == .on }.map { $0.page } == [.general])
+        #expect(pages.filter { !$0.marker.isHiddenOrHasHiddenAncestor }.map { $0.page } == [.general])
 
-        #expect(window.contentRect(forFrameRect: window.frame).size == NSSize(width: 680, height: 620))
+        for (page, button, _) in pages.reversed() {
+            // Dispatch the sidebar action without AppKit's click animation in the async test host.
+            let action = try #require(button.action)
+            let target = try #require(button.target)
+            #expect(button.sendAction(action, to: target))
+            window.layoutIfNeeded()
 
-        controller.selectPageForTesting(0)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            #expect(window.frame == initialFrame)
+            #expect(pages.filter { $0.button.state == .on }.map { $0.page } == [page])
+            #expect(pages.filter { !$0.marker.isHiddenOrHasHiddenAncestor }.map { $0.page } == [page])
+            let visibleSectionTitles = sectionTitles.filter { !$0.isHiddenOrHasHiddenAncestor }
+            #expect(visibleSectionTitles.count == sectionCounts[page, default: 0])
+            let leadingEdge = pageTitle.convert(pageTitle.bounds, to: content).minX
+            for sectionTitle in visibleSectionTitles {
+                let frame = sectionTitle.convert(sectionTitle.bounds, to: content)
+                #expect(abs(frame.minX - leadingEdge) < 0.5, "\(sectionTitle.stringValue) is indented on \(page)")
+            }
+        }
+        let minimumSize = NSSize(width: 780, height: 550)
+        window.setContentSize(minimumSize)
+        controller.selectPage(.library)
+        window.layoutIfNeeded()
+        #expect(window.contentRect(forFrameRect: window.frame).size == minimumSize)
+    }
 
-        #expect(window.contentRect(forFrameRect: window.frame).size == NSSize(width: 680, height: 794))
+    @Test
+    func settingsFormRowsAlignAndToggleWithMouseAndKeyboard() throws {
+        _ = NSApplication.shared
+        var published: [AppConfiguration] = []
+        let controller = SettingsWindowController(configuration: .default) { published.append($0) }
+        defer { controller.close() }
+        controller.showWindow(nil)
+        let window = try #require(controller.window)
+        window.setContentSize(window.contentMinSize)
+        window.layoutIfNeeded()
+        let content = try #require(window.contentView)
+
+        func control(_ identifier: String) throws -> NSView {
+            try #require(findView(identifier: identifier, in: content))
+        }
+        func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: content) }
+        func alignedFrame(_ view: NSView) throws -> NSRect {
+            let parent = try #require(view.superview)
+            return parent.convert(view.alignmentRect(forFrame: view.frame), to: content)
+        }
+
+        func menuFrame(_ identifier: String) throws -> NSRect {
+            let menu = try #require(try control(identifier) as? SettingsPopUpButton)
+            let actual = frame(menu)
+            let selection = menu.selectedItem
+            defer { menu.select(selection) }
+            for item in menu.itemArray {
+                menu.select(item)
+                #expect(abs(actual.width - menu.intrinsicContentSize.width) < 0.5,
+                        "Choosing \(item.title) should preserve the fitted width of \(identifier).")
+            }
+            return actual
+        }
+        let language = try menuFrame("languagePopUp")
+        let autoSave = try menuFrame("autoSavePopUp")
+        controller.selectPage(.appearance)
+        window.layoutIfNeeded()
+        let mode = try menuFrame("appearanceModePopUp")
+
+        controller.selectPage(.reading)
+        window.layoutIfNeeded()
+        let display = try menuFrame("defaultDisplayModePopUp")
+        let focus = try menuFrame("readingFocusWidthPopUp")
+        #expect(display.width > language.width)
+        for value in [autoSave, mode, display, focus] {
+            #expect(abs(value.maxX - language.maxX) < 0.5)
+        }
+        let slider = try alignedFrame(control("scrollSpeedSlider"))
+        let value = try alignedFrame(control("scrollSpeedValueLabel"))
+        #expect(abs(slider.minX - (display.maxX - SettingsFormMetrics.valueWidth + 5)) < 0.5)
+        #expect(abs(value.maxX - (display.maxX - 8)) < 0.5)
+
+        let toggle = try #require(try control("autoLockAfterFitTextWidthCheckbox") as? SettingsSwitch)
+        for identifier in ["seamlessPagesCheckbox", "showPageCounterCheckbox"] {
+            let other = frame(try control(identifier))
+            #expect(abs(other.maxX - frame(toggle).maxX) < 0.5)
+        }
+        let row = try #require(toggle.superview)
+        let labelPoint = NSPoint(x: row.bounds.minX + 24, y: row.bounds.midY)
+        let clickArea = try #require(row.hitTest(row.convert(labelPoint, to: row.superview)) as? NSButton)
+        let switchPoint = NSPoint(x: toggle.bounds.midX, y: toggle.bounds.midY)
+        #expect(row.hitTest(toggle.convert(switchPoint, to: row.superview)) === clickArea)
+        clickArea.performClick(nil)
+        #expect(published.map { $0.reader.autoLockAfterFitTextWidth } == [true])
+        #expect(toggle.state == .on)
+        controller.sync(configuration: try #require(published.last))
+
+        try #require(window.makeFirstResponder(toggle))
+        window.firstResponder?.keyDown(with: makeKeyEvent(characters: " ", keyCode: 49, window: window))
+        let repeatEvent = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: " ",
+            charactersIgnoringModifiers: " ", isARepeat: true, keyCode: 49
+        ))
+        window.firstResponder?.keyDown(with: repeatEvent)
+        #expect(published.map { $0.reader.autoLockAfterFitTextWidth } == [true, false])
+        #expect(toggle.state == .off)
+        controller.sync(configuration: try #require(published.last))
+
+        #expect(toggle.accessibilityRole() == .button)
+        #expect(toggle.accessibilitySubrole() == .switch)
+        #expect(toggle.accessibilityPerformPress())
+        #expect((toggle.accessibilityValue() as? NSNumber)?.boolValue == true)
+        #expect(published.map { $0.reader.autoLockAfterFitTextWidth } == [true, false, true])
     }
 
     @Test
@@ -2157,20 +2301,18 @@ struct WindowChromeTests {
         }
         defer { controller.close() }
         controller.showWindow(nil)
+        controller.selectPage(.reading)
 
         let contentView = try #require(controller.window?.contentView)
-        let checkbox = try #require(
-            findView(identifier: "showPageCounterCheckbox", in: contentView) as? NSButton
+        let toggle = try #require(
+            findView(identifier: "showPageCounterCheckbox", in: contentView) as? SettingsSwitch
         )
-        #expect(checkbox.state == .on)
-        checkbox.state = .off
-        let action = try #require(checkbox.action)
-        let target = try #require(checkbox.target)
-        NSApp.sendAction(action, to: target, from: checkbox)
+        #expect(toggle.state == .on)
+        #expect(toggle.activate())
         #expect(publishedConfigurations.last?.reader.showPageCounter == false)
 
         controller.sync(configuration: .default)
-        #expect(checkbox.state == .on)
+        #expect(toggle.state == .on)
         #expect(publishedConfigurations.count == 1)
     }
 
@@ -2181,18 +2323,19 @@ struct WindowChromeTests {
         let controller = SettingsWindowController(configuration: .default) { published = $0 }
         defer { controller.close() }
         controller.showWindow(nil)
+        controller.selectPage(.reading)
         let content = try #require(controller.window?.contentView)
-        let checkbox = try #require(findView(identifier: "autoLockAfterFitTextWidthCheckbox", in: content) as? NSButton)
+        let toggle = try #require(findView(identifier: "autoLockAfterFitTextWidthCheckbox", in: content) as? SettingsSwitch)
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             controller.window?.appearance = NSAppearance(named: appearance)
-            #expect(checkbox.state == .off)
-            checkbox.performClick(nil)
+            #expect(toggle.state == .off)
+            #expect(toggle.activate())
             #expect(published?.reader.autoLockAfterFitTextWidth == true)
             controller.sync(configuration: .default)
-            #expect(checkbox.state == .off)
+            #expect(toggle.state == .off)
             content.layoutSubtreeIfNeeded()
-            #expect(content.bounds.contains(checkbox.convert(checkbox.bounds, to: content)))
-            #expect(checkbox.bounds.width >= checkbox.intrinsicContentSize.width)
+            #expect(content.bounds.contains(toggle.convert(toggle.bounds, to: content)))
+            #expect(toggle.bounds.width >= toggle.intrinsicContentSize.width)
         }
     }
 
@@ -2203,18 +2346,16 @@ struct WindowChromeTests {
         let controller = SettingsWindowController(configuration: .default) { published = $0 }
         defer { controller.close() }
         controller.showWindow(nil)
+        controller.selectPage(.reading)
         let contentView = try #require(controller.window?.contentView)
-        let checkbox = try #require(findView(identifier: "seamlessPagesCheckbox", in: contentView) as? NSButton)
-        #expect(checkbox.state == .off)
-        checkbox.state = .on
-        let action = try #require(checkbox.action)
-        let target = try #require(checkbox.target)
-        NSApp.sendAction(action, to: target, from: checkbox)
+        let toggle = try #require(findView(identifier: "seamlessPagesCheckbox", in: contentView) as? SettingsSwitch)
+        #expect(toggle.state == .off)
+        #expect(toggle.activate())
         #expect(published?.reader.seamlessPages == true)
         controller.sync(configuration: .default)
-        #expect(checkbox.state == .off)
+        #expect(toggle.state == .off)
         contentView.layoutSubtreeIfNeeded()
-        #expect(contentView.bounds.contains(checkbox.convert(checkbox.bounds, to: contentView)))
+        #expect(contentView.bounds.contains(toggle.convert(toggle.bounds, to: contentView)))
     }
 
     @Test
@@ -2224,6 +2365,7 @@ struct WindowChromeTests {
         let controller = SettingsWindowController(configuration: .default) { published = $0 }
         defer { controller.close() }
         controller.showWindow(nil)
+        controller.selectPage(.reading)
         let content = try #require(controller.window?.contentView)
         let slider = try #require(findView(identifier: "scrollSpeedSlider", in: content) as? NSSlider)
         let label = try #require(findView(identifier: "scrollSpeedValueLabel", in: content) as? NSTextField)
@@ -2252,15 +2394,11 @@ struct WindowChromeTests {
         controller.showWindow(nil)
 
         let contentView = try #require(controller.window?.contentView)
-        let checkbox = try #require(
-            findView(identifier: "codexIntegrationCheckbox", in: contentView) as? NSButton
+        let toggle = try #require(
+            findView(identifier: "codexIntegrationCheckbox", in: contentView) as? SettingsSwitch
         )
-        #expect(checkbox.state == .on)
-
-        checkbox.state = .off
-        let action = try #require(checkbox.action)
-        let target = try #require(checkbox.target)
-        NSApp.sendAction(action, to: target, from: checkbox)
+        #expect(toggle.state == .on)
+        #expect(toggle.activate())
 
         #expect(publishedConfigurations.last?.integrations.codexEnabled == false)
     }
@@ -2274,6 +2412,7 @@ struct WindowChromeTests {
         }
         defer { controller.close() }
         controller.showWindow(nil)
+        controller.selectPage(.reading)
 
         let contentView = try #require(controller.window?.contentView)
         let popUp = try #require(
@@ -2299,14 +2438,17 @@ struct WindowChromeTests {
         let controller = SettingsWindowController(configuration: configuration) { _ in }
         defer { controller.close() }
         controller.showWindow(nil)
-        controller.selectPageForTesting(SettingsPage.shortcuts.rawValue)
-        flushLayout(controller.window)
+        controller.selectPage(.shortcuts)
+        let window = try #require(controller.window)
+        window.setContentSize(window.contentMinSize)
+        flushLayout(window)
 
-        let contentView = try #require(controller.window?.contentView)
+        let contentView = try #require(window.contentView)
         let scrollView = try #require(
             findView(identifier: "shortcutsScrollView", in: contentView) as? NSScrollView
         )
         #expect(scrollView.hasHorizontalScroller == false)
+        var firstRowColumns: [CGFloat]?
         for command in ShortcutCommand.allCases {
             let row = try #require(
                 findView(identifier: "shortcutRow.\(command.rawValue)", in: contentView)
@@ -2315,13 +2457,24 @@ struct WindowChromeTests {
                 findView(identifier: "shortcutCapture.\(command.rawValue)", in: row) as? NSButton
             )
             #expect(row.frame.width <= scrollView.contentView.bounds.width + 1)
+            let actions = row.subviews.compactMap { $0 as? NSButton }.filter { $0 !== capture }
+            #expect(actions.count == 2)
+            let columns = [capture.frame.minX, capture.frame.width] + actions.map(\.frame.minX).sorted()
+            if let firstRowColumns {
+                #expect(columns == firstRowColumns)
+            } else {
+                firstRowColumns = columns
+            }
             for shortcutView in findAllDescendants(of: ShortcutSequenceView.self, in: row)
                 where shortcutView.isHidden == false {
                 let frame = shortcutView.convert(shortcutView.bounds, to: row)
                 #expect(frame.minX >= -1)
                 #expect(frame.maxX <= row.bounds.width + 1)
                 #expect(shortcutView.frame.width + 1 >= shortcutView.fittingSize.width)
-                if shortcutView.superview !== capture {
+                if shortcutView.superview === capture {
+                    #expect(frame.minX >= capture.frame.minX + 4)
+                    #expect(frame.maxX <= capture.frame.maxX - 4)
+                } else {
                     #expect(frame.maxX <= capture.frame.minX - 8)
                 }
             }
@@ -2337,7 +2490,7 @@ struct WindowChromeTests {
         let controller = SettingsWindowController(configuration: .default) { _ in }
         defer { controller.close() }
         controller.showWindow(nil)
-        controller.selectPageForTesting(SettingsPage.shortcuts.rawValue)
+        controller.selectPage(.shortcuts)
         flushLayout(controller.window)
 
         let contentView = try #require(controller.window?.contentView)
@@ -2362,7 +2515,7 @@ struct WindowChromeTests {
         }
         defer { controller.close() }
         controller.showWindow(nil)
-        controller.selectPageForTesting(SettingsPage.shortcuts.rawValue)
+        controller.selectPage(.shortcuts)
         flushLayout(controller.window)
 
         let contentView = try #require(controller.window?.contentView)
@@ -2394,7 +2547,55 @@ struct WindowChromeTests {
     }
 
     @Test
-    func settingsShortcutFilterRefreshesAfterClearingMatchingBinding() throws {
+    func settingsShortcutCaptureCancelsWithEscapeAndCanBindItExplicitly() throws {
+        _ = NSApplication.shared
+        let command = ShortcutCommand.zoomIn
+        var configuration = AppConfiguration.default
+        var publishedConfigurations: [AppConfiguration] = []
+        let controller = SettingsWindowController(configuration: configuration) {
+            publishedConfigurations.append($0)
+        }
+        defer { controller.close() }
+        controller.showWindow(nil)
+        controller.selectPage(.shortcuts)
+
+        let window = try #require(controller.window)
+        let contentView = try #require(window.contentView)
+        let capture = try #require(
+            findView(identifier: "shortcutCapture.\(command.rawValue)", in: contentView) as? SettingsShortcutCaptureButton
+        )
+        let previousBinding = try #require(capture.shortcut)
+        let sequence = try #require(findAllDescendants(of: ShortcutSequenceView.self, in: capture).first)
+        window.layoutIfNeeded()
+        let idleFrame = capture.frame
+        let action = try #require(capture.action)
+        let target = try #require(capture.target)
+        #expect(capture.sendAction(action, to: target))
+        window.layoutIfNeeded()
+        #expect(capture.frame == idleFrame)
+        #expect(window.firstResponder === capture)
+        #expect(sequence.isHidden)
+
+        window.firstResponder?.keyDown(with: makeKeyEvent(characters: "\u{1b}", keyCode: 53, window: window))
+        #expect(publishedConfigurations.isEmpty)
+        #expect(capture.shortcut == previousBinding)
+        #expect(!sequence.isHidden)
+
+        let setToEscape = try #require(capture.menu?.items.first)
+        let menuAction = try #require(setToEscape.action)
+        #expect(NSApp.sendAction(menuAction, to: setToEscape.target, from: setToEscape))
+        #expect(publishedConfigurations.isEmpty)
+        #expect(textField(identifier: "shortcutsErrorLabel", in: contentView)?.stringValue.contains("Esc") == true)
+
+        configuration.shortcuts.bindings[.exitHighlightMode] = nil
+        controller.sync(configuration: configuration)
+        #expect(NSApp.sendAction(menuAction, to: setToEscape.target, from: setToEscape))
+        #expect(publishedConfigurations.last?.shortcuts.bindings[command] == KeyboardShortcut(key: "escape", modifiers: []))
+    }
+
+    @Test
+    func settingsShortcutFilterUsesAnActiveEditorAndRefreshesAfterClearingMatchingBinding() throws {
+        _ = NSApplication.shared
         let command = ShortcutCommand.openLibraryPDF
         var configuration = AppConfiguration.default
         configuration.shortcuts.bindings[command] = KeyboardShortcut(key: "b", modifiers: [.command])
@@ -2404,10 +2605,46 @@ struct WindowChromeTests {
         }
         defer { controller.close() }
         controller.showWindow(nil)
-        controller.selectPageForTesting(SettingsPage.shortcuts.rawValue)
-        controller.setShortcutSearchForTesting("⌘B")
+        controller.selectPage(.shortcuts)
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: .aqua)
+        controller.refreshChromeColors()
+        window.layoutIfNeeded()
 
-        let contentView = try #require(controller.window?.contentView)
+        let contentView = try #require(window.contentView)
+        let searchField = try #require(findView(identifier: "shortcutSearchField", in: contentView) as? NSSearchField)
+        let otherRowIdentifier = "shortcutRow.\(ShortcutCommand.zoomIn.rawValue)"
+        #expect(findView(identifier: otherRowIdentifier, in: contentView) != nil)
+        #expect(window.makeFirstResponder(searchField))
+        let editor = try #require(searchField.currentEditor() as? NSTextView)
+        func expectAlignedSearchText() {
+            // The field editor can span the entire control. Measure the actual insertion point.
+            let caretOnScreen = editor.firstRect(forCharacterRange: NSRange(location: 0, length: 0), actualRange: nil)
+            let caret = searchField.convert(window.convertFromScreen(caretOnScreen), from: nil)
+            #expect(caret.minX >= searchField.searchButtonBounds.maxX)
+            #expect(abs(caret.midY - searchField.bounds.midY) <= 2)
+        }
+        expectAlignedSearchText()
+        editor.insertText("⌘B", replacementRange: editor.selectedRange())
+        expectAlignedSearchText()
+        #expect(findView(identifier: otherRowIdentifier, in: contentView) == nil)
+
+        let selection = NSRange(location: 1, length: 1)
+        editor.setSelectedRange(selection)
+        let lightText = editor.textColor
+        window.appearance = NSAppearance(named: .darkAqua)
+        controller.refreshChromeColors()
+        configuration.appearance.mode = .dark
+        controller.sync(configuration: configuration)
+        #expect(window.firstResponder === editor)
+        #expect(searchField.currentEditor() === editor)
+        #expect(editor.string == "⌘B")
+        #expect(editor.selectedRange() == selection)
+        #expect(editor.textColor == searchField.textColor)
+        #expect(editor.textColor != lightText)
+        expectAlignedSearchText()
+        #expect(findView(identifier: otherRowIdentifier, in: contentView) == nil)
+
         let rowIdentifier = "shortcutRow.\(command.rawValue)"
         let row = try #require(findView(identifier: rowIdentifier, in: contentView))
         let clearButton = try #require(
@@ -2418,31 +2655,90 @@ struct WindowChromeTests {
         #expect(clearButton.sendAction(action, to: target))
 
         #expect(findView(identifier: rowIdentifier, in: contentView) == nil)
+        #expect(searchField.stringValue == "⌘B")
     }
 
     @Test
     func settingsWindowCanEditSidebarDefaultWidths() throws {
         _ = NSApplication.shared
+        var configuration = AppConfiguration.default
+        configuration.reader.scrollSpeed = 1.24
         var publishedConfigurations: [AppConfiguration] = []
-        let controller = SettingsWindowController(configuration: .default) { configuration in
-            publishedConfigurations.append(configuration)
+        var controller: SettingsWindowController!
+        controller = SettingsWindowController(configuration: configuration) { updated in
+            publishedConfigurations.append(updated)
+            configuration = updated
+            controller.sync(configuration: updated)
         }
-        defer { controller.close() }
+        defer {
+            controller.close()
+            controller = nil
+        }
         controller.showWindow(nil)
+        controller.selectPage(.layout)
 
-        let contentView = try #require(controller.window?.contentView)
+        let window = try #require(controller.window)
+        window.layoutIfNeeded()
+        let contentView = try #require(window.contentView)
         let leftField = try #require(textField(identifier: "leftSidebarWidthField", in: contentView))
         let rightField = try #require(textField(identifier: "rightSidebarWidthField", in: contentView))
-        leftField.integerValue = 260
-        rightField.integerValue = 360
+        let leftStepper = try #require(findView(identifier: "leftSidebarWidthStepper", in: contentView) as? NSStepper)
+        func edit(_ field: NSTextField, _ text: String) throws -> NSTextView {
+            try #require(window.makeFirstResponder(field))
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            return editor
+        }
 
-        let action = try #require(leftField.action)
-        let target = try #require(leftField.target)
-        NSApp.sendAction(action, to: target, from: leftField)
+        let editor = try edit(leftField, "9999")
+        let selection = NSRange(location: 1, length: 2)
+        editor.setSelectedRange(selection)
+        configuration.appearance.mode = .dark
+        window.appearance = NSAppearance(named: .darkAqua)
+        controller.refreshChromeColors()
+        controller.sync(configuration: configuration)
+        #expect(leftField.currentEditor() === editor)
+        #expect(editor.string == "9999")
+        #expect(editor.selectedRange() == selection)
+        #expect(publishedConfigurations.isEmpty)
 
-        let updatedConfiguration = try #require(publishedConfigurations.last)
-        #expect(updatedConfiguration.layout.leftSidebarWidth == 260)
-        #expect(updatedConfiguration.layout.rightSidebarWidth == 360)
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let maximumWidth = configuration.layout.leftSidebarMaxWidth
+        #expect(configuration.layout.leftSidebarWidth == maximumWidth)
+        #expect(leftField.integerValue == Int(maximumWidth))
+        #expect(configuration.reader.scrollSpeed == 1.24)
+        #expect(publishedConfigurations.count == 1)
+
+        _ = try edit(leftField, "240pt")
+        _ = try edit(rightField, "359.7")
+        #expect(configuration.layout.leftSidebarWidth == maximumWidth)
+        #expect(leftField.integerValue == Int(maximumWidth))
+        let leftError = try #require(textField(identifier: "leftSidebarWidthError", in: contentView))
+        #expect(leftError.isHidden == false)
+        #expect(leftField.accessibilityHelp() == leftError.stringValue)
+        #expect(publishedConfigurations.count == 1)
+
+        controller.selectPage(.reading)
+        controller.selectPage(.layout)
+        #expect(configuration.layout.rightSidebarWidth == 360)
+        #expect(rightField.stringValue == "360")
+        #expect(publishedConfigurations.count == 2)
+
+        let cancelEditor = try edit(rightField, "400")
+        cancelEditor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(rightField.stringValue == "360")
+        #expect(rightField.currentEditor() == nil)
+        #expect(publishedConfigurations.count == 2)
+
+        _ = try edit(leftField, "310")
+        leftStepper.doubleValue = Double(maximumWidth) - leftStepper.increment
+        let action = try #require(leftStepper.action)
+        let target = try #require(leftStepper.target)
+        #expect(leftStepper.sendAction(action, to: target))
+        #expect(configuration.layout.leftSidebarWidth == maximumWidth - CGFloat(leftStepper.increment))
+        #expect(leftField.integerValue == Int(configuration.layout.leftSidebarWidth))
+        #expect(leftError.isHidden)
+        #expect(publishedConfigurations.count == 3)
     }
 
     @Test
@@ -2454,6 +2750,7 @@ struct WindowChromeTests {
         }
         defer { controller.close() }
         controller.showWindow(nil)
+        controller.selectPage(.layout)
 
         let contentView = try #require(controller.window?.contentView)
         let heightSlider = try #require(
@@ -2483,37 +2780,37 @@ struct WindowChromeTests {
         }
         defer { controller.close() }
         controller.showWindow(nil)
+        controller.selectPage(.reading)
 
         let contentView = try #require(controller.window?.contentView)
         let widthPopUp = try #require(
             findView(identifier: "readingFocusWidthPopUp", in: contentView) as? NSPopUpButton
         )
-        let customWidthSlider = try #require(
-            slider(identifier: "readingFocusCustomWidthSlider", in: contentView)
-        )
-        let heightSlider = try #require(
-            slider(identifier: "readingFocusHeightSlider", in: contentView)
-        )
-        #expect(customWidthSlider.isEnabled == false)
-
-        let customItem = try #require(
-            widthPopUp.itemArray.first {
-                ($0.representedObject as? String) == ReadingFocusWidthMode.custom.rawValue
-            }
-        )
+        let sliderID = "readingFocusCustomWidthSlider"
+        let valueID = "readingFocusCustomWidthValueLabel"
+        #expect(findView(identifier: sliderID, in: contentView)?.isHiddenOrHasHiddenAncestor != false)
+        #expect(findView(identifier: valueID, in: contentView)?.isHiddenOrHasHiddenAncestor != false)
+        let customItem = try #require(widthPopUp.itemArray.first {
+            ($0.representedObject as? String) == ReadingFocusWidthMode.custom.rawValue
+        })
         widthPopUp.select(customItem)
-        customWidthSlider.doubleValue = 0.6
-        heightSlider.doubleValue = 132
-
         let action = try #require(widthPopUp.action)
         let target = try #require(widthPopUp.target)
         NSApp.sendAction(action, to: target, from: widthPopUp)
+
+        let customWidthSlider = try #require(slider(identifier: sliderID, in: contentView))
+        let valueLabel = try #require(textField(identifier: valueID, in: contentView))
+        let heightSlider = try #require(slider(identifier: "readingFocusHeightSlider", in: contentView))
+        customWidthSlider.doubleValue = 0.6
+        heightSlider.doubleValue = 132
+        NSApp.sendAction(try #require(heightSlider.action), to: target, from: heightSlider)
 
         let updatedConfiguration = try #require(publishedConfigurations.last)
         #expect(updatedConfiguration.reader.readingFocus.widthMode == .custom)
         #expect(abs(updatedConfiguration.reader.readingFocus.customWidthRatio - 0.6) < 0.001)
         #expect(updatedConfiguration.reader.readingFocus.height == 132)
-        #expect(customWidthSlider.isEnabled)
+        #expect(customWidthSlider.isEnabled && !customWidthSlider.isHiddenOrHasHiddenAncestor)
+        #expect(!valueLabel.isHiddenOrHasHiddenAncestor)
         #expect(
             textField(identifier: "readingFocusCustomWidthValueLabel", in: contentView)?.stringValue == "60%"
         )
@@ -2536,12 +2833,13 @@ struct WindowChromeTests {
         controller.showWindow(nil)
 
         let window = try #require(controller.window)
-        controller.selectPageForTesting(1) // Library
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        controller.selectPage(.library)
         window.layoutIfNeeded()
 
         #expect(window.title == "Settings")
-        let labels = findAllDescendants(of: NSTextField.self, in: window.contentView ?? NSView())
+        let content = try #require(window.contentView)
+        let labels = findAllDescendants(of: NSTextField.self, in: content)
+            .filter { !$0.isHiddenOrHasHiddenAncestor }
             .map(\.stringValue)
         #expect(labels.contains(where: { $0.contains(folderURL.lastPathComponent) || $0 == folderURL.path }))
     }

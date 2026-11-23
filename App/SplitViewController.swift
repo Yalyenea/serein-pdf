@@ -58,6 +58,12 @@ final class SplitViewController: NSSplitViewController {
         readerWorkspaceViewController.activeReaderViewController()
     }
 
+    var canAnimateSidebarChanges: Bool {
+        // A background reader can settle its layout while Settings keeps focus.
+        guard let window = view.window, window.isVisible, window.isKeyWindow else { return false }
+        return Self.sidebarAnimationDuration > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
     init(documentStore: DocumentStore, windowID: UUID) {
         self.documentStore = documentStore
         self.windowID = windowID
@@ -325,10 +331,8 @@ final class SplitViewController: NSSplitViewController {
         guard isApplyingChromeLayout == false else { return }
         let targetState = chromeLayoutState()
         let animate = forceWidthReapply
-            && Self.sidebarAnimationDuration > 0
+            && canAnimateSidebarChanges
             && appliedChromeLayoutState != nil
-            && view.window?.isVisible == true
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             && collapseStateDiffersFromStore
         // A tab-layout transfer measures the real final layout synchronously,
         // then animates all navigation items together above it.

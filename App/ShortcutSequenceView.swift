@@ -67,12 +67,12 @@ final class ShortcutSequenceView: NSStackView {
         refreshChromeColors()
     }
 
-    func refreshChromeColors() {
+    func refreshChromeColors(_ color: NSColor = NightModeStyle.secondaryTextColor) {
         func refresh(_ view: NSView) {
             if let image = view as? NSImageView {
-                image.contentTintColor = NightModeStyle.secondaryTextColor
+                image.contentTintColor = color
             } else if let label = view as? NSTextField {
-                label.textColor = NightModeStyle.secondaryTextColor
+                label.textColor = color
             }
             view.subviews.forEach(refresh)
         }

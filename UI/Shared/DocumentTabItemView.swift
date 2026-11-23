@@ -1,5 +1,13 @@
 import AppKit
 
+enum TabChrome {
+    static let sidebarRowHeight: CGFloat = 28
+    static let ruleThickness: CGFloat = 1.5
+    static let selectionOpacity: CGFloat = 0.32
+    static let hoverOpacity: CGFloat = 0.16
+    static let ruleOpacity: CGFloat = 0.65
+}
+
 final class DocumentTabItemView: NSView {
     enum Style {
         case sidebar, titlebar
@@ -208,11 +216,11 @@ final class DocumentTabItemView: NSView {
                 groupIndicator.topAnchor.constraint(equalTo: topAnchor, constant: 8),
                 groupIndicator.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
                 groupIndicator.widthAnchor.constraint(equalToConstant: 2),
-                heightAnchor.constraint(equalToConstant: 28),
+                heightAnchor.constraint(equalToConstant: TabChrome.sidebarRowHeight),
                 selectionIndicator.leadingAnchor.constraint(equalTo: leadingAnchor),
                 selectionIndicator.topAnchor.constraint(equalTo: topAnchor),
                 selectionIndicator.bottomAnchor.constraint(equalTo: bottomAnchor),
-                selectionIndicator.widthAnchor.constraint(equalToConstant: 1.5),
+                selectionIndicator.widthAnchor.constraint(equalToConstant: TabChrome.ruleThickness),
             ]
         case .titlebar:
             // A flush bottom rule anchors the active document to the titlebar plane.
@@ -229,7 +237,7 @@ final class DocumentTabItemView: NSView {
                 selectionIndicator.leadingAnchor.constraint(equalTo: leadingAnchor),
                 selectionIndicator.trailingAnchor.constraint(equalTo: trailingAnchor),
                 selectionIndicator.bottomAnchor.constraint(equalTo: bottomAnchor),
-                selectionIndicator.heightAnchor.constraint(equalToConstant: 1.5),
+                selectionIndicator.heightAnchor.constraint(equalToConstant: TabChrome.ruleThickness),
             ]
         }
         NSLayoutConstraint.activate(constraints)
@@ -446,21 +454,21 @@ final class DocumentTabItemView: NSView {
         selectionIndicator.isHidden = !isSelected
         effectiveAppearance.performAsCurrentDrawingAppearance {
             if isSelected {
-                layer?.backgroundColor = SplitViewController.selectedChromeBackgroundColor.withAlphaComponent(0.32).cgColor
+                layer?.backgroundColor = SplitViewController.selectedChromeBackgroundColor.withAlphaComponent(TabChrome.selectionOpacity).cgColor
             } else if isTabSelected {
                 layer?.backgroundColor = SplitViewController.selectedChromeBackgroundColor
                     .withAlphaComponent(0.3)
                     .cgColor
             } else if isHovered {
                 layer?.backgroundColor = SplitViewController.selectedChromeBackgroundColor
-                    .withAlphaComponent(0.16)
+                    .withAlphaComponent(TabChrome.hoverOpacity)
                     .cgColor
             } else {
                 layer?.backgroundColor = NSColor.clear.cgColor
             }
             layer?.borderColor = NSColor.clear.cgColor
             layer?.borderWidth = 0
-            selectionIndicator.layer?.backgroundColor = NightModeStyle.secondaryTextColor.withAlphaComponent(0.65).cgColor
+            selectionIndicator.layer?.backgroundColor = NightModeStyle.secondaryTextColor.withAlphaComponent(TabChrome.ruleOpacity).cgColor
             dirtyIndicator.layer?.backgroundColor = HighlightColor.pink.nsColor.cgColor
             groupIndicator.layer?.backgroundColor = isContinuousReadingLeader
                 ? HighlightColor.pink.nsColor.cgColor

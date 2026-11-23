@@ -429,6 +429,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc
     private func handleWindowDidBecomeKey(_ notification: Notification) {
+        if let reader = controller(for: notification.object as? NSWindow) {
+            settingsWindowController?.followReaderWindow(reader)
+        }
         refreshMenuShortcuts()
     }
 
@@ -635,6 +638,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func handleWindowDidClose(_ controller: MainWindowController) {
         mainWindowControllers.removeValue(forKey: controller.windowID)
+        if settingsWindowController?.readerWindowID == controller.windowID {
+            settingsWindowController?.followReaderWindow(currentWindowController())
+        }
     }
 
     private func bringWindowToFront(_ windowID: UUID?) {
@@ -1481,13 +1487,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc
     private func useSidebarTabs(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
-        documentStore.setTabPresentationMode(.verticalSidebar, in: controller.windowID)
+        controller.chooseTabPresentationMode(.verticalSidebar)
     }
 
     @objc
     private func useTitlebarTabs(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
-        documentStore.setTabPresentationMode(.horizontalTitlebar, in: controller.windowID)
+        controller.chooseTabPresentationMode(.horizontalTitlebar)
     }
 
     @objc
@@ -2767,17 +2773,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(
                 configuration: appConfiguration,
+                documentStore: documentStore,
                 onConfigurationChanged: { [weak self] configuration in
                     self?.applyUpdatedConfiguration(configuration)
                 }
             )
         }
 
+        settingsWindowController?.followReaderWindow(mainWindowController)
         settingsWindowController?.sync(configuration: appConfiguration)
         if let page {
             settingsWindowController?.selectPage(page)
         }
-        settingsWindowController?.window?.appearance = appConfiguration.appearance.mode.appAppearance
+        settingsWindowController?.window?.appearance = (temporaryAppearanceMode ?? appConfiguration.appearance.mode).appAppearance
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate()

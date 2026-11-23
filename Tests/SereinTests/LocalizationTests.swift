@@ -26,6 +26,14 @@ final class LocalizationTests: XCTestCase {
 
     func testSettingsOffersPersistedLanguageChoiceInBothLanguages() throws {
         defer { L10n.configure(.english) }
+        let pageTitles: [(SettingsPage, String, String)] = [
+            (.general, "General", "通用"),
+            (.appearance, "Appearance", "外观"),
+            (.reading, "Reading", "阅读"),
+            (.layout, "Layout", "布局"),
+            (.library, "Library", "资料库"),
+            (.shortcuts, "Shortcuts", "快捷键"),
+        ]
         for language in [AppLanguage.english, .chinese] {
             L10n.configure(language)
             var configuration = AppConfiguration.default
@@ -37,17 +45,25 @@ final class LocalizationTests: XCTestCase {
             controller.showWindow(nil)
             window.displayIfNeeded()
             XCTAssertEqual(window.title, language == .chinese ? "设置" : "Settings")
-            var views = [try XCTUnwrap(window.contentView)]
-            var popup: NSPopUpButton?
-            var autoLock: NSButton?
-            while let view = views.popLast() {
-                if view.identifier?.rawValue == "languagePopUp" { popup = view as? NSPopUpButton }
-                if view.identifier?.rawValue == "autoLockAfterFitTextWidthCheckbox" { autoLock = view as? NSButton }
-                views.append(contentsOf: view.subviews)
+            let content = try XCTUnwrap(window.contentView)
+            for (page, english, chinese) in pageTitles {
+                controller.selectPage(page)
+                let title = language == .chinese ? chinese : english
+                let headings = findAllDescendants(of: NSTextField.self, in: content).filter {
+                    $0.identifier?.rawValue == "settingsPageTitle" && !$0.isHiddenOrHasHiddenAncestor
+                }
+                XCTAssertEqual(headings.map(\.stringValue), [title])
+                let button = try XCTUnwrap(findView(identifier: "settingsNav.\(page)", in: content) as? NSButton)
+                XCTAssertEqual(button.attributedTitle.string, title)
             }
-            XCTAssertEqual(try XCTUnwrap(autoLock).title, language == .chinese
+
+            controller.selectPage(.reading)
+            let autoLock = try XCTUnwrap(findView(identifier: "autoLockAfterFitTextWidthCheckbox", in: content) as? SettingsSwitch)
+            XCTAssertFalse(autoLock.isHiddenOrHasHiddenAncestor)
+            XCTAssertEqual(autoLock.accessibilityLabel(), language == .chinese
                 ? "适合文本宽度后自动锁定" : "Auto lock after fit text width")
-            let control = try XCTUnwrap(popup)
+            controller.selectPage(.general)
+            let control = try XCTUnwrap(findView(identifier: "languagePopUp", in: content) as? NSPopUpButton)
             XCTAssertEqual(control.itemTitles, [language == .chinese ? "自动" : "Automatic", "English", "中文"])
             XCTAssertEqual(control.selectedItem?.representedObject as? String, language.rawValue)
             control.selectItem(at: 0)
@@ -55,8 +71,6 @@ final class LocalizationTests: XCTestCase {
             XCTAssertEqual(saved?.language, .automatic)
             if let directory = ProcessInfo.processInfo.environment["SEREIN_TRANSLATION_PREVIEW"],
                let view = window.contentView {
-                view.wantsLayer = true
-                view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
                 view.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
                 let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))

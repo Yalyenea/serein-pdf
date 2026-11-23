@@ -124,11 +124,11 @@ Space 浮层每行提供删除按钮；改名时隐藏按钮，仅剩一个 Spac
 
 锁定提供未锁定、当前 PDF、全局三种状态。`L` 选择当前 PDF 锁定，`Shift+L` 选择全局锁定；按另一种快捷键切换范围，重复按当前范围的快捷键解锁。切换全局锁定时清除当前 PDF 的局部锁，避免解锁后仍有另一层锁定；其他 PDF 的独立锁保留。`reader.global_horizontal_pan_lock` 保存全局开关，应用于所有窗口及后续打开的 PDF；书籍模式不启用锁定。View 菜单、命令面板和快捷键设置共用这些操作。
 
-Settings → General → Reading 提供 `Auto lock after fit text width`，配置为 `reader.auto_lock_after_fit_text_width`，默认关闭。开启后，进入文本宽度适配时锁定，切换到其他缩放模式时解锁；设置切换立即应用于已处于文本适配的文档。`L` 手动解锁后，换页或阅读区尺寸变化时保持解锁，并保存该状态；全局 Lock 继续独立生效，书籍模式不启用锁定。相关验证通过 157 项 XCTest 与 36 项 Swift Testing，覆盖配置持久化、模式切换、手动解锁、全局锁及中英文设置布局。
+Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader.auto_lock_after_fit_text_width`，默认关闭。开启后，进入文本宽度适配时锁定，切换到其他缩放模式时解锁；设置切换立即应用于已处于文本适配的文档。`L` 手动解锁后，换页或阅读区尺寸变化时保持解锁，并保存该状态；全局 Lock 继续独立生效，书籍模式不启用锁定。相关验证通过 157 项 XCTest 与 36 项 Swift Testing，覆盖配置持久化、模式切换、手动解锁、全局锁及中英文设置布局。
 
 ### 4.1 信息架构
 
-无缝页面：`Cmd+Option+P`、View 菜单与 Settings → General → Reading 切换页间空隙，`reader.seamless_pages` 默认关闭；切换保留阅读位置与缩放。滚动边界贴合首尾纸面；单页与双页连续模式保留系统惯性减速。Settings 的 Scroll Speed 调整连续模式滚动速度，`reader.scroll_speed` 范围为 0.5–3.0，默认 1.0；手指拖动与惯性阶段使用相同倍率，设置立即生效。
+无缝页面：`Cmd+Option+P`、View 菜单与 Settings → Reading 切换页间空隙，`reader.seamless_pages` 默认关闭；切换保留阅读位置与缩放。滚动边界贴合首尾纸面；单页与双页连续模式保留系统惯性减速。Settings 的 Scroll Speed 调整连续模式滚动速度，`reader.scroll_speed` 范围为 0.5–3.0，默认 1.0；手指拖动与惯性阶段使用相同倍率，设置立即生效。
 
 | 区域 | 职责 | 边界 |
 |---|---|---|
@@ -154,7 +154,9 @@ Settings → General → Reading 提供 `Auto lock after fit text width`，配�
 - Settings 在明暗主题旁分别提供 Page / Window 色井与重置按钮；纸面和窗口 / 侧栏背景独立覆盖、即时保存，切换主题保留覆盖。配置使用 `light_page_background` / `light_window_background` / `dark_page_background` / `dark_window_background`，值为 `#RRGGBB` 或空字符串（主题默认）；非法色值报错。自定义纸面按亮度选择黑字或深色映射，窗口文字按背景对比度调整，不修改 PDF 文件
 - `rose_pine_dawn` 仅把 PDF 白底映射成接近 Obsidian 的暖纸色,保留正文与图表原色;侧栏使用不透明的扁平主题表面
 - `rose_pine_moon` 把 PDF 白底 / 黑字映射到 Moon 纸面 / 正文端点,保留暖冷强调色方向,并用更深的侧栏底色建立层级
-- `Settings` 的 General / Library / Shortcuts 固定为统一紧凑宽度,只允许高度按页适配;General 按 Appearance / Reading / Layout 分组,Shortcuts 支持搜索与分组,使用双层信息紧凑行,内置二段式快捷键以独立键帽显示且禁止横向滚动
+- 设置窗口默认 900 × 600 pt，最小 780 × 550 pt。左栏提供 General、Appearance、Reading、Layout、Library 和 Shortcuts。底色、文字颜色、选中态与输入控件随主窗口主题即时更新。
+- Appearance 并排预览浅色与深色主题，点击样张或标题即可选择预设。Layout 通过可点击的示意图切换当前阅读窗口的文档侧栏或标题栏标签。
+- Shortcuts 可按操作或快捷键筛选。点击键帽开始录制，Esc 取消，右键菜单可将 Esc 设为快捷键。
 - 高亮模式提示使用轻量 inline 状态,不使用居中大块 badge
 - 评论预览卡与右栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),右栏行内不重复 section 的 Page 文案
 - 切换 PDF 后在阅读区顶部短暂显示当前文件名,帮助快速定位但不常驻占位
@@ -213,7 +215,7 @@ Settings → General → Reading 提供 `Auto lock after fit text width`，配�
 - `Cmd+F` / `Cmd+G` / `Cmd+Shift+G`:Find bar(有 PDF 选中文本时立即带入搜索)/ 下一 / 上一 匹配
 - Find bar 内 `Aa` / `Word`:切换区分大小写 / 全词匹配;`↑` / `↓` / `Enter` 选择上一 / 下一结果 / 首次提交搜索;同一 query + scope + options 连续 `Enter` 继续跳转
 - `F`:开启 / 关闭鼠标跟随阅读聚焦;遮罩按真实 PDF 页宽定位且不阻断选择、链接、拖拽与滚动
-- `Option+F`:调整当前窗口聚焦宽度(Page / Column / Custom)与高度;默认值在 Settings General 或 `[reader]` 配置
+- `Option+F`:调整当前窗口聚焦宽度(Page / Column / Custom)与高度;默认值在 Settings → Reading 或 `[reader]` 配置
 - `I`:仅在本次运行中临时切换 light / dark mode,不改配置;再次按下或在 Settings 明确修改 Mode 后恢复持久化设置,并保留各自已选 theme
 - `Cmd+K` → `Cmd+T`:切换当前外观侧的 theme(亮色切 `normal` / `rose_pine_dawn`,暗色切 `normal` / `rose_pine_moon`)
 - `Cmd+K` → `Cmd+O`:从配置的 PDF 库文件夹扫描并打开二级库浏览面板

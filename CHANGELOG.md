@@ -4,6 +4,12 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### Settings
+
+- Organize Settings into six pages in a resizable window that follows the reader’s theme. Preview light and dark themes side by side and choose presets directly from either sample.
+- Choose sidebar or titlebar tabs for the current reader in Settings → Layout. Each diagram shows the placement and acts as a single click target.
+- Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
+
 ### Reading
 - Release cached PDFs 30 seconds after their windows close when no open workspace uses them and they have no unsaved edits or undo history. Reopening during the grace period cancels the release.
 - Preserve the saved page and scroll position when switching PDF tabs in Fit Text Width mode; prevent the temporary first-page viewport during restoration from overwriting reading progress.

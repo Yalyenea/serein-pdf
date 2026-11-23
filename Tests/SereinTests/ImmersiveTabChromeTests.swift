@@ -84,6 +84,24 @@ struct ImmersiveTabChromeTests {
     }
 
     @Test(arguments: [false, true])
+    func choosingCurrentTitlebarPlacementRestoresImmersiveTabs(outlineVisible: Bool) throws {
+        let (store, controller) = try makeController()
+        defer { controller.close() }
+        let split = try #require(controller.window?.contentViewController as? SplitViewController)
+        controller.toggleImmersiveMode()
+        store.setRightSidebarVisible(outlineVisible)
+        #expect(store.tabPresentationMode == .horizontalTitlebar)
+        #expect(split.titlebarTabsController.view.isHidden)
+
+        controller.chooseTabPresentationMode(.horizontalTitlebar)
+
+        #expect(!split.titlebarTabsController.view.isHidden)
+        #expect(!controller.isImmersiveModeEnabled)
+        #expect(!store.isLeftSidebarVisible)
+        #expect(store.isRightSidebarVisible == outlineVisible)
+    }
+
+    @Test(arguments: [false, true])
     func demoRestoresTitlebarVisibilityWithOutlineOpen(wasHidden: Bool) throws {
         let (store, controller) = try makeController()
         defer { controller.close() }
