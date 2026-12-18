@@ -2,8 +2,6 @@ import AppKit
 
 @MainActor
 enum SettingsChrome {
-    static var dividerColor: NSColor { NightModeStyle.chromeDividerColor }
-
     enum TextStyle: Int {
         case primary, secondary, tertiary, error
     }
@@ -22,11 +20,11 @@ enum SettingsChrome {
         let appearance = root.window?.contentView?.effectiveAppearance
             ?? root.superview?.effectiveAppearance ?? root.effectiveAppearance
         let colors = colors(for: appearance)
-        if root.identifier?.rawValue == "settingsRoot" {
+        if let workspace = root as? SettingsWorkspaceView {
             if root.window?.backgroundColor != colors.background {
                 root.window?.backgroundColor = colors.background
             }
-            setBackground(colors.background, on: root)
+            setBackground(workspace.usesGlass ? .clear : colors.background, on: root)
         }
         apply(to: root, colors: colors)
     }
@@ -45,12 +43,16 @@ enum SettingsChrome {
     }
 
     private static func apply(to view: NSView, colors: Colors, isShortcut: Bool = false) {
+        if #available(macOS 26, *), let glass = view as? NSGlassEffectView {
+            glass.refreshSelectionTint()
+            return
+        }
         switch view.identifier?.rawValue {
         case "settingsGroupSurface":
             setBackground(colors.groupSurface, on: view)
             view.layer?.cornerRadius = 9
             view.layer?.cornerCurve = .continuous
-            view.layer?.borderWidth = 0.75
+            view.layer?.borderWidth = 0.5
             view.layer?.borderColor = colors.rowDivider.cgColor
         case "settingsRowDivider":
             setBackground(colors.rowDivider, on: view)
@@ -63,6 +65,11 @@ enum SettingsChrome {
         }
 
         switch view {
+        case let material as ReaderWindowMaterial:
+            material.refreshTint()
+        case let panel as WorkspacePanelView:
+            panel.refreshChromeColors()
+            panel.subviews.forEach { apply(to: $0, colors: colors) }
         case let placement as SettingsTabPlacementView:
             placement.refreshChromeColors()
         case let sidebar as SidebarMaterialView:
@@ -105,7 +112,10 @@ enum SettingsChrome {
             )
         case let button as NSButton:
             applyButtonColors(to: button, colors: colors)
-        case is NSSlider, is NSStepper, is NSSegmentedControl, is NSColorWell:
+        case let slider as NSSlider:
+            applyNativeAppearance(to: slider, colors: colors)
+            if slider.trackFillColor != colors.onTrack { slider.trackFillColor = colors.onTrack }
+        case is NSStepper, is NSSegmentedControl, is NSColorWell:
             applyNativeAppearance(to: view, colors: colors)
         case let imageView as NSImageView:
             if imageView.contentTintColor != colors.secondary { imageView.contentTintColor = colors.secondary }
@@ -125,10 +135,16 @@ enum SettingsChrome {
             let isSelected = button.state == .on
             let foreground = isSelected ? colors.selectedNavigationText : colors.navigationText
             let idleFill = button.isHovered ? colors.navigationHover : NSColor.clear
-            setBackground(isSelected ? colors.navigationSelection : idleFill, on: button)
+            let selection = button.usesGlass ? NSColor.clear : colors.navigationSelection
+            setBackground(isSelected ? selection : idleFill, on: button)
+            button.layer?.cornerRadius = button.usesGlass ? TabChrome.glassRadius : 0
             button.ruleColor = colors.navigationRule
             button.needsDisplay = true
             applyButtonContentColor(foreground, to: button)
+        } else if button.identifier?.rawValue == "addLibraryFolder" {
+            setBackground(colors.input.background, on: button)
+            button.layer?.cornerRadius = 7
+            applyButtonContentColor(colors.input.text, to: button)
         } else if !button.isBordered {
             applyButtonContentColor(button.title.isEmpty ? colors.secondary : colors.primary, to: button)
         } else if button.bezelStyle == .inline, button.image != nil, button.title.isEmpty {
@@ -171,6 +187,12 @@ enum SettingsChrome {
         }
         if let cell = field.cell as? SearchCell, cell.style != style {
             cell.style = style
+            let symbols = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+                .applying(.init(paletteColors: [style.placeholder]))
+            cell.searchButtonCell?.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
+                .withSymbolConfiguration(symbols)
+            cell.cancelButtonCell?.image = NSImage(systemSymbolName: "xmark.circle", accessibilityDescription: nil)?
+                .withSymbolConfiguration(symbols)
             field.needsDisplay = true
         }
         if let cell = field.cell as? NumberCell, cell.style != style {
@@ -211,8 +233,8 @@ enum SettingsChrome {
             let sidebar = color(.readerBackdrop)
             divider = color(.chromeDivider)
             primary = color(.primaryText)
-            groupSurface = background.blended(withFraction: 0.018, of: primary.withAlphaComponent(1))!
-            rowDivider = divider.withAlphaComponent(divider.alphaComponent * 0.65)
+            groupSurface = sidebar.blended(withFraction: 0.035, of: primary.withAlphaComponent(1))!
+            rowDivider = primary.withAlphaComponent(0.12)
 
             // Match native controls to the surface even when a custom window
             // background reverses the lightness of the selected Serein theme.
@@ -222,8 +244,13 @@ enum SettingsChrome {
             nativeAppearance = matchesAppearance ? nil : NSAppearance(named: surfaceIsDark ? .darkAqua : .aqua)
             let secondaryText = color(.secondaryText)
             let tertiaryText = color(.tertiaryText)
-            secondary = Self.textColor(secondaryText, on: groupSurface)
-            tertiary = Self.textColor(tertiaryText, on: groupSurface)
+            // The same secondary labels appear on the window, panel and grouped rows.
+            let surfaces = [background, sidebar, groupSurface]
+            func readableLabel(_ preferred: NSColor) -> NSColor {
+                surfaces.reduce(preferred) { Self.textColor($0, on: $1) }
+            }
+            secondary = readableLabel(secondaryText)
+            tertiary = readableLabel(tertiaryText)
             let accent = descriptor.highlightPalette.color(for: .pink).withAlphaComponent(1)
             onTrack = Self.textColor(accent, on: groupSurface)
             offTrack = groupSurface.blended(withFraction: 0.10, of: primary.withAlphaComponent(1))!
@@ -294,10 +321,10 @@ enum SettingsChrome {
         func draw(in frame: NSRect, cornerRadius: CGFloat) {
             background.setFill()
             NSBezierPath(roundedRect: frame, xRadius: cornerRadius, yRadius: cornerRadius).fill()
-            border.setStroke()
-            let radius = cornerRadius - 0.5
-            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
-            outline.lineWidth = 1
+            border.withAlphaComponent(0.38).setStroke()
+            let radius = cornerRadius - 0.25
+            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.25, dy: 0.25), xRadius: radius, yRadius: radius)
+            outline.lineWidth = 0.5
             outline.stroke()
         }
 
@@ -354,6 +381,10 @@ enum SettingsChrome {
 
     private final class SearchCell: NSSearchFieldCell {
         var style: InputStyle?
+
+        override func searchTextRect(forBounds rect: NSRect) -> NSRect {
+            super.searchTextRect(forBounds: rect).divided(atDistance: 4, from: .minXEdge).remainder
+        }
 
         override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
             style?.draw(in: cellFrame, cornerRadius: SearchField.cornerRadius)

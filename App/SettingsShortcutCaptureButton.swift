@@ -41,8 +41,8 @@ final class SettingsShortcutCaptureButton: NSButton {
         target = self
         action = #selector(beginCapture(_:))
         wantsLayer = true
-        layer?.cornerRadius = 5
-        layer?.borderWidth = 1
+        layer?.cornerRadius = 6
+        layer?.borderWidth = 0.5
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                       owner: self, userInfo: nil))
 

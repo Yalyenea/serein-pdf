@@ -120,7 +120,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var orderedPaneIDs: [ReaderPane] = []
     private var recentFocus: [ReaderPane] = []
     private let surface = NSView()
-    private let panel = ReaderWorkspaceContainerView()
+    private let panel = WorkspacePanelView(frame: .zero)
     private var panelLeading: NSLayoutConstraint!
     private var panelTrailing: NSLayoutConstraint!
     private var panelBottom: NSLayoutConstraint!
@@ -186,7 +186,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         ])
         surface.wantsLayer = true
         panel.identifier = .init("readingPanel")
-        panel.layer?.cornerCurve = .continuous
         panel.translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(panel)
         topToWindow = panel.topAnchor.constraint(equalTo: surface.topAnchor)
@@ -200,7 +199,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
 
     func setPanelLayout(showsTitlebar: Bool, style: AppConfiguration.PaneStyle) {
         loadViewIfNeeded()
-        let inset: CGFloat = style == .comfortable ? TabChrome.headerSpacing : 0
+        let inset = style.panelInset
         panelLeading.constant = inset
         panelTrailing.constant = -inset
         panelBottom.constant = -inset
@@ -209,10 +208,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         topToTitlebar.constant = TabChrome.headerSpacing
         contentTops.forEach { $0.constant = 0 }
         (showsTitlebar ? topToTitlebar : topToWindow).isActive = true
-        panel.layer?.masksToBounds = style == .comfortable
-        panel.layer?.cornerRadius = style == .comfortable ? 10 : 0
-        panel.layer?.borderWidth = style == .comfortable ? 0.5 : 0
-        refreshPanelColors()
+        panel.apply(style)
     }
 
     func updatePanelClearance(leftVisible: CGFloat, rightVisible: CGFloat) {
@@ -223,14 +219,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         let contentInset = (max(0, controlsBottom - topToWindow.constant) * exposed).rounded()
         for constraint in contentTops where constraint.constant != contentInset {
             constraint.constant = contentInset
-        }
-    }
-
-    private func refreshPanelColors() {
-        guard isViewLoaded else { return }
-        view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            panel.layer?.backgroundColor = NightModeStyle.readerBackdropColor.cgColor
-            panel.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.10).cgColor
         }
     }
 
@@ -654,7 +642,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     }
 
     func refreshThemeAppearance() {
-        refreshPanelColors()
+        panel.refreshChromeColors()
         allReaderViewControllers.forEach { $0.refreshThemeAppearance() }
         floatingOutlineViewController.refreshChromeColors()
         hosts.values.forEach { $0.refreshAppearance() }

@@ -7,14 +7,15 @@ final class SettingsAppearanceView: NSView {
     init(mode: NSPopUpButton, lightPreset: NSPopUpButton, darkPreset: NSPopUpButton,
          lightColors: NSView, darkColors: NSView) {
         super.init(frame: .zero)
-        let modeRow = makeModeRow(mode)
+        let modeRow = SettingsForm.row(L10n.text("Mode", "模式"), mode)
+        modeRow.identifier = .init("settingsGroupSurface")
 
         let light = column(title: L10n.text("Light Theme", "浅色主题"), preview: lightPreview,
                            preset: lightPreset, colors: lightColors)
         let dark = column(title: L10n.text("Dark Theme", "深色主题"), preview: darkPreview,
                           preset: darkPreset, colors: darkColors)
         let columns = NSStackView(views: [light, dark])
-        columns.spacing = 22
+        columns.spacing = 16
         columns.distribution = .fillEqually
         columns.alignment = .top
         for component in [modeRow, columns] {
@@ -25,7 +26,7 @@ final class SettingsAppearanceView: NSView {
             modeRow.topAnchor.constraint(equalTo: topAnchor),
             modeRow.leadingAnchor.constraint(equalTo: leadingAnchor),
             modeRow.trailingAnchor.constraint(equalTo: trailingAnchor),
-            columns.topAnchor.constraint(equalTo: modeRow.bottomAnchor, constant: 22),
+            columns.topAnchor.constraint(equalTo: modeRow.bottomAnchor, constant: 18),
             columns.leadingAnchor.constraint(equalTo: leadingAnchor),
             columns.trailingAnchor.constraint(equalTo: trailingAnchor),
             columns.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -43,9 +44,15 @@ final class SettingsAppearanceView: NSView {
         darkPreview.descriptor = snapshot.dark
     }
 
+    func updateLayout(_ layout: AppConfiguration.Layout, mode: TabPresentationMode) {
+        let illustration = SettingsReaderIllustration(mode: mode, paneStyle: layout.paneStyle, usesGlass: layout.usesGlass)
+        lightPreview.illustration = illustration
+        darkPreview.illustration = illustration
+    }
+
     private func column(title: String, preview: SettingsReaderPreview, preset: NSPopUpButton, colors: NSView) -> NSView {
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 14, weight: .semibold)
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
         label.setAccessibilityElement(false) // The native popup already exposes the same label.
         preset.setAccessibilityLabel(title)
 
@@ -73,27 +80,6 @@ final class SettingsAppearanceView: NSView {
         preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 2.0 / 3.0).isActive = true
         divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
         return stack
-    }
-
-    private func makeModeRow(_ selector: NSPopUpButton) -> NSView {
-        let row = NSView()
-        row.identifier = .init("settingsGroupSurface")
-        let label = NSTextField(labelWithString: L10n.text("Mode", "模式"))
-        label.font = .systemFont(ofSize: 14)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        selector.translatesAutoresizingMaskIntoConstraints = false
-        selector.setAccessibilityLabel(label.stringValue)
-        row.addSubview(label)
-        row.addSubview(selector)
-        NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: 48),
-            label.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: SettingsFormMetrics.horizontalInset),
-            label.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: selector.leadingAnchor, constant: -10),
-            selector.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -SettingsFormMetrics.horizontalInset),
-            selector.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-        ])
-        return row
     }
 
     private func insetRow(_ content: NSView) -> NSView {
@@ -186,7 +172,10 @@ private class SettingsThemeMenuTarget: NSView {
 }
 
 private final class SettingsReaderPreview: SettingsThemeMenuTarget {
-    private static let serif = NSFont.systemFont(ofSize: 24).fontDescriptor.withDesign(.serif)!
+    override var isFlipped: Bool { true }
+    var illustration = SettingsReaderIllustration(mode: .verticalSidebar, paneStyle: .compact, usesGlass: false) {
+        didSet { if illustration != oldValue { needsDisplay = true } }
+    }
 
     private let previewAppearance: NSAppearance
     var descriptor: ThemeDescriptor {
@@ -215,92 +204,15 @@ private final class SettingsReaderPreview: SettingsThemeMenuTarget {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let windowRect = bounds.insetBy(dx: 0.75, dy: 0.75)
-        let windowPath = NSBezierPath(roundedRect: windowRect, xRadius: 7, yRadius: 7)
-        let sidebarWidth = (bounds.width * 0.25).rounded()
-        let outlineWidth = (bounds.width * 0.18).rounded()
-        let outlineX = bounds.maxX - outlineWidth
-        let pageInset = (bounds.height * 0.078).rounded()
-        let pageHeight = bounds.height - 2 * pageInset
-        let pageWidth = (pageHeight * 0.74).rounded()
-        let pageX = (bounds.midX + (sidebarWidth - outlineWidth - pageWidth) / 2).rounded()
-        let pageRect = NSRect(x: pageX, y: bounds.minY + pageInset, width: pageWidth, height: pageHeight)
-
-        let descriptor = self.descriptor
-        let previewAppearance = self.previewAppearance
         previewAppearance.performAsCurrentDrawingAppearance {
-            func color(_ role: ThemeColorRole) -> NSColor {
-                descriptor.color(for: role, appearance: previewAppearance)
-            }
-            let divider = color(.chromeDivider)
-            color(.readerBackdrop).setFill()
-            windowPath.fill()
-            divider.setFill()
-            NSRect(x: sidebarWidth, y: windowRect.minY, width: 1, height: windowRect.height).fill()
-            NSRect(x: outlineX, y: windowRect.minY, width: 1, height: windowRect.height).fill()
-            let tab = NSRect(x: 6, y: bounds.maxY - 34, width: sidebarWidth - 12, height: 20)
-            color(.selectedChromeBackground).withAlphaComponent(TabChrome.selectionOpacity).setFill()
-            NSBezierPath(roundedRect: tab, xRadius: 4, yRadius: 4).fill()
-            color(.secondaryText).withAlphaComponent(TabChrome.ruleOpacity).setFill()
-            NSBezierPath.fill(NSRect(x: tab.minX + 1, y: tab.minY + 4, width: 1, height: tab.height - 8))
-
-            let filename = NSAttributedString(string: "Serein.pdf", attributes: [
-                .font: NSFont.systemFont(ofSize: 9, weight: .medium),
-                .foregroundColor: color(.primaryText),
-            ])
-            filename.draw(at: NSPoint(x: tab.minX + 6, y: tab.midY - filename.size().height / 2))
-
-            let modeCenter = NSPoint(x: outlineX + outlineWidth / 2, y: windowRect.maxY - 11)
-            SettingsOutlinePreview.drawModes(center: modeCenter, width: outlineWidth,
-                                             ink: color(.primaryText))
-            color(.secondaryText).withAlphaComponent(0.4).setFill()
-            for (index, fraction) in [0.65, 0.49, 0.58].enumerated() {
-                NSBezierPath.fill(NSRect(x: outlineX + 8, y: modeCenter.y - 14 - CGFloat(index) * 7,
-                                         width: (outlineWidth - 16) * fraction, height: 1))
-            }
-
-            let pagePath = NSBezierPath(rect: pageRect)
-            color(.pageBackground).setFill()
-            pagePath.fill()
-            divider.setStroke()
-            pagePath.lineWidth = 1
-            pagePath.stroke()
-
-            // The light PDF filter tints the paper and leaves black text black.
-            let ink: NSColor = switch descriptor.pdfStyle {
-            case .none, .paper: .black
-            case .darkPaper: color(.pageForeground)
-            }
-            drawSample(in: pageRect, ink: ink)
+            illustration.draw(in: windowRect, theme: descriptor, appearance: previewAppearance, sampleText: true)
         }
-
-        let active = interactionOpacity > 0
-        (active ? previewAppearance : effectiveAppearance).performAsCurrentDrawingAppearance {
-            let border = active ? descriptor.color(for: .primaryText, appearance: previewAppearance)
-                .withAlphaComponent(interactionOpacity * 4)
-                : SettingsChrome.dividerColor
-            border.setStroke()
-            windowPath.lineWidth = active ? 1.5 : 1
-            windowPath.stroke()
+        if interactionOpacity > 0 {
+            let border = NSBezierPath(roundedRect: windowRect, xRadius: 6, yRadius: 6)
+            descriptor.color(for: .primaryText, appearance: previewAppearance)
+                .withAlphaComponent(interactionOpacity * 4).setStroke()
+            border.lineWidth = 1.5
+            border.stroke()
         }
-    }
-
-    private func drawSample(in page: NSRect, ink: NSColor) {
-        let scale = page.height / 152
-        let margin = 13 * scale
-        let title = NSAttributedString(string: "Serein", attributes: [
-            .font: NSFont(descriptor: Self.serif, size: 24 * scale)!,
-            .foregroundColor: ink,
-        ])
-        let titleOrigin = NSPoint(x: page.minX + margin, y: page.maxY - 19 * scale - title.size().height)
-        title.draw(at: titleOrigin)
-
-        let body = NSAttributedString(string: L10n.text(
-            "Morning light fell across the desk. A breeze stirred the curtain.\n\nShe turned the page.",
-            "晨光斜照书桌，微风拂动窗帘。\n\n她翻过一页。"
-        ), attributes: [.font: NSFont(descriptor: Self.serif, size: 9 * scale)!, .foregroundColor: ink])
-        let bodyTop = titleOrigin.y - 14 * scale
-        let bodyRect = NSRect(x: titleOrigin.x, y: page.minY + margin,
-                              width: page.width - 2 * margin, height: bodyTop - page.minY - margin)
-        body.draw(with: bodyRect, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
     }
 }

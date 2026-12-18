@@ -19,7 +19,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 ## Features
 
 - **Tabs and spaces.** Organize PDFs into named spaces with custom icons and inline naming. Choose sidebar or titlebar tabs for each window in Settings → Layout. Hide and restore vertical tabs without changing their placement.
-- **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. On macOS 26 or later, turn Liquid Glass on or off independently.
+- **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
 - **Split reading.** Compare documents in nested splits, with independent navigation and zoom in each pane.
 - **Reading modes.** Single-page, two-page, and book layouts, continuous scrolling, and an all-pages overview.
 - **Navigation.** Search the current PDF or open documents, browse outlines, and move through reading history.
@@ -27,7 +27,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 - **Link previews.** Preview internal references in a resizable window, pin them, or open them in a split.
 - **Reading tools.** Fit to text width, lock horizontal panning, and follow the cursor with a reading focus band.
 - **Image copying.** Right-click an embedded image to copy it, or choose Copy Area and drag around a chart, text, or annotations. Release to copy; press Escape to cancel.
-- **Themes.** Preview light and dark presets side by side in Settings → Appearance and customize the page and window colors.
+- **Themes.** Settings → Appearance shows light and dark presets side by side using your current tab layout. Customize the page and window colors separately.
 - **Translation.** Translate Chinese and English selections, look up words, and save translations as comments.
 - **PDF library.** Browse local folders and reopen recent documents.
 - **Live reload.** Read PDFs alongside LaTeX or Typst and see updates as you compile.

@@ -5,6 +5,53 @@ import XCTest
 
 @MainActor
 final class SidebarChromeRegressionTests: XCTestCase {
+    func testSettingsLayoutFitsAtMinimumSizeAndTracksGlassWithoutEndingEdits() throws {
+        var config = AppConfiguration.default
+        let controller = SettingsWindowController(configuration: config) { _ in }
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        window.setContentSize(window.contentMinSize)
+        controller.selectPage(.layout)
+        controller.showWindow(nil)
+        let content = try XCTUnwrap(window.contentView)
+        let panel = try XCTUnwrap(findView(identifier: "settingsDetail", in: content))
+        let sidebar = try XCTUnwrap(findView(identifier: "settingsSidebar", in: content) as? SidebarMaterialView)
+        let field = try XCTUnwrap(findView(identifier: "leftSidebarWidthField", in: content) as? NSTextField)
+        let scroll = try XCTUnwrap(field.enclosingScrollView)
+        let document = try XCTUnwrap(scroll.documentView)
+        let category = try XCTUnwrap(findView(identifier: "settingsNav.layout", in: sidebar) as? SettingsCategoryButton)
+        window.layoutIfNeeded()
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("243", replacementRange: editor.selectedRange())
+
+        for style in AppConfiguration.PaneStyle.allCases {
+            config.layout.paneStyle = style
+            for glass in [true, false] {
+                config.layout.glassEnabled = glass
+                controller.sync(configuration: config)
+                window.layoutIfNeeded()
+                XCTAssertLessThanOrEqual(document.bounds.height, scroll.contentSize.height + 1)
+                let inset: CGFloat = style == .comfortable ? 4 : 0
+                let area = content.bounds.divided(atDistance: sidebar.bounds.width, from: .minXEdge).remainder
+                XCTAssertEqual(panel.frame, area.insetBy(dx: inset, dy: inset))
+                XCTAssertEqual(category.state, .on)
+                XCTAssertTrue(field.currentEditor() === editor)
+                XCTAssertEqual(editor.string, "243")
+                if #available(macOS 26, *) {
+                    XCTAssertEqual(sidebar.usesWindowMaterial, glass)
+                    let selection = findDescendant(of: NSGlassEffectView.self, in: sidebar)
+                    XCTAssertEqual(selection != nil, glass)
+                    if let selection {
+                        XCTAssertEqual(selection.convert(selection.bounds, to: category).midY,
+                                       category.bounds.midY, accuracy: 0.5)
+                    }
+                }
+            }
+        }
+    }
+
     func testHiddenRightSidebarNeverShowsItsToolsDuringLeftSidebarTransitions() throws {
         let policy = activateForKeyWindowTests()
         defer { NSApp.setActivationPolicy(policy) }

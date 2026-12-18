@@ -463,21 +463,12 @@ final class DocumentTabItemView: NSView {
             return
         }
         if glassSelection == nil {
-            let pill = NSGlassEffectView()
-            pill.identifier = .init(style == .sidebar ? "sidebarTabGlass" : "titlebarTabGlass")
-            pill.style = .regular
-            pill.cornerRadius = TabChrome.glassRadius
-            pill.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(pill, positioned: .below, relativeTo: nil)
-            NSLayoutConstraint.activate([
-                pill.leadingAnchor.constraint(equalTo: leadingAnchor),
-                pill.trailingAnchor.constraint(equalTo: trailingAnchor),
-                pill.centerYAnchor.constraint(equalTo: contentStackView.centerYAnchor),
-                pill.heightAnchor.constraint(equalToConstant: TabChrome.glassHeight),
-            ])
-            glassSelection = pill
+            glassSelection = NSGlassEffectView.selection(
+                in: self, alignedWith: contentStackView,
+                identifier: style == .sidebar ? "sidebarTabGlass" : "titlebarTabGlass"
+            )
         }
-        (glassSelection as? NSGlassEffectView)?.tintColor = NightModeStyle.readerBackdropColor.withAlphaComponent(0.16)
+        (glassSelection as? NSGlassEffectView)?.refreshSelectionTint()
     }
 
     private func updateAppearance() {

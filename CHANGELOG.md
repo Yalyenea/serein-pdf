@@ -6,11 +6,11 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Settings
 
-- Choose Compact or Comfortable in Settings → Layout. On macOS 26 and later, Liquid Glass highlights the current tab without a selection line.
+- Choose Compact or Comfortable in Settings → Layout. The reader and Settings share the same panel spacing and corners. On macOS 26 and later, Liquid Glass highlights the current tab and settings category without a selection line.
 - Switch between English and Chinese without restarting Serein.
-
 - Organize Settings into six pages in a resizable window that follows the reader’s theme. Preview light and dark themes side by side and choose presets directly from either sample.
-- Choose sidebar or titlebar tabs for the current reader in Settings → Layout. Each diagram shows the placement and acts as a single click target.
+- Click either diagram in Layout to choose sidebar or titlebar tabs for the current reader. Appearance and Layout both preview panel spacing and Liquid Glass. All Layout controls fit at the minimum window size, and switching styles preserves edits to sidebar widths.
+- Add a folder directly from the empty Library page. Keep shortcut rows on one line unless a binding has changed or the command has a built-in key sequence.
 - Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
 
 ### Reading

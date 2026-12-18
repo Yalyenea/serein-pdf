@@ -153,9 +153,10 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - `rose_pine_dawn` 仅把 PDF 白底映射成接近 Obsidian 的暖纸色,保留正文与图表原色;侧栏使用不透明的扁平主题表面
 - `rose_pine_moon` 把 PDF 白底 / 黑字映射到 Moon 纸面 / 正文端点,保留暖冷强调色方向,并用更深的侧栏底色建立层级
 - 设置窗口默认 900 × 600 pt，最小 780 × 550 pt。左栏提供 General、Appearance、Reading、Layout、Library 和 Shortcuts。底色、文字颜色、选中态与输入控件随主窗口主题即时更新。
-- Appearance 并排预览浅色与深色主题，点击样张或标题即可选择预设。Settings → Layout 可为当前窗口选择标签方向。全局 `layout.pane_style` 默认 `compact`，阅读区贴边。`comfortable` 使用 4 pt 留白和 10 pt 四角圆角。
-- `layout.glass_enabled` 默认 `false`。macOS 26 及以上可独立启用玻璃效果，以 26 pt 高的玻璃选中背景替代水平标签的底线和垂直标签的左侧线。
-- Shortcuts 可按操作或快捷键筛选。点击键帽开始录制，Esc 取消，右键菜单可将 Esc 设为快捷键。
+- Appearance 按当前窗口的标签方向并排预览浅色与深色主题，点击样张或标题即可选择预设。Layout 可为当前窗口选择标签方向，全部控件在最小窗口内可见。两页的示意图同步显示面板样式和玻璃效果。
+- 阅读区和设置内容区共用全局 `layout.pane_style`，默认 `compact` 贴边，`comfortable` 使用 4 pt 留白和 10 pt 四角圆角。调整面板样式或玻璃效果时保留侧栏宽度输入框中的编辑内容。
+- `layout.glass_enabled` 默认 `false`。macOS 26 及以上可独立启用玻璃效果，以 26 pt 高的玻璃选中背景替代水平标签的底线、垂直标签和设置分类的左侧线。
+- Library 为空时可直接添加文件夹，已有文件夹按名称和路径列出。Shortcuts 可按操作或快捷键筛选，仅修改过的绑定或含内置组合键的命令显示第二行。点击键帽开始录制，Esc 取消，右键菜单可将 Esc 设为快捷键。
 - 高亮模式提示使用轻量 inline 状态,不使用居中大块 badge
 - 评论预览卡与右栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),右栏行内不重复 section 的 Page 文案
 - 切换 PDF 后在阅读区顶部短暂显示当前文件名,帮助快速定位但不常驻占位
@@ -369,7 +370,12 @@ App/                                      # AppKit 入口、窗口与设置/启�
   MainWindowController.swift              # 主窗口控制器:工具栏、titlebar tabs 宿主、demo/immersive 模式
   ReaderShortcutWindow.swift              # 自定义 NSWindow,拦截 keyDown 分发 reader 快捷键
   SplitViewController.swift               # 三栏 NSSplitViewController:左 tabs / 中 reader / 右 sidebar
-  SettingsWindowController.swift          # 设置窗口:外观 / 阅读 / 批注 / 可搜索快捷键配置 UI
+  SettingsWindowController.swift          # 设置窗口、配置同步和当前阅读窗口绑定
+  SettingsWorkspaceView.swift             # 分类导航与设置内容区
+  SettingsForm.swift                      # 表单分组、行与列表操作按钮
+  SettingsReaderIllustration.swift        # 外观和布局共用的阅读窗口示意图
+  SettingsLibraryView.swift               # PDF 库文件夹列表与空态
+  SettingsShortcutRow.swift               # 快捷键录制、默认值与内置组合键
   CommandPaletteController.swift          # 紧凑网格命令面板与键盘交互
   CommandPaletteState.swift               # 命令网格导航与高亮选择状态(纯模型)
   ShortcutSequenceView.swift              # 单段 / 二段快捷键的符号芯片视图
@@ -449,6 +455,7 @@ UI/Shared/                                # 跨栏复用视图
   DocumentTabItemView.swift               # sidebar / titlebar 两种样式的单个 tab 条目视图
   CompactPalette.swift                    # 紧凑启动器共用的 panel、行视图与键盘转发 table
   SidebarMaterialView.swift               # 侧栏主题表面
+  WorkspacePanelView.swift                # 阅读区和设置共用的面板与玻璃选中背景
   EmptyStateView.swift                    # 侧栏与面板共用的居中文案空态
   WorkspaceSelectorView.swift             # Space 入口、底部图标条及 tab 移动菜单
   SpacePickerController.swift             # 共用浮层、原地命名、图标选择与键盘操作

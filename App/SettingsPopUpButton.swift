@@ -2,7 +2,7 @@ import AppKit
 
 /// AppKit still handles menu tracking, type-to-select and accessibility.
 final class SettingsPopUpButton: NSPopUpButton {
-    private static let valueFont = NSFont.systemFont(ofSize: 14, weight: .medium)
+    private static let valueFont = NSFont.systemFont(ofSize: 13, weight: .medium)
     static let textLeadingInset: CGFloat = 5
     private static let textTrailingInset: CGFloat = 23
     private let label = NSTextFieldCell(textCell: "")

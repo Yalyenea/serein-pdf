@@ -1,39 +1,5 @@
 import AppKit
 
-enum SettingsFormMetrics {
-    static let horizontalInset: CGFloat = 16
-    static let valueWidth: CGFloat = 210
-}
-
-private final class FlippedContentView: NSView {
-    override var isFlipped: Bool { true }
-}
-
-private final class SettingsSwitchHitArea: NSButton {
-    private weak var toggle: SettingsSwitch?
-
-    init(toggle: SettingsSwitch) {
-        self.toggle = toggle
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        isBordered = false
-        title = ""
-        refusesFirstResponder = true
-        setAccessibilityHidden(true)
-        target = self
-        action = #selector(toggleSetting)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    @objc private func toggleSetting() {
-        guard let toggle, toggle.isEnabled else { return }
-        toggle.window?.makeFirstResponder(toggle)
-        toggle.activate()
-    }
-}
-
 final class SettingsWindowController: NSWindowController {
     private var settingsViewController: SettingsViewController
     private let documentStore: DocumentStore?
@@ -59,6 +25,7 @@ final class SettingsWindowController: NSWindowController {
         window.title = L10n.text("Settings", "设置")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
         window.isMovableByWindowBackground = true
         window.contentMinSize = NSSize(width: 780, height: 550)
         window.setContentSize(contentSize)
@@ -122,8 +89,8 @@ final class SettingsWindowController: NSWindowController {
 
     private func refreshTabPlacement() {
         let workspace = readerWindowID.flatMap { documentStore?.windowWorkspace(for: $0) }
-        settingsViewController.tabPlacement.update(
-            mode: workspace?.isClosed == false ? workspace?.tabPresentationMode : nil
+        settingsViewController.updateTabPlacement(
+            workspace?.isClosed == false ? workspace?.tabPresentationMode : nil
         )
     }
 
@@ -141,79 +108,6 @@ final class SettingsWindowController: NSWindowController {
     }
 }
 
-final class SettingsCategoryButton: NSButton {
-    private var hoverTracking: NSTrackingArea?
-    private(set) var isHovered = false
-    var ruleColor: NSColor = .clear
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let hoverTracking { removeTrackingArea(hoverTracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                                  owner: self, userInfo: nil)
-        hoverTracking = area
-        addTrackingArea(area)
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-        SettingsChrome.apply(to: self)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        SettingsChrome.apply(to: self)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        if state == .on {
-            ruleColor.setFill()
-            NSBezierPath.fill(NSRect(x: 0, y: 0, width: TabChrome.ruleThickness, height: bounds.height))
-        }
-    }
-}
-
-enum SettingsPage: Int, CaseIterable {
-    case general, appearance, reading, layout, library, shortcuts
-
-    var title: String {
-        switch self {
-        case .general: L10n.text("General", "通用")
-        case .appearance: L10n.text("Appearance", "外观")
-        case .reading: L10n.text("Reading", "阅读")
-        case .layout: L10n.text("Layout", "布局")
-        case .library: L10n.text("Library", "资料库")
-        case .shortcuts: L10n.text("Shortcuts", "快捷键")
-        }
-    }
-
-    private var symbol: String {
-        switch self {
-        case .general: "gearshape"
-        case .appearance: "circle.lefthalf.filled"
-        case .reading: "book"
-        case .layout: "sidebar.left"
-        case .library: "folder"
-        case .shortcuts: "keyboard"
-        }
-    }
-
-    var sidebarIcon: NSImage {
-        let symbol = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))!
-        // Give each symbol the same column and inset; their natural widths vary.
-        let icon = NSImage(size: NSSize(width: 34, height: 20), flipped: false) { bounds in
-            let size = symbol.size
-            symbol.draw(at: NSPoint(x: 17 - size.width / 2, y: bounds.midY - size.height / 2),
-                        from: .zero, operation: .sourceOver, fraction: 1)
-            return true
-        }
-        icon.isTemplate = true
-        return icon
-    }
-}
-
 private final class SettingsViewController: NSViewController, NSSearchFieldDelegate {
     var onConfigurationChanged: ((AppConfiguration) -> Void)?
     let tabPlacement = SettingsTabPlacementView()
@@ -224,26 +118,17 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private var isApplyingConfiguration = false
     private var previewedThemes: ThemeSelection?
 
-    private let sidebar = SidebarMaterialView()
-    private let pageTitle = NSTextField(labelWithString: "")
-    private var navigationButtons: [SettingsPage: NSButton] = [:]
-    private var pages: [SettingsPage: NSView] = [:]
-    private let libraryContainer = NSView()
+    private let workspace = SettingsWorkspaceView(frame: .zero)
+    private var previewMode: TabPresentationMode = .verticalSidebar
+
+    private let libraryPage = SettingsLibraryView(frame: .zero)
     private let shortcutsContainer = NSView()
     private lazy var appearancePage = SettingsAppearanceView(
         mode: modePopUp, lightPreset: lightThemePopUp, darkPreset: darkThemePopUp,
         lightColors: makeBackgroundControls(isDark: false), darkColors: makeBackgroundControls(isDark: true)
     )
-    private let libraryScrollView = NSScrollView()
-    private let libraryContentView = FlippedContentView()
-    private let libraryFoldersStackView = NSStackView()
-    private let libraryHintLabel = NSTextField(
-        wrappingLabelWithString: L10n.text("Library folders are scanned for PDFs when opening from the library.", "打开资料库时会扫描这些文件夹中的 PDF。")
-    )
-    private let libraryEmptyLabel = NSTextField(labelWithString: L10n.text("No library folders configured.", "尚未添加资料库文件夹。"))
-    private let addLibraryFolderButton = SettingsListActionButton(label: L10n.text("Add Folder…", "添加文件夹…"))
     private let shortcutsScrollView = NSScrollView()
-    private let shortcutsContentView = FlippedContentView()
+    private let shortcutsContentView = SettingsContentView()
     private let shortcutsStackView = NSStackView()
     private let shortcutsHintLabel = NSTextField(
         wrappingLabelWithString: L10n.text(
@@ -310,11 +195,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let floatingOutlineHeightValueLabel = NSTextField(labelWithString: "360 pt")
     private let autoCheckUpdatesSwitch = SettingsSwitch(frame: .zero)
     private let codexIntegrationSwitch = SettingsSwitch(frame: .zero)
-    private var shortcutButtons: [ShortcutCommand: SettingsShortcutCaptureButton] = [:]
-    private var shortcutDefaultLabels: [ShortcutCommand: NSTextField] = [:]
-    private var shortcutDefaultViews: [ShortcutCommand: ShortcutSequenceView] = [:]
-    private var shortcutClearButtons: [ShortcutCommand: NSButton] = [:]
-    private var shortcutRestoreButtons: [ShortcutCommand: NSButton] = [:]
+    private var shortcutRows: [ShortcutCommand: SettingsShortcutRow] = [:]
 
     init(configuration: AppConfiguration) {
         self.configuration = configuration
@@ -328,106 +209,15 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     }
 
     override func loadView() {
-        let contentView = NSView()
-
-        contentView.identifier = .init("settingsRoot")
-        sidebar.identifier = .init("settingsSidebar")
-        let sidebarTitle = NSTextField(labelWithString: L10n.text("Settings", "设置"))
-        sidebarTitle.font = .systemFont(ofSize: 14, weight: .semibold)
-        SettingsChrome.setTextStyle(.secondary, for: sidebarTitle)
-        let navigation = NSStackView()
-        navigation.orientation = .vertical
-        navigation.alignment = .leading
-        navigation.spacing = 3
-        for page in SettingsPage.allCases {
-            let button = SettingsCategoryButton(title: page.title, target: self, action: #selector(handlePageChanged(_:)))
-            button.tag = page.rawValue
-            button.identifier = .init("settingsNav.\(page)")
-            button.image = page.sidebarIcon
-            button.imagePosition = .imageLeading
-            button.imageHugsTitle = true
-            button.alignment = .left
-            button.isBordered = false
-            button.bezelStyle = .regularSquare
-            button.font = .systemFont(ofSize: 14)
-            button.setButtonType(.pushOnPushOff)
-            button.setAccessibilityLabel(page.title)
-            button.wantsLayer = true
-            button.heightAnchor.constraint(equalToConstant: 38).isActive = true
-            navigation.addArrangedSubview(button)
-            button.widthAnchor.constraint(equalTo: navigation.widthAnchor).isActive = true
-            navigationButtons[page] = button
-        }
-        pageTitle.font = .systemFont(ofSize: 24, weight: .semibold)
-        pageTitle.identifier = .init("settingsPageTitle")
-
-        let divider = NSView()
-        divider.identifier = .init("settingsDivider")
-        let detail = NSView()
-        let body = NSView()
-        for component in [sidebar, divider, detail] {
-            component.translatesAutoresizingMaskIntoConstraints = false
-            contentView.addSubview(component)
-        }
-        for component in [pageTitle, body] {
-            component.translatesAutoresizingMaskIntoConstraints = false
-            detail.addSubview(component)
-        }
-        for component in [sidebarTitle, navigation] {
-            component.translatesAutoresizingMaskIntoConstraints = false
-            sidebar.addSubview(component)
-        }
-        // Keep the form readable even when the user expands the window to a large display.
-        let availableWidth = body.widthAnchor.constraint(equalTo: detail.widthAnchor, constant: -56)
-        availableWidth.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            availableWidth,
-            sidebar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            sidebar.topAnchor.constraint(equalTo: contentView.topAnchor),
-            sidebar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 172),
-            divider.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            divider.topAnchor.constraint(equalTo: sidebar.topAnchor),
-            divider.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
-            divider.widthAnchor.constraint(equalToConstant: 1),
-            sidebarTitle.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 18),
-            sidebarTitle.centerYAnchor.constraint(equalTo: pageTitle.centerYAnchor),
-            navigation.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 8),
-            navigation.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -8),
-            navigation.topAnchor.constraint(equalTo: pageTitle.bottomAnchor, constant: 18),
-            detail.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
-            detail.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            detail.topAnchor.constraint(equalTo: contentView.topAnchor),
-            detail.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            pageTitle.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-            pageTitle.topAnchor.constraint(equalTo: detail.topAnchor, constant: 32),
-            body.centerXAnchor.constraint(equalTo: detail.centerXAnchor),
-            body.widthAnchor.constraint(lessThanOrEqualToConstant: 840),
-            body.widthAnchor.constraint(lessThanOrEqualTo: detail.widthAnchor, constant: -56),
-            body.topAnchor.constraint(equalTo: pageTitle.bottomAnchor, constant: 22),
-            body.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -24),
-        ])
-
-        buildFormPages()
-        buildLibraryPage()
+        workspace.onSelect = { [weak self] in self?.selectPage($0) }
+        var pages = buildFormPages()
+        libraryPage.onChange = { [weak self] in self?.updateLibraryFolderURLs($0) }
         buildShortcutsPage()
-        pages[.appearance] = formPage([appearancePage])
-        pages[.library] = libraryContainer
+        pages[.appearance] = SettingsForm.page([appearancePage])
+        pages[.library] = libraryPage
         pages[.shortcuts] = shortcutsContainer
-        for page in SettingsPage.allCases {
-            let pane = pages[page]!
-            pane.translatesAutoresizingMaskIntoConstraints = false
-            pane.isHidden = page != .general
-            body.addSubview(pane)
-            NSLayoutConstraint.activate([
-                pane.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-                pane.trailingAnchor.constraint(equalTo: body.trailingAnchor),
-                pane.topAnchor.constraint(equalTo: body.topAnchor),
-                pane.bottomAnchor.constraint(equalTo: body.bottomAnchor),
-            ])
-        }
-
-        view = contentView
+        workspace.install(pages)
+        view = workspace
     }
 
     override func viewDidLoad() {
@@ -486,7 +276,6 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
 
     func apply(configuration: AppConfiguration) {
         let shortcutsChanged = self.configuration.shortcuts != configuration.shortcuts
-        let libraryChanged = self.configuration.library != configuration.library || libraryFoldersStackView.arrangedSubviews.isEmpty
         self.configuration = configuration
         guard isViewLoaded else { return }
 
@@ -509,14 +298,16 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         selectItem(in: autoSavePopUp, matching: configuration.annotations.autoSavePolicy.rawValue)
         selectItem(in: paneStylePopUp, matching: configuration.layout.paneStyle.rawValue)
         glassSwitch.state = configuration.layout.glassEnabled ? .on : .off
+        workspace.updateLayout(configuration.layout)
         tabPlacement.updatePreview(configuration.layout)
+        appearancePage.updateLayout(configuration.layout, mode: previewMode)
         applySidebarWidthControls(configuration.layout)
         applyFloatingOutlineHeightControls(configuration.layout)
         autoCheckUpdatesSwitch.state = configuration.updates.autoCheck ? .on : .off
         codexIntegrationSwitch.state = configuration.integrations.codexEnabled ? .on : .off
         setShortcutError("")
         resetAllShortcutsButton.isEnabled = configuration.shortcuts != .default
-        if libraryChanged { rebuildLibraryFolderRows() }
+        libraryPage.update(configuration.library.folderURLs)
 
         if shortcutsChanged, !shortcutsStackView.arrangedSubviews.isEmpty {
             if !shortcutSearchField.stringValue.isEmpty { rebuildShortcutRows() }
@@ -525,27 +316,16 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     }
 
     private func applyShortcutRows(_ configuration: AppConfiguration) {
-        defer { SettingsChrome.apply(to: shortcutsStackView) }
-        for command in ShortcutCommand.allCases {
-            shortcutButtons[command]?.shortcut = configuration.shortcuts.bindings[command]
-            if let defaultShortcut = AppConfiguration.default.shortcuts.bindings[command] {
-                shortcutDefaultLabels[command]?.stringValue = L10n.text("Default", "默认")
-                shortcutDefaultViews[command]?.configure(sequences: [KeyboardShortcutSequence([defaultShortcut])])
-            } else if command.builtInShortcutSequence != nil {
-                shortcutDefaultLabels[command]?.stringValue = L10n.text("Direct shortcut optional", "可选直接快捷键")
-            } else {
-                shortcutDefaultLabels[command]?.stringValue = L10n.text("No default shortcut", "无默认快捷键")
-            }
-            shortcutClearButtons[command]?.isEnabled = configuration.shortcuts.bindings[command] != nil
-            shortcutRestoreButtons[command]?.isEnabled =
-                configuration.shortcuts.bindings[command] != AppConfiguration.default.shortcuts.bindings[command]
+        for (command, row) in shortcutRows {
+            row.update(binding: configuration.shortcuts.bindings[command])
         }
+        SettingsChrome.apply(to: shortcutsStackView)
     }
 
-    @objc
-    private func handlePageChanged(_ sender: NSButton) {
-        guard let page = SettingsPage(rawValue: sender.tag) else { return }
-        selectPage(page)
+    func updateTabPlacement(_ mode: TabPresentationMode?) {
+        tabPlacement.update(mode: mode)
+        if let mode { previewMode = mode }
+        appearancePage.updateLayout(configuration.layout, mode: previewMode)
     }
 
     func selectPage(_ page: SettingsPage) {
@@ -555,17 +335,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             rebuildShortcutRows()
             applyShortcutRows(configuration)
         }
-        for (item, pane) in pages {
-            if item != page, !pane.isHidden,
-               let responder = view.window?.firstResponder as? NSView, responder.isDescendant(of: pane) {
-                // Commit field edits before hiding their pane.
-                view.window?.makeFirstResponder(navigationButtons[page])
-            }
-            pane.isHidden = item != page
-            navigationButtons[item]?.state = item == page ? .on : .off
-        }
-        pageTitle.stringValue = page.title
-        SettingsChrome.apply(to: sidebar)
+        workspace.select(page)
     }
 
     @objc
@@ -654,7 +424,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         handleGeneralControlChanged(sender)
     }
 
-    private func buildFormPages() {
+    private func buildFormPages() -> [SettingsPage: NSView] {
+        var pages: [SettingsPage: NSView] = [:]
         languagePopUp.translatesAutoresizingMaskIntoConstraints = false
         languagePopUp.identifier = NSUserInterfaceItemIdentifier("languagePopUp")
         languagePopUp.setAccessibilityLabel(L10n.text("Language", "语言"))
@@ -768,30 +539,30 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             "私有仓库需在 config.toml 的 [updates] 中设置 github_token。"
         )
 
-        pages[.general] = formPage([
-            formSection(L10n.text("Application", "应用"), rows: [
-                formRow(L10n.text("Language", "语言"), languagePopUp),
-                formSwitch(L10n.text("Check for updates on launch (GitHub Releases)", "启动时检查更新（GitHub Releases）"),
+        pages[.general] = SettingsForm.page([
+            SettingsForm.section(L10n.text("Application", "应用"), rows: [
+                SettingsForm.row(L10n.text("Language", "语言"), languagePopUp),
+                formSwitch(L10n.text("Check for updates on launch", "启动时检查更新"),
                            autoCheckUpdatesSwitch),
             ]),
-            formSection(L10n.text("Annotations", "批注"), rows: [
-                formRow(L10n.text("Auto-save", "自动保存"), autoSavePopUp),
+            SettingsForm.section(L10n.text("Annotations", "批注"), rows: [
+                SettingsForm.row(L10n.text("Auto-save", "自动保存"), autoSavePopUp),
             ]),
-            formSection(L10n.text("Integrations", "集成"), rows: [
+            SettingsForm.section(L10n.text("Integrations", "集成"), rows: [
                 formSwitch(L10n.text("Enable Codex integration", "启用 Codex 集成"),
                            codexIntegrationSwitch, identifier: "codexIntegrationCheckbox"),
             ]),
         ])
         let scrollSpeed = sliderControl(scrollSpeedSlider, valueLabel: scrollSpeedValueLabel)
-        let focusCustomWidth = formRow(
+        let focusCustomWidth = SettingsForm.row(
             L10n.text("Custom width", "自定义宽度"),
             sliderControl(readingFocusCustomWidthSlider, valueLabel: readingFocusCustomWidthValueLabel)
         )
         readingFocusCustomWidthRow = focusCustomWidth
         let focusHeight = sliderControl(readingFocusHeightSlider, valueLabel: readingFocusHeightValueLabel)
-        pages[.reading] = formPage([
-            formSection(L10n.text("Pages", "页面"), rows: [
-                formRow(L10n.text("Default display", "默认显示"), displayModePopUp),
+        pages[.reading] = SettingsForm.page([
+            SettingsForm.section(L10n.text("Pages", "页面"), rows: [
+                SettingsForm.row(L10n.text("Default display", "默认显示"), displayModePopUp),
                 formSwitch(L10n.text("Fit width when opening a document", "打开文档时适应宽度"), fitWidthSwitch),
                 formSwitch(L10n.text("Auto lock after fit text width", "适合文本宽度后自动锁定"),
                            autoLockAfterFitTextWidthSwitch, identifier: "autoLockAfterFitTextWidthCheckbox"),
@@ -799,36 +570,29 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
                            seamlessPagesSwitch, identifier: "seamlessPagesCheckbox"),
                 formSwitch(L10n.text("Show page number at bottom right", "在右下角显示页码"),
                            showPageCounterSwitch, identifier: "showPageCounterCheckbox"),
-                formRow(L10n.text("Scroll speed", "滚动速度"), scrollSpeed),
+                SettingsForm.row(L10n.text("Scroll speed", "滚动速度"), scrollSpeed),
             ]),
-            formSection(L10n.text("Reading focus", "阅读聚焦"), rows: [
-                formRow(L10n.text("Width", "宽度"), readingFocusWidthPopUp),
+            SettingsForm.section(L10n.text("Reading focus", "阅读聚焦"), rows: [
+                SettingsForm.row(L10n.text("Width", "宽度"), readingFocusWidthPopUp),
                 focusCustomWidth,
-                formRow(L10n.text("Height", "高度"), focusHeight),
+                SettingsForm.row(L10n.text("Height", "高度"), focusHeight),
             ]),
         ])
-        let placementTitle = NSTextField(labelWithString: L10n.text("Tabs in this window", "当前窗口的标签位置"))
-        placementTitle.font = .systemFont(ofSize: 14, weight: .semibold)
-        placementTitle.identifier = .init("settingsSectionTitle")
-        let placementSection = NSStackView(views: [placementTitle, tabPlacement])
-        placementSection.orientation = .vertical
-        placementSection.alignment = .leading
-        placementSection.spacing = 12
-        tabPlacement.widthAnchor.constraint(equalTo: placementSection.widthAnchor).isActive = true
-        var panelRows = [formRow(L10n.text("Reading pane style", "阅读面板样式"), paneStylePopUp)]
+        var panelRows = [SettingsForm.row(L10n.text("Reading pane style", "阅读面板样式"), paneStylePopUp)]
         if #available(macOS 26.0, *) {
             panelRows.append(formSwitch(L10n.text("Liquid Glass", "玻璃效果"), glassSwitch, identifier: "glassSwitch"))
         }
         panelRows.append(sidebarWidthRow(L10n.text("Left width", "左侧宽度"), leftSidebarWidthField, leftSidebarWidthStepper))
         panelRows.append(sidebarWidthRow(L10n.text("Right width", "右侧宽度"), rightSidebarWidthField, rightSidebarWidthStepper))
-        pages[.layout] = formPage([
-            placementSection,
-            formSection(L10n.text("Panels", "面板"), rows: panelRows),
-            formSection(L10n.text("Floating outline", "浮动目录"), rows: [
-                formRow(L10n.text("Maximum height", "最大高度"),
+        pages[.layout] = SettingsForm.page([
+            SettingsForm.section(L10n.text("Tabs in this window", "当前窗口的标签位置"), content: tabPlacement),
+            SettingsForm.section(L10n.text("Panels", "面板"), rows: panelRows),
+            SettingsForm.section(L10n.text("Floating outline", "浮动目录"), rows: [
+                SettingsForm.row(L10n.text("Maximum height", "最大高度"),
                         sliderControl(floatingOutlineHeightSlider, valueLabel: floatingOutlineHeightValueLabel)),
             ]),
         ])
+        return pages
     }
 
     private func makeBackgroundControls(isDark: Bool) -> NSStackView {
@@ -942,159 +706,17 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         publishConfigurationIfChanged(updated)
     }
 
-    private static let formValueInset: CGFloat = 8
-
-    private func formRow(_ title: String, _ control: NSView, detail: NSTextField? = nil) -> NSView {
-        let row = NSView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 14)
-        label.lineBreakMode = .byTruncatingTail
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let labelArea: NSView
-        if let detail {
-            let labels = NSStackView(views: [label, detail])
-            labels.orientation = .vertical
-            labels.alignment = .leading
-            labels.spacing = 2
-            detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            labelArea = labels
-        } else {
-            labelArea = label
-        }
-        labelArea.translatesAutoresizingMaskIntoConstraints = false
-        control.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(labelArea)
-        row.addSubview(control)
-
-        let isSwitch = control is SettingsSwitch
-        if isSwitch { label.setAccessibilityHidden(true) }
-        if let selector = control as? SettingsPopUpButton, selector.accessibilityLabel() == nil {
-            selector.setAccessibilityLabel(title)
-        }
-        NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            labelArea.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: SettingsFormMetrics.horizontalInset),
-            labelArea.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor,
-                                                 constant: -SettingsFormMetrics.horizontalInset),
-            labelArea.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            labelArea.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 5),
-            labelArea.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor, constant: -5),
-            control.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            control.trailingAnchor.constraint(equalTo: row.trailingAnchor,
-                                               constant: -SettingsFormMetrics.horizontalInset - (isSwitch ? Self.formValueInset : 0)),
-        ])
-        if !isSwitch && !(control is SettingsPopUpButton) {
-            control.widthAnchor.constraint(equalToConstant: SettingsFormMetrics.valueWidth).isActive = true
-        }
-        return row
-    }
-
     private func formSwitch(_ title: String, _ toggle: SettingsSwitch, identifier: String? = nil) -> NSView {
         toggle.identifier = identifier.map { NSUserInterfaceItemIdentifier($0) }
         toggle.target = self
         toggle.action = #selector(handleGeneralControlChanged(_:))
         toggle.setAccessibilityLabel(title)
-        let row = formRow(title, toggle)
-        let hitArea = SettingsSwitchHitArea(toggle: toggle)
-        hitArea.toolTip = toggle.toolTip
-        // The transparent button tracks mouse presses anywhere in the row; the switch keeps keyboard and AX focus.
-        row.addSubview(hitArea, positioned: .above, relativeTo: toggle)
-        NSLayoutConstraint.activate([
-            hitArea.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            hitArea.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            hitArea.topAnchor.constraint(equalTo: row.topAnchor),
-            hitArea.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-        ])
-        return row
-    }
-
-    private func formSection(_ title: String, rows: [NSView]) -> NSView {
-        let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 14, weight: .semibold)
-        label.identifier = .init("settingsSectionTitle")
-        let surface = NSStackView(views: rows)
-        surface.identifier = .init("settingsGroupSurface")
-        surface.orientation = .vertical
-        surface.alignment = .leading
-        surface.distribution = .fill
-        surface.spacing = 0
-        for (index, row) in rows.enumerated() {
-            row.widthAnchor.constraint(equalTo: surface.widthAnchor).isActive = true
-            guard index > 0 else { continue }
-            // Hiding a conditional row also hides its separator.
-            let divider = NSView()
-            divider.identifier = .init("settingsRowDivider")
-            divider.translatesAutoresizingMaskIntoConstraints = false
-            row.addSubview(divider, positioned: .below, relativeTo: nil)
-            NSLayoutConstraint.activate([
-                divider.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: SettingsFormMetrics.horizontalInset),
-                divider.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -SettingsFormMetrics.horizontalInset),
-                divider.topAnchor.constraint(equalTo: row.topAnchor),
-                divider.heightAnchor.constraint(equalToConstant: 0.5),
-            ])
-        }
-        let section = NSStackView(views: [label, surface])
-        section.orientation = .vertical
-        section.alignment = .leading
-        section.spacing = 10
-        surface.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
-        return section
-    }
-
-    private func formPage(_ sections: [NSView]) -> NSView {
-        let scrollView = NSScrollView()
-        let document = FlippedContentView()
-        configureVerticalScrollView(scrollView, document: document)
-
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 18
-        for section in sections {
-            stack.addArrangedSubview(section)
-            section.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: document.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor),
-            // The document follows the form's natural height so controls stay readable when the window shrinks.
-            stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -12),
-        ])
-        return scrollView
-    }
-
-    private func configureVerticalScrollView(_ scrollView: NSScrollView, document: FlippedContentView) {
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.drawsBackground = false
-        scrollView.borderType = .noBorder
-        scrollView.hasHorizontalScroller = false
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.documentView = document
-        NSLayoutConstraint.activate([
-            document.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
-            document.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
-            document.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
-        ])
-    }
-
-    private func pageDivider() -> NSView {
-        let divider = NSView()
-        divider.identifier = .init("settingsDivider")
-        divider.translatesAutoresizingMaskIntoConstraints = false
-        divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
-        return divider
+        return SettingsForm.row(title, toggle)
     }
 
     private func configureSidebarWidthField(_ field: NSTextField, identifier: String) {
         field.translatesAutoresizingMaskIntoConstraints = false
-        field.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
+        field.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         field.alignment = .right
         field.identifier = NSUserInterfaceItemIdentifier(identifier)
         field.delegate = self
@@ -1134,12 +756,12 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         NSLayoutConstraint.activate([
             field.widthAnchor.constraint(equalToConstant: 68),
             field.heightAnchor.constraint(equalToConstant: 26),
-            controls.trailingAnchor.constraint(equalTo: trailingControl.trailingAnchor, constant: -Self.formValueInset),
+            controls.trailingAnchor.constraint(equalTo: trailingControl.trailingAnchor, constant: -SettingsFormMetrics.valueInset),
             controls.topAnchor.constraint(equalTo: trailingControl.topAnchor),
             controls.bottomAnchor.constraint(equalTo: trailingControl.bottomAnchor),
         ])
 
-        return formRow(title, trailingControl, detail: error)
+        return SettingsForm.row(title, trailingControl, detail: error)
     }
 
     private func configureReadingFocusSlider(_ slider: NSSlider, identifier: String) {
@@ -1158,7 +780,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         stack.distribution = .fill
         stack.alignment = .centerY
         stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: Self.formValueInset)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: SettingsFormMetrics.valueInset)
         valueLabel.widthAnchor.constraint(equalToConstant: 49).isActive = true
         return stack
     }
@@ -1327,61 +949,6 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         }
     }
 
-    private func buildLibraryPage() {
-        libraryHintLabel.translatesAutoresizingMaskIntoConstraints = false
-        libraryHintLabel.font = .systemFont(ofSize: 13)
-        SettingsChrome.setTextStyle(.secondary, for: libraryHintLabel)
-        libraryHintLabel.maximumNumberOfLines = 0
-        libraryHintLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        addLibraryFolderButton.translatesAutoresizingMaskIntoConstraints = false
-        addLibraryFolderButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        addLibraryFolderButton.symbolConfiguration = .init(pointSize: 12, weight: .medium)
-        addLibraryFolderButton.imagePosition = .imageLeading
-        addLibraryFolderButton.imageHugsTitle = true
-        addLibraryFolderButton.target = self
-        addLibraryFolderButton.action = #selector(addLibraryFolder(_:))
-        addLibraryFolderButton.widthAnchor.constraint(equalToConstant: SettingsListActionButton.textWidth).isActive = true
-
-        libraryEmptyLabel.font = .systemFont(ofSize: 13)
-        SettingsChrome.setTextStyle(.secondary, for: libraryEmptyLabel)
-
-        libraryFoldersStackView.orientation = .vertical
-        libraryFoldersStackView.alignment = .leading
-        libraryFoldersStackView.spacing = 0
-        libraryFoldersStackView.translatesAutoresizingMaskIntoConstraints = false
-        libraryContentView.addSubview(libraryFoldersStackView)
-
-        let header = NSStackView(views: [libraryHintLabel, addLibraryFolderButton])
-        header.alignment = .centerY
-        header.spacing = 20
-        header.translatesAutoresizingMaskIntoConstraints = false
-        let divider = pageDivider()
-        for component in [header, divider, libraryScrollView] {
-            libraryContainer.addSubview(component)
-        }
-        configureVerticalScrollView(libraryScrollView, document: libraryContentView)
-
-        NSLayoutConstraint.activate([
-            header.leadingAnchor.constraint(equalTo: libraryContainer.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: libraryContainer.trailingAnchor, constant: -4),
-            header.topAnchor.constraint(equalTo: libraryContainer.topAnchor),
-            divider.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12),
-            divider.leadingAnchor.constraint(equalTo: libraryContainer.leadingAnchor),
-            divider.trailingAnchor.constraint(equalTo: libraryContainer.trailingAnchor),
-
-            libraryScrollView.leadingAnchor.constraint(equalTo: libraryContainer.leadingAnchor),
-            libraryScrollView.trailingAnchor.constraint(equalTo: libraryContainer.trailingAnchor),
-            libraryScrollView.topAnchor.constraint(equalTo: divider.bottomAnchor),
-            libraryScrollView.bottomAnchor.constraint(equalTo: libraryContainer.bottomAnchor),
-
-            libraryFoldersStackView.leadingAnchor.constraint(equalTo: libraryContentView.leadingAnchor),
-            libraryFoldersStackView.trailingAnchor.constraint(equalTo: libraryContentView.trailingAnchor, constant: -4),
-            libraryFoldersStackView.topAnchor.constraint(equalTo: libraryContentView.topAnchor, constant: 10),
-            libraryFoldersStackView.bottomAnchor.constraint(equalTo: libraryContentView.bottomAnchor, constant: -12),
-        ])
-    }
-
     private func buildShortcutsPage() {
         shortcutsHintLabel.identifier = .init("shortcutsHintLabel")
         shortcutsHintLabel.font = .systemFont(ofSize: 12)
@@ -1392,7 +959,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         shortcutSearchField.translatesAutoresizingMaskIntoConstraints = false
         shortcutSearchField.identifier = NSUserInterfaceItemIdentifier("shortcutSearchField")
         shortcutSearchField.placeholderString = L10n.text("Filter actions", "搜索操作")
-        shortcutSearchField.font = .systemFont(ofSize: 14)
+        shortcutSearchField.font = .systemFont(ofSize: 13)
         shortcutSearchField.delegate = self
 
         resetAllShortcutsButton.target = self
@@ -1416,13 +983,13 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         shortcutsStackView.translatesAutoresizingMaskIntoConstraints = false
 
         shortcutsContentView.addSubview(shortcutsStackView)
-        let divider = pageDivider()
+        let divider = SettingsForm.divider()
         for control in [shortcutSearchField, resetAllShortcutsButton, messages, divider, shortcutsScrollView] {
             control.translatesAutoresizingMaskIntoConstraints = false
             shortcutsContainer.addSubview(control)
         }
         shortcutsScrollView.identifier = .init("shortcutsScrollView")
-        configureVerticalScrollView(shortcutsScrollView, document: shortcutsContentView)
+        SettingsForm.configureVerticalScrollView(shortcutsScrollView, document: shortcutsContentView)
         NSLayoutConstraint.activate([
             shortcutSearchField.leadingAnchor.constraint(equalTo: shortcutsContainer.leadingAnchor),
             shortcutSearchField.topAnchor.constraint(equalTo: shortcutsContainer.topAnchor),
@@ -1444,7 +1011,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             shortcutsScrollView.bottomAnchor.constraint(equalTo: shortcutsContainer.bottomAnchor),
             shortcutsStackView.leadingAnchor.constraint(equalTo: shortcutsContentView.leadingAnchor),
             shortcutsStackView.trailingAnchor.constraint(equalTo: shortcutsContentView.trailingAnchor, constant: -4),
-            shortcutsStackView.topAnchor.constraint(equalTo: shortcutsContentView.topAnchor, constant: 10),
+            shortcutsStackView.topAnchor.constraint(equalTo: shortcutsContentView.topAnchor, constant: 5),
             shortcutsStackView.bottomAnchor.constraint(equalTo: shortcutsContentView.bottomAnchor, constant: -12),
         ])
     }
@@ -1454,11 +1021,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             shortcutsStackView.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        shortcutButtons.removeAll(keepingCapacity: true)
-        shortcutDefaultLabels.removeAll(keepingCapacity: true)
-        shortcutDefaultViews.removeAll(keepingCapacity: true)
-        shortcutClearButtons.removeAll(keepingCapacity: true)
-        shortcutRestoreButtons.removeAll(keepingCapacity: true)
+        shortcutRows.removeAll(keepingCapacity: true)
 
         let matchingCommands = ShortcutCommand.allCases.filter {
             $0.matchesShortcutSearch(
@@ -1483,7 +1046,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             shortcutsStackView.addArrangedSubview(header)
             header.widthAnchor.constraint(equalTo: shortcutsStackView.widthAnchor).isActive = true
             for command in sectionCommands {
-                let row = makeShortcutRow(for: command)
+                let row = SettingsShortcutRow(command: command) { [weak self] shortcut in
+                    self?.updateShortcut(shortcut, for: command)
+                }
+                shortcutRows[command] = row
                 shortcutsStackView.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: shortcutsStackView.widthAnchor).isActive = true
             }
@@ -1508,255 +1074,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         return container
     }
 
-    private func rebuildLibraryFolderRows() {
-        defer { SettingsChrome.apply(to: libraryFoldersStackView) }
-        libraryFoldersStackView.arrangedSubviews.forEach { view in
-            libraryFoldersStackView.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
-
-        guard configuration.library.folderURLs.isEmpty == false else {
-            libraryFoldersStackView.addArrangedSubview(libraryEmptyLabel)
-            return
-        }
-
-        for folderURL in configuration.library.folderURLs {
-            let row = makeLibraryFolderRow(for: folderURL)
-            libraryFoldersStackView.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: libraryFoldersStackView.widthAnchor).isActive = true
-        }
-    }
-
-    private func makeLibraryFolderRow(for folderURL: URL) -> NSView {
-        let row = NSView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-
-        let name = NSTextField(labelWithString: FileManager.default.displayName(atPath: folderURL.path))
-        name.font = .systemFont(ofSize: 14, weight: .medium)
-        let path = NSTextField(labelWithString: (folderURL.path as NSString).abbreviatingWithTildeInPath)
-        path.font = .systemFont(ofSize: 12)
-        SettingsChrome.setTextStyle(.secondary, for: path)
-        let labels = NSStackView(views: [name, path])
-        labels.orientation = .vertical
-        labels.alignment = .leading
-        labels.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        for label in [name, path] {
-            // Truncate the folder text before AppKit widens the settings window.
-            label.maximumNumberOfLines = 1
-            label.lineBreakMode = .byTruncatingMiddle
-            label.cell?.wraps = false
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            label.widthAnchor.constraint(equalTo: labels.widthAnchor).isActive = true
-        }
-        labels.spacing = 2
-        labels.clipsToBounds = true
-        labels.toolTip = folderURL.path
-        labels.translatesAutoresizingMaskIntoConstraints = false
-        let folderSymbol = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)!
-            .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))!
-        let icon = NSImageView(image: folderSymbol)
-        icon.setAccessibilityHidden(true)
-        icon.translatesAutoresizingMaskIntoConstraints = false
-
-        let removeButton = SettingsListActionButton(
-            label: L10n.text("Remove", "移除"), target: self, action: #selector(removeLibraryFolder(_:))
-        )
-        removeButton.identifier = NSUserInterfaceItemIdentifier(folderURL.path)
-        removeButton.setAccessibilityLabel(L10n.text("Remove \(name.stringValue) from Library", "从资料库移除\(name.stringValue)"))
-        removeButton.translatesAutoresizingMaskIntoConstraints = false
-
-        let divider = pageDivider()
-        divider.identifier = .init("settingsRowDivider")
-        for component in [icon, labels, removeButton, divider] {
-            row.addSubview(component)
-        }
-
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            icon.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 24),
-            labels.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
-            labels.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            labels.trailingAnchor.constraint(equalTo: removeButton.leadingAnchor, constant: -18),
-
-            removeButton.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            removeButton.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            removeButton.widthAnchor.constraint(equalToConstant: SettingsListActionButton.textWidth),
-
-            divider.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            divider.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            divider.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-            row.heightAnchor.constraint(equalToConstant: 54),
-        ])
-
-        return row
-    }
-
-    @objc
-    private func addLibraryFolder(_ sender: Any?) {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = true
-        panel.canCreateDirectories = false
-        panel.message = L10n.text("Choose folders whose PDFs should appear in the library.", "选择需要在资料库中显示 PDF 的文件夹。")
-
-        guard panel.runModal() == .OK else { return }
-
-        var folderURLs = configuration.library.folderURLs
-        var seenPaths = Set(folderURLs.map { $0.standardizedFileURL.path })
-        for url in panel.urls.map(\.standardizedFileURL) {
-            guard seenPaths.insert(url.path).inserted else { continue }
-            folderURLs.append(url)
-        }
-        updateLibraryFolderURLs(folderURLs)
-    }
-
-    @objc
-    private func removeLibraryFolder(_ sender: NSButton) {
-        guard let path = sender.identifier?.rawValue else { return }
-        updateLibraryFolderURLs(
-            configuration.library.folderURLs.filter { $0.standardizedFileURL.path != path }
-        )
-    }
-
     private func updateLibraryFolderURLs(_ folderURLs: [URL]) {
         var updatedConfiguration = configuration
         updatedConfiguration.library.folderURLs = folderURLs
         publishConfigurationIfChanged(updatedConfiguration)
-    }
-
-    private func makeShortcutRow(for command: ShortcutCommand) -> NSView {
-        let row = NSView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.identifier = NSUserInterfaceItemIdentifier("shortcutRow.\(command.rawValue)")
-
-        let titleLabel = NSTextField(labelWithString: command.menuTitle)
-        titleLabel.font = .systemFont(ofSize: 14, weight: .medium)
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.toolTip = command.menuTitle
-        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        let captureButton = SettingsShortcutCaptureButton(frame: .zero)
-        captureButton.translatesAutoresizingMaskIntoConstraints = false
-        captureButton.identifier = NSUserInterfaceItemIdentifier("shortcutCapture.\(command.rawValue)")
-        captureButton.setAccessibilityLabel(L10n.text("Edit shortcut for \(command.menuTitle)", "编辑\(command.menuTitle)的快捷键"))
-        captureButton.onShortcutCaptured = { [weak self] shortcut in
-            self?.updateShortcut(shortcut, for: command)
-        }
-
-        let defaultLabel = NSTextField(labelWithString: "")
-        defaultLabel.font = .systemFont(ofSize: 11.5)
-        SettingsChrome.setTextStyle(.tertiary, for: defaultLabel)
-        defaultLabel.lineBreakMode = .byTruncatingTail
-        defaultLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        defaultLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        let defaultView = ShortcutSequenceView()
-        defaultView.identifier = NSUserInterfaceItemIdentifier("shortcutDefault.\(command.rawValue)")
-        defaultView.configure(sequences: [])
-
-        let metadataViews: [NSView]
-        if let builtInSequence = command.builtInShortcutSequence {
-            let builtInLabel = NSTextField(labelWithString: L10n.text("Built-in", "内置"))
-            builtInLabel.font = .systemFont(ofSize: 11.5)
-            SettingsChrome.setTextStyle(.tertiary, for: builtInLabel)
-            let builtInView = ShortcutSequenceView()
-            builtInView.identifier = NSUserInterfaceItemIdentifier("shortcutBuiltIn.\(command.rawValue)")
-            builtInView.configure(sequences: [builtInSequence])
-            metadataViews = [defaultLabel, defaultView, builtInLabel, builtInView]
-        } else {
-            metadataViews = [defaultLabel, defaultView]
-        }
-        let metadataStack = NSStackView(views: metadataViews)
-        metadataStack.orientation = .horizontal
-        metadataStack.alignment = .centerY
-        metadataStack.spacing = 6
-        metadataStack.translatesAutoresizingMaskIntoConstraints = false
-        metadataStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let clearButton = SettingsListActionButton(
-            icon: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil),
-            target: self,
-            action: #selector(clearShortcut(_:))
-        )
-        clearButton.symbolConfiguration = .init(pointSize: 12, weight: .medium)
-        clearButton.toolTip = L10n.text("Clear Shortcut", "清除快捷键")
-        clearButton.setAccessibilityLabel(L10n.text("Clear shortcut for \(command.menuTitle)", "清除\(command.menuTitle)的快捷键"))
-        clearButton.translatesAutoresizingMaskIntoConstraints = false
-        clearButton.identifier = NSUserInterfaceItemIdentifier(command.rawValue)
-
-        let restoreButton = SettingsListActionButton(
-            icon: NSImage(systemSymbolName: "arrow.counterclockwise", accessibilityDescription: nil),
-            target: self,
-            action: #selector(restoreShortcutDefault(_:))
-        )
-        restoreButton.symbolConfiguration = .init(pointSize: 12, weight: .medium)
-        restoreButton.toolTip = L10n.text("Restore Default", "恢复默认")
-        restoreButton.setAccessibilityLabel(L10n.text("Restore default shortcut for \(command.menuTitle)", "恢复\(command.menuTitle)的默认快捷键"))
-        restoreButton.translatesAutoresizingMaskIntoConstraints = false
-        restoreButton.identifier = NSUserInterfaceItemIdentifier(command.rawValue)
-
-        let separator = pageDivider()
-        separator.identifier = .init("settingsRowDivider")
-
-        row.addSubview(titleLabel)
-        row.addSubview(captureButton)
-        row.addSubview(metadataStack)
-        row.addSubview(clearButton)
-        row.addSubview(restoreButton)
-        row.addSubview(separator)
-
-        NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            titleLabel.topAnchor.constraint(equalTo: row.topAnchor, constant: 8),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: captureButton.leadingAnchor, constant: -16),
-
-            metadataStack.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            metadataStack.trailingAnchor.constraint(lessThanOrEqualTo: captureButton.leadingAnchor, constant: -16),
-            metadataStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
-            metadataStack.heightAnchor.constraint(equalToConstant: 22),
-
-            captureButton.trailingAnchor.constraint(equalTo: clearButton.leadingAnchor, constant: -12),
-            captureButton.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            captureButton.widthAnchor.constraint(equalToConstant: SettingsShortcutCaptureButton.columnWidth),
-
-            restoreButton.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            restoreButton.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            restoreButton.widthAnchor.constraint(equalToConstant: 30),
-            restoreButton.heightAnchor.constraint(equalToConstant: 30),
-
-            clearButton.trailingAnchor.constraint(equalTo: restoreButton.leadingAnchor, constant: -6),
-            clearButton.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            clearButton.widthAnchor.constraint(equalToConstant: 30),
-            clearButton.heightAnchor.constraint(equalToConstant: 30),
-
-            separator.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            separator.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            separator.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-
-            row.heightAnchor.constraint(equalToConstant: 54),
-        ])
-
-        shortcutButtons[command] = captureButton
-        shortcutDefaultLabels[command] = defaultLabel
-        shortcutDefaultViews[command] = defaultView
-        shortcutClearButtons[command] = clearButton
-        shortcutRestoreButtons[command] = restoreButton
-        return row
-    }
-
-    @objc
-    private func clearShortcut(_ sender: NSButton) {
-        guard let command = sender.identifier.flatMap({ ShortcutCommand(rawValue: $0.rawValue) }) else { return }
-        updateShortcut(nil, for: command)
-    }
-
-    @objc
-    private func restoreShortcutDefault(_ sender: NSButton) {
-        guard let command = sender.identifier.flatMap({ ShortcutCommand(rawValue: $0.rawValue) }) else { return }
-        updateShortcut(AppConfiguration.default.shortcuts.bindings[command], for: command)
     }
 
     @objc
@@ -1772,7 +1093,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         if shortcut == ShortcutCommand.commandPaletteShortcut {
             setShortcutError(L10n.text("⌘K is reserved for Command Palette.", "⌘K 已保留用于命令面板。"))
             NSSound.beep()
-            shortcutButtons[command]?.shortcut = configuration.shortcuts.bindings[command]
+            shortcutRows[command]?.update(binding: configuration.shortcuts.bindings[command])
             return
         }
 
@@ -1783,7 +1104,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
                 "“\(shortcut.displayString)” 已用于“\(conflict.key.menuTitle)”。"
             ))
             NSSound.beep()
-            shortcutButtons[command]?.shortcut = configuration.shortcuts.bindings[command]
+            shortcutRows[command]?.update(binding: configuration.shortcuts.bindings[command])
             return
         }
 
@@ -1815,65 +1136,5 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         }
 
         popUpButton.select(item)
-    }
-}
-
-private final class SettingsListActionButton: NSButton {
-    static let textWidth: CGFloat = 116
-    private var isHovered = false
-
-    init(label: String = "", icon: NSImage? = nil, target: AnyObject? = nil, action: Selector? = nil) {
-        super.init(frame: .zero)
-        bezelStyle = .regularSquare
-        isBordered = false
-        focusRingType = .none
-        font = .systemFont(ofSize: 13, weight: .medium)
-        title = label
-        image = icon
-        imagePosition = icon == nil ? .noImage : .imageOnly
-        self.target = target
-        self.action = action
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil))
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: super.intrinsicContentSize.width, height: 30)
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-        needsDisplay = true
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        needsDisplay = true
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        needsDisplay = true
-        return super.becomeFirstResponder()
-    }
-
-    override func resignFirstResponder() -> Bool {
-        needsDisplay = true
-        return super.resignFirstResponder()
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let inKeyWindow = window?.isKeyWindow == true
-        let focused = inKeyWindow && window?.firstResponder === self
-        // Use an outline so hover preserves the text contrast on custom window backgrounds.
-        if isEnabled, let color = contentTintColor, inKeyWindow && (focused || isHighlighted || isHovered) {
-            color.withAlphaComponent(focused ? 0.7 : isHighlighted ? 0.5 : 0.22).setStroke()
-            let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
-            outline.lineWidth = 1
-            outline.stroke()
-        }
-        super.draw(dirtyRect)
     }
 }
