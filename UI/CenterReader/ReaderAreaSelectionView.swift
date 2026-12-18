@@ -18,7 +18,6 @@ final class ReaderAreaSelectionView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         isHidden = true
-        setAccessibilityLabel(L10n.text("Select an area to copy. Escape cancels.", "拖动框选复制区域，按 Esc 取消。"))
     }
 
     @available(*, unavailable)
@@ -141,6 +140,7 @@ final class ReaderAreaSelectionView: NSView {
     }
 
     func refreshThemeAppearance() {
+        setAccessibilityLabel(L10n.text("Select an area to copy. Escape cancels.", "拖动框选复制区域，按 Esc 取消。"))
         effectiveAppearance.performAsCurrentDrawingAppearance {
             outlineColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.85)
             fillColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.08)

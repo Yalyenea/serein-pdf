@@ -217,6 +217,17 @@ final class TranslationPanelContent: NSView {
     }
 
     func prepare(for translation: SelectionTranslation) {
+        reverseButton.toolTip = L10n.text("Reverse translation direction", "切换翻译方向")
+        closeButton.toolTip = L10n.text("Close", "关闭")
+        retryButton.title = L10n.text("Retry", "重试")
+        retryButton.toolTip = L10n.text("Retry translation", "重试翻译")
+        dictionaryButton.title = L10n.text("Open in Dictionary", "在系统词典中查看")
+        dictionaryButton.toolTip = dictionaryButton.title
+        for button in [reverseButton, closeButton, retryButton, dictionaryButton] {
+            button.setAccessibilityLabel(button.toolTip)
+        }
+        sourceText.setAccessibilityLabel(L10n.text("Original", "原文"))
+        dictionaryText.setAccessibilityLabel(L10n.text("Dictionary summary", "词典摘要"))
         let word = translation.englishWord
         isWord = word != nil
         outputScroll.documentView = nil
@@ -303,6 +314,7 @@ final class TranslationPanelContent: NSView {
         showStatus("")
         addButton.title = translation.addedGroupID == nil ? L10n.text("Annotate", "加入批注") : L10n.text("Annotated", "已加入批注")
         addButton.setAccessibilityLabel(addButton.title)
+        addButton.toolTip = addButton.title
         addButton.image = NSImage(systemSymbolName: translation.addedGroupID == nil ? "highlighter" : "checkmark",
                                   accessibilityDescription: addButton.title)
         hasResult = false

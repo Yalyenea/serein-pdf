@@ -584,25 +584,23 @@ struct FloatingOutlineViewControllerTests {
     }
 
     @Test
-    func floatingOutlineUsesSemanticOutlinePaneWhenSidebarsAreSwapped() throws {
+    func floatingOutlineFollowsTheRightSidebarInBothTabPlacements() throws {
         _ = NSApplication.shared
-        var configuration = AppConfiguration.default
-        configuration.layout.sidebarsSwapped = true
-        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
-        _ = try store.open(documentAt: makeFloatingOutlinePDF(named: "floating-swapped"))
+        let store = makeIsolatedDocumentStore()
+        _ = try store.open(documentAt: makeFloatingOutlinePDF(named: "floating-placement"))
         let controller = FloatingOutlineViewController(
             documentStore: store,
             windowID: store.defaultWindowID
         )
         controller.loadViewIfNeeded()
 
-        store.setLeftSidebarVisible(false)
-        store.setRightSidebarVisible(true)
-        #expect(controller.testingIsPresented)
-
-        store.setLeftSidebarVisible(true)
-        store.setRightSidebarVisible(false)
-        #expect(controller.testingIsPresented == false)
+        for mode in [TabPresentationMode.horizontalTitlebar, .verticalSidebar] {
+            store.setTabPresentationMode(mode)
+            store.setRightSidebarVisible(false)
+            #expect(controller.testingIsPresented)
+            store.setRightSidebarVisible(true)
+            #expect(controller.testingIsPresented == false)
+        }
     }
 
     @Test

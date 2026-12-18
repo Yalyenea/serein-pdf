@@ -1,24 +1,13 @@
 import AppKit
 import QuartzCore
 
-private final class DocumentSidebarButton: NSButton {
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshChromeColors()
-    }
-
-    func refreshChromeColors() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            contentTintColor = NightModeStyle.secondaryTextColor
-        }
-    }
-}
-
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     private struct WindowChromeState: Equatable {
+        let paneStyle: AppConfiguration.PaneStyle
+        let usesGlass: Bool
         let tabPresentationMode: TabPresentationMode
-        let tabsOnRight: Bool
         let isTabsPaneVisible: Bool
+        let isRightSidebarVisible: Bool
         let hidesTitlebarTabs: Bool
         let isDemoModeEnabled: Bool
         let isOverviewPresentationActive: Bool
@@ -53,8 +42,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     let documentStore: DocumentStore
     let windowID: UUID
     private let splitViewController: SplitViewController
-    private let titlebarAccessory = NSTitlebarAccessoryViewController()
-    private let sidebarToggleButton = DocumentSidebarButton(title: "", target: nil, action: nil)
+    private lazy var titlebar = ReaderTitlebarView(
+        owner: self,
+        tabs: splitViewController.titlebarTabsController,
+        sidebar: splitViewController.rightSidebarViewController
+    )
     private var allowsTerminationWithoutPrompt = false
     private var demoModeSnapshot: DemoModeSnapshot?
     private var immersiveModeSnapshot: ImmersiveModeSnapshot?
@@ -105,6 +97,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             self?.beginTabTransferIfNeeded() ?? false
         }
         splitViewController.onDidApplyChromeLayout = { [weak self] in
+            self?.titlebar.updateLayout()
             self?.startTabTransferIfReady()
         }
 
@@ -116,6 +109,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         window.delegate = self
         configureTitlebarChrome()
+        splitViewController.onSplitGeometryChanged = { [weak self] in self?.titlebar.updateLayout() }
         shouldCascadeWindows = true
         splitViewController.verticalTabsViewController.onCloseSessionRequested = { [weak self] sessionID in
             self?.requestCloseSession(sessionID)
@@ -150,6 +144,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     override func showWindow(_ sender: Any?) {
         super.showWindow(sender)
+        titlebar.updateLayout()
         refreshThemeAppearance()
         applyWindowChromeState()
         refreshWindowTitle()
@@ -166,7 +161,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             && !notification.documentStoreChange.intersection([.content, .tabs, .annotations, .appearance]).isEmpty
         if let tabTransfer,
            invalidatesTabViews || tabTransfer.workspaceID != documentStore.activeWorkspaceID(in: windowID)
-            || tabTransfer.targetMode != documentStore.tabPresentationMode(in: windowID) {
+            || tabTransfer.targetMode != documentStore.tabPresentationMode(in: windowID)
+            || (tabTransfer.targetMode == .verticalSidebar && !documentStore.isLeftSidebarVisible(in: windowID)) {
             cancelTabTransfer()
         }
         guard notification.isOnlySidebarChromeChange == false else {
@@ -184,47 +180,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func configureTitlebarChrome() {
-        sidebarToggleButton.identifier = NSUserInterfaceItemIdentifier("toggleDocumentSidebar")
-        sidebarToggleButton.isBordered = false
-        sidebarToggleButton.bezelStyle = .regularSquare
-        sidebarToggleButton.focusRingType = .none
-        sidebarToggleButton.imagePosition = .imageOnly
-        sidebarToggleButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-        sidebarToggleButton.target = self
-        sidebarToggleButton.action = #selector(toggleDocumentSidebar)
-        sidebarToggleButton.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            sidebarToggleButton.widthAnchor.constraint(equalToConstant: 28),
-            sidebarToggleButton.heightAnchor.constraint(equalToConstant: 26),
-        ])
-        // A native titlebar accessory uses the compact window titlebar height
-        // without the toolbar's extra padding or invisible mouse-event region.
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 32))
-        container.identifier = NSUserInterfaceItemIdentifier("titlebarChrome")
-        let tabsView = splitViewController.titlebarTabsController.view
-        tabsView.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(sidebarToggleButton)
-        container.addSubview(tabsView)
-        NSLayoutConstraint.activate([
-            sidebarToggleButton.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            sidebarToggleButton.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            tabsView.leadingAnchor.constraint(equalTo: sidebarToggleButton.trailingAnchor, constant: 16),
-            tabsView.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-        ])
-        titlebarAccessory.layoutAttribute = .right
-        titlebarAccessory.view = container
-        updateTitlebarChromeLayout()
-        window?.addTitlebarAccessoryViewController(titlebarAccessory)
+        guard let window else { return }
+        // The native titlebar alone fits the controls. An empty toolbar reserves another 8–20 pt.
+        window.toolbarStyle = .unifiedCompact
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .top
+        accessory.view = titlebar
+        window.addTitlebarAccessoryViewController(accessory)
     }
 
     @objc
-    private func toggleDocumentSidebar() {
-        let tabsOnRight = documentStore.appConfiguration.layout.sidebarsSwapped
-        if tabsOnRight {
-            documentStore.setRightSidebarVisible(!documentStore.isRightSidebarVisible(in: windowID), in: windowID)
-        } else {
-            documentStore.setLeftSidebarVisible(!documentStore.isLeftSidebarVisible(in: windowID), in: windowID)
-        }
+    func toggleDocumentSidebar() {
+        documentStore.setLeftSidebarVisible(!documentStore.isLeftSidebarVisible(in: windowID), in: windowID)
+    }
+
+    @objc
+    func toggleRightSidebar() {
+        documentStore.setRightSidebarVisible(!documentStore.isRightSidebarVisible(in: windowID), in: windowID)
     }
 
     func chooseTabPresentationMode(_ mode: TabPresentationMode) {
@@ -235,45 +207,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         applyWindowChromeState()
     }
 
-    private func refreshSidebarToggle(tabsOnRight: Bool, isVisible: Bool) {
-        let label = isVisible
-            ? L10n.text("Hide Document Sidebar", "隐藏文档侧栏")
-            : L10n.text("Show Document Sidebar", "显示文档侧栏")
-        sidebarToggleButton.image = NSImage(
-            systemSymbolName: tabsOnRight ? "sidebar.right" : "sidebar.left",
-            accessibilityDescription: label
-        )
-        sidebarToggleButton.toolTip = label
-        sidebarToggleButton.setAccessibilityLabel(label)
-        sidebarToggleButton.setAccessibilityValue(isVisible ? 1 : 0)
-        sidebarToggleButton.refreshChromeColors()
-    }
-
-    private func updateTitlebarChromeLayout() {
-        guard let window else { return }
-        let buttonEdge = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
-            .compactMap { window.standardWindowButton($0) }
-            .filter { !$0.isHidden }
-            .map { $0.convert($0.bounds, to: nil).maxX }
-            .max() ?? 0
-        let leadingInset = max(buttonEdge + 16, 16)
-        // A right accessory's width determines its left edge. Size it with the
-        // window so the toggle stays beside the traffic lights in both modes.
-        let accessoryWidth = max(window.frame.width - leadingInset, 1)
-        titlebarAccessory.view.setFrameSize(NSSize(
-            width: accessoryWidth, height: titlebarAccessory.view.frame.height
-        ))
-        let trailingInset: CGFloat = 20 + 28 + 16
-        splitViewController.titlebarTabsController.setAvailableWidth(
-            max(accessoryWidth - trailingInset, 1)
+    private func refreshSidebarToggles(_ state: WindowChromeState) {
+        titlebar.updateToggles(
+            mode: state.tabPresentationMode,
+            leftVisible: state.isTabsPaneVisible,
+            rightVisible: state.isRightSidebarVisible
         )
     }
 
     private func applyWindowChromeState() {
-        let tabsOnRight = documentStore.appConfiguration.layout.sidebarsSwapped
-        let tabsPaneVisible = tabsOnRight
-            ? documentStore.isRightSidebarVisible(in: windowID)
-            : documentStore.isLeftSidebarVisible(in: windowID)
+        let tabsPaneVisible = documentStore.isLeftSidebarVisible(in: windowID)
         let tabPresentationMode = documentStore.tabPresentationMode(in: windowID)
         let hasTabs = !documentStore.sessions(in: windowID).isEmpty
         let changedTabPresentation = appliedWindowChromeState.map {
@@ -282,10 +225,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if changedTabPresentation || tabsPaneVisible || !hasTabs {
             hidesTitlebarTabs = false
         }
+        let layout = documentStore.appConfiguration.layout
+        let hidesChrome = isDemoModeEnabled || isImmersiveModeEnabled
         let state = WindowChromeState(
+            paneStyle: hidesChrome ? .compact : layout.paneStyle,
+            usesGlass: !hidesChrome && layout.usesGlass,
             tabPresentationMode: tabPresentationMode,
-            tabsOnRight: tabsOnRight,
             isTabsPaneVisible: tabsPaneVisible,
+            isRightSidebarVisible: documentStore.isRightSidebarVisible(in: windowID),
             hidesTitlebarTabs: hidesTitlebarTabs,
             isDemoModeEnabled: isDemoModeEnabled,
             isOverviewPresentationActive: splitViewController.readerWorkspaceViewController.isOverviewPresentationActive,
@@ -294,18 +241,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         guard appliedWindowChromeState != state else { return }
         if changedTabPresentation, tabTransfer == nil { beginTabTransferIfNeeded() }
         appliedWindowChromeState = state
-        refreshSidebarToggle(tabsOnRight: tabsOnRight, isVisible: tabsPaneVisible)
+        refreshSidebarToggles(state)
         let shouldShowTitlebarTabs =
             state.tabPresentationMode == .horizontalTitlebar &&
-            !tabsPaneVisible &&
             !state.hidesTitlebarTabs &&
             !state.isDemoModeEnabled &&
             !state.isOverviewPresentationActive
 
+        titlebar.isHidden = state.isDemoModeEnabled
         splitViewController.titlebarTabsController.setTabsStripVisible(shouldShowTitlebarTabs)
-        titlebarAccessory.view.isHidden = state.isDemoModeEnabled
-        updateTitlebarChromeLayout()
-        splitViewController.setTitlebarRegionVisible(shouldShowTitlebarTabs)
+        splitViewController.setReaderChrome(
+            showsTitlebar: shouldShowTitlebarTabs, paneStyle: state.paneStyle, usesGlass: state.usesGlass
+        )
+        titlebar.updateLayout()
         startTabTransferIfReady()
     }
 
@@ -404,6 +352,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         guard let window, splitViewController.canAnimateSidebarChanges,
               !isDemoModeEnabled, !isAllPagesOverviewActive,
               let previous = appliedWindowChromeState, !previous.hidesTitlebarTabs,
+              previous.tabPresentationMode == .horizontalTitlebar || previous.isTabsPaneVisible,
               previous.tabPresentationMode != documentStore.tabPresentationMode(in: windowID) else { return false }
         // A reversal starts from the displayed layer positions, not the final
         // layout already prepared beneath the previous animation.
@@ -431,7 +380,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let maskPath = CGMutablePath()
         maskPath.addRect(canvas.bounds)
         for button in [window.standardWindowButton(.closeButton), window.standardWindowButton(.miniaturizeButton),
-                       window.standardWindowButton(.zoomButton), sidebarToggleButton].compactMap({ $0 })
+                       window.standardWindowButton(.zoomButton)].compactMap({ $0 }) + titlebar.sidebarButtons
             where button.window === window && !button.isHidden {
             maskPath.addRect(transferFrame(button.bounds, from: button, in: window, to: panel).insetBy(dx: -2, dy: -2))
         }
@@ -807,21 +756,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
-        updateTitlebarChromeLayout()
+        titlebar.updateLayout()
         guard let snapshot = demoModeSnapshot else { return }
         demoModeSnapshot = nil
         restoreDemoMode(from: snapshot)
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
-        updateTitlebarChromeLayout()
+        titlebar.updateLayout()
         guard demoModeSnapshot != nil else { return }
         scheduleDemoFitToPage()
     }
 
     func windowDidResize(_ notification: Notification) {
         cancelTabTransfer()
-        updateTitlebarChromeLayout()
+        titlebar.updateLayout()
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -840,13 +789,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         let sessionID = sessions[index].id
         documentStore.activateTab(sessionID: sessionID, in: windowID)
-    }
-
-    func installSidebarRecentOpenHandler(_ handler: @escaping (URL, UUID) -> Void) {
-        splitViewController.verticalTabsViewController.onOpenRecentURLRequested = { [weak self] url in
-            guard let self else { return }
-            handler(url, self.windowID)
-        }
     }
 
     func installReaderOpenURLsHandler(_ handler: @escaping ([URL], UUID) -> Void) {
@@ -1156,10 +1098,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         splitViewController.readerViewController.currentHighlightColor
     }
 
+    func refreshLanguage() {
+        if let state = appliedWindowChromeState {
+            refreshSidebarToggles(state)
+        }
+        splitViewController.readerWorkspaceViewController.refreshLanguage()
+        splitViewController.rightSidebarViewController.refreshLanguage()
+        refreshWindowTitle()
+    }
+
     func refreshThemeAppearance() {
         cancelTabTransfer()
         window?.backgroundColor = SplitViewController.splitBackgroundColor
-        sidebarToggleButton.refreshChromeColors()
+        titlebar.refreshChromeColors()
         splitViewController.refreshChromeColors()
     }
 

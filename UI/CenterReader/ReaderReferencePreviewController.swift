@@ -170,6 +170,7 @@ final class ReferencePreviewViewController: NSViewController {
     private var pages: ReferencePreviewPageWindow
     private let preview = ReferencePDFView()
     private let jump = NSButton()
+    private let drag = ReferencePreviewDragView()
     private let back = NSButton()
     private let forward = NSButton()
     private let pin = NSButton()
@@ -222,16 +223,7 @@ final class ReferencePreviewViewController: NSViewController {
         jump.wantsLayer = true
         jump.layer?.cornerRadius = 4
         jump.focusRingType = .none
-        configureHistoryButton(back, identifier: "referencePreviewBack", symbol: "chevron.left",
-                               label: L10n.text("Back", "后退"), action: #selector(goBack))
-        configureHistoryButton(forward, identifier: "referencePreviewForward", symbol: "chevron.right",
-                               label: L10n.text("Forward", "前进"), action: #selector(goForward))
-        configureHistoryButton(pin, identifier: "referencePreviewPin", symbol: "pin",
-                               label: L10n.text("Keep preview open", "保持预览打开"), action: #selector(togglePin))
-        configureHistoryButton(split, identifier: "referencePreviewSplit", symbol: "rectangle.split.2x1",
-                               label: L10n.text("Open in new split (B; Shift+B below)", "在新分栏中打开（B；Shift+B 在下方打开）"), action: #selector(splitReference))
-        configureHistoryButton(closeButton, identifier: "referencePreviewClose", symbol: "xmark",
-                               label: L10n.text("Close preview (Esc)", "关闭预览（Esc）"), action: #selector(closePreview))
+        refreshLanguage()
         preview.displayMode = .singlePageContinuous
         preview.displayBox = .cropBox
         preview.displaysPageBreaks = false
@@ -245,8 +237,6 @@ final class ReferencePreviewViewController: NSViewController {
         preview.onCancel = { [weak self] in self?.onClose?() }
         preview.onInternalLink = { [weak self] destination in self?.navigate(to: destination) }
         preview.onSplit = { [weak self] layout in self?.openSplit(layout: layout) }
-        let drag = ReferencePreviewDragView()
-        drag.toolTip = L10n.text("Drag to move preview; drag an edge to resize", "拖动以移动预览；拖动边缘以调整大小")
         for child in [preview, drag, back, forward, pin, split, jump, closeButton] {
             child.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(child)
@@ -285,8 +275,23 @@ final class ReferencePreviewViewController: NSViewController {
             preview.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             preview.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        refreshNavigationControls()
         applyTheme()
+    }
+
+    func refreshLanguage() {
+        configureHistoryButton(back, identifier: "referencePreviewBack", symbol: "chevron.left",
+                               label: L10n.text("Back", "后退"), action: #selector(goBack))
+        configureHistoryButton(forward, identifier: "referencePreviewForward", symbol: "chevron.right",
+                               label: L10n.text("Forward", "前进"), action: #selector(goForward))
+        configureHistoryButton(pin, identifier: "referencePreviewPin", symbol: "pin",
+                               label: L10n.text("Keep preview open", "保持预览打开"), action: #selector(togglePin))
+        configureHistoryButton(split, identifier: "referencePreviewSplit", symbol: "rectangle.split.2x1",
+                               label: L10n.text("Open in new split (B; Shift+B below)", "在新分栏中打开（B；Shift+B 在下方打开）"), action: #selector(splitReference))
+        configureHistoryButton(closeButton, identifier: "referencePreviewClose", symbol: "xmark",
+                               label: L10n.text("Close preview (Esc)", "关闭预览（Esc）"), action: #selector(closePreview))
+        drag.toolTip = L10n.text("Drag to move preview; drag an edge to resize", "拖动以移动预览；拖动边缘以调整大小")
+        refreshPin()
+        refreshNavigationControls()
     }
 
     private func configureHistoryButton(_ button: NSButton, identifier: String, symbol: String,
@@ -567,6 +572,10 @@ final class ReferencePreviewViewController: NSViewController {
 
     @objc private func togglePin() {
         isPinned.toggle()
+        refreshPin()
+    }
+
+    private func refreshPin() {
         pin.image = NSImage(systemSymbolName: isPinned ? "pin.fill" : "pin", accessibilityDescription: nil)
         pin.toolTip = isPinned ? L10n.text("Unpin preview", "取消固定预览") : L10n.text("Keep preview open", "保持预览打开")
         pin.setAccessibilityLabel(pin.toolTip)

@@ -207,21 +207,8 @@ final class DocumentStore {
     /// Pages / Search / Annotations leave room for the floating outline rail.
     func isOutlineSidebarVisible(in windowID: UUID) -> Bool {
         guard let workspace = windowWorkspace(for: windowID),
-              isOutlinePaneVisible(in: workspace) else { return false }
+              workspace.isRightSidebarVisible else { return false }
         return rightSidebarMode(in: windowID) == .outline
-    }
-
-    func isOutlinePaneVisible(in windowID: UUID) -> Bool {
-        guard let workspace = windowWorkspace(for: windowID) else { return false }
-        return isOutlinePaneVisible(in: workspace)
-    }
-
-    func setOutlinePaneVisible(_ isVisible: Bool, in windowID: UUID) {
-        if appConfiguration.layout.sidebarsSwapped {
-            setLeftSidebarVisible(isVisible, in: windowID)
-        } else {
-            setRightSidebarVisible(isVisible, in: windowID)
-        }
     }
 
     func sidebarWidths(in windowID: UUID) -> (left: CGFloat, right: CGFloat) {
@@ -300,14 +287,13 @@ final class DocumentStore {
 
     func createWindow(copyingFrom sourceWindowID: UUID? = nil) -> UUID {
         let source = sourceWindowID.flatMap(windowWorkspace(for:)) ?? windowWorkspaces.first ?? WindowWorkspace()
-        let sourceVisibility = sidebarVisibilityReflectingUserIntent(in: source)
         var copy = WindowWorkspace(
             sessionIDs: [],
             selectedSessionIDs: [],
             continuousReadingState: ContinuousReadingState(),
             tabPresentationMode: source.tabPresentationMode,
-            isLeftSidebarVisible: sourceVisibility.left,
-            isRightSidebarVisible: sourceVisibility.right,
+            isLeftSidebarVisible: source.isLeftSidebarVisible,
+            isRightSidebarVisible: preferredOutlineVisibility(in: source),
             rightSidebarMode: .outline,
             searchQuery: "",
             searchScope: .currentDocument,
@@ -940,19 +926,12 @@ final class DocumentStore {
 
     func setTabPresentationMode(_ mode: TabPresentationMode, in windowID: UUID) {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
-        var workspace = windowWorkspaces[index]
-        let tabsPaneShouldBeVisible = mode == .verticalSidebar
-        let tabsOnRight = appConfiguration.layout.sidebarsSwapped
-        let tabsPaneIsVisible = tabsOnRight ? workspace.isRightSidebarVisible : workspace.isLeftSidebarVisible
-        guard workspace.tabPresentationMode != mode || tabsPaneIsVisible != tabsPaneShouldBeVisible else { return }
-        workspace.tabPresentationMode = mode
-        if tabsOnRight {
-            workspace.isRightSidebarVisible = tabsPaneShouldBeVisible
-        } else {
-            workspace.isLeftSidebarVisible = tabsPaneShouldBeVisible
+        if windowWorkspaces[index].tabPresentationMode == mode {
+            if mode == .verticalSidebar { setLeftSidebarVisible(true, in: windowID) }
+            return
         }
-
-        windowWorkspaces[index] = workspace
+        windowWorkspaces[index].tabPresentationMode = mode
+        windowWorkspaces[index].isLeftSidebarVisible = mode == .verticalSidebar
         notifyChange([.tabs, .sidebarVisibility], windowIDs: [windowID])
     }
 
@@ -1205,23 +1184,10 @@ final class DocumentStore {
     }
 
     func setLeftSidebarVisible(_ isVisible: Bool, in windowID: UUID) {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
-        if !appConfiguration.layout.sidebarsSwapped {
-            setTabPresentationMode(isVisible ? .verticalSidebar : .horizontalTitlebar, in: windowID)
-            return
-        }
-        let explicitlyControlsOutline = windowWorkspaces[index].sessionIDs.isEmpty
-        let clearsAutoHiddenState = explicitlyControlsOutline &&
-            outlineAutoHiddenWindowIDs.contains(windowID)
-        let recordsEmptyWindowIntent = explicitlyControlsOutline &&
-            windowWorkspaces[index].outlineVisibilityWhileEmpty != isVisible
-        guard windowWorkspaces[index].isLeftSidebarVisible != isVisible ||
-              clearsAutoHiddenState || recordsEmptyWindowIntent else { return }
+        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
+              windowWorkspaces[index].tabPresentationMode == .verticalSidebar,
+              windowWorkspaces[index].isLeftSidebarVisible != isVisible else { return }
         windowWorkspaces[index].isLeftSidebarVisible = isVisible
-        if explicitlyControlsOutline {
-            outlineAutoHiddenWindowIDs.remove(windowID)
-            windowWorkspaces[index].outlineVisibilityWhileEmpty = isVisible
-        }
         notifyChange(.sidebarVisibility, windowIDs: [windowID])
     }
 
@@ -1231,10 +1197,6 @@ final class DocumentStore {
 
     func setRightSidebarVisible(_ isVisible: Bool, in windowID: UUID) {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
-        if appConfiguration.layout.sidebarsSwapped {
-            setTabPresentationMode(isVisible ? .verticalSidebar : .horizontalTitlebar, in: windowID)
-            return
-        }
         let explicitlyControlsOutline = windowWorkspaces[index].sessionIDs.isEmpty
         let clearsAutoHiddenState = explicitlyControlsOutline &&
             outlineAutoHiddenWindowIDs.contains(windowID)
@@ -1353,7 +1315,7 @@ final class DocumentStore {
             .sorted()
             .map { pageIndex in
                 DocumentHighlightSection(
-                    title: L10n.text("Page \(pageIndex + 1)", "第 \(pageIndex + 1) 页"),
+                    pageIndex: pageIndex,
                     highlights: grouped[pageIndex, default: []]
                         .sorted { lhs, rhs in
                             let lhsDate = lhs.createdAt ?? .distantPast
@@ -1567,30 +1529,15 @@ final class DocumentStore {
         let previousFitWidthOnOpen = appConfiguration.reader.fitWidthOnOpen
         let autoLockChanged = appConfiguration.reader.autoLockAfterFitTextWidth
             != configuration.reader.autoLockAfterFitTextWidth
-        let previousSwapped = appConfiguration.layout.sidebarsSwapped
-        let newSwapped = configuration.layout.sidebarsSwapped
-        let widthChangesOnlySwapDefaults = previousSwapped != newSwapped &&
-            appConfiguration.layout.leftSidebarWidth == configuration.layout.rightSidebarWidth &&
-            appConfiguration.layout.rightSidebarWidth == configuration.layout.leftSidebarWidth
-        let layoutWidthsChanged = !widthChangesOnlySwapDefaults && (
-            appConfiguration.layout.leftSidebarWidth != configuration.layout.leftSidebarWidth ||
+        let layoutWidthsChanged = appConfiguration.layout.leftSidebarWidth != configuration.layout.leftSidebarWidth ||
             appConfiguration.layout.rightSidebarWidth != configuration.layout.rightSidebarWidth
-        )
         appConfiguration = configuration
 
         let fitWidthChanged = previousFitWidthOnOpen != configuration.reader.fitWidthOnOpen
         let targetScaleMode: ReaderScaleMode = configuration.reader.fitWidthOnOpen ? .fitWidth : .manual
 
-        for index in windowWorkspaces.indices {
-            if previousSwapped != newSwapped {
-                let leftVisible = windowWorkspaces[index].isLeftSidebarVisible
-                windowWorkspaces[index].isLeftSidebarVisible = windowWorkspaces[index].isRightSidebarVisible
-                windowWorkspaces[index].isRightSidebarVisible = leftVisible
-                let leftWidth = windowWorkspaces[index].leftSidebarWidth
-                windowWorkspaces[index].leftSidebarWidth = windowWorkspaces[index].rightSidebarWidth
-                windowWorkspaces[index].rightSidebarWidth = leftWidth
-            }
-            if layoutWidthsChanged {
+        if layoutWidthsChanged {
+            for index in windowWorkspaces.indices {
                 windowWorkspaces[index].leftSidebarWidth = configuration.layout.leftSidebarWidth
                 windowWorkspaces[index].rightSidebarWidth = configuration.layout.rightSidebarWidth
             }
@@ -1813,12 +1760,9 @@ final class DocumentStore {
         windowWorkspaces = state.workspaceWindows
         if windowWorkspaces.isEmpty { windowWorkspaces = [WindowWorkspace()] }
         for index in windowWorkspaces.indices {
-            // Older sessions allowed hiding the document sidebar without changing
-            // tab mode. Preserve that visibility choice while keeping tabs reachable.
-            let tabsPaneIsVisible = appConfiguration.layout.sidebarsSwapped
-                ? windowWorkspaces[index].isRightSidebarVisible
-                : windowWorkspaces[index].isLeftSidebarVisible
-            windowWorkspaces[index].tabPresentationMode = tabsPaneIsVisible ? .verticalSidebar : .horizontalTitlebar
+            if windowWorkspaces[index].tabPresentationMode == .horizontalTitlebar {
+                windowWorkspaces[index].isLeftSidebarVisible = false
+            }
             for workspaceIndex in windowWorkspaces[index].workspaces.indices {
                 for groupIndex in windowWorkspaces[index].workspaces[workspaceIndex].groups.indices {
                     windowWorkspaces[index].workspaces[workspaceIndex].groups[groupIndex].zoomedPane = nil
@@ -2052,60 +1996,29 @@ final class DocumentStore {
         applyEmptyWindowSidebarPolicy(&workspace)
     }
 
-    /// M12-010: an empty window (no sessions) has nothing for the outline pane
-    /// to answer, so it auto-collapses; the tabs pane stays because it hosts the
-    /// recent-files quick entry. Runs on every workspace normalization so all
-    /// close / move / merge / restore paths converge on the same policy.
-    /// Opening the first session into an auto-collapsed window restores the pane
-    /// unless the user explicitly touched its visibility while it was empty.
+    /// Auto-collapse the outline for empty windows and restore it on first open
+    /// unless the user explicitly toggled it while the window was empty.
     private func applyEmptyWindowSidebarPolicy(_ workspace: inout WindowWorkspace) {
         if workspace.sessionIDs.isEmpty {
             if let explicitVisibility = workspace.outlineVisibilityWhileEmpty {
-                setOutlinePaneVisible(explicitVisibility, in: &workspace)
+                workspace.isRightSidebarVisible = explicitVisibility
                 return
             }
-            if isOutlinePaneVisible(in: workspace) {
-                setOutlinePaneVisible(false, in: &workspace)
+            if workspace.isRightSidebarVisible {
+                workspace.isRightSidebarVisible = false
                 outlineAutoHiddenWindowIDs.insert(workspace.id)
             }
         } else {
             if outlineAutoHiddenWindowIDs.remove(workspace.id) != nil {
-                setOutlinePaneVisible(true, in: &workspace)
+                workspace.isRightSidebarVisible = true
             }
             workspace.outlineVisibilityWhileEmpty = nil
         }
     }
 
-    private func isOutlinePaneVisible(in workspace: WindowWorkspace) -> Bool {
-        appConfiguration.layout.sidebarsSwapped
-            ? workspace.isLeftSidebarVisible
-            : workspace.isRightSidebarVisible
+    private func preferredOutlineVisibility(in workspace: WindowWorkspace) -> Bool {
+        workspace.isRightSidebarVisible || outlineAutoHiddenWindowIDs.contains(workspace.id)
     }
-
-    private func setOutlinePaneVisible(_ isVisible: Bool, in workspace: inout WindowWorkspace) {
-        if appConfiguration.layout.sidebarsSwapped {
-            workspace.isLeftSidebarVisible = isVisible
-        } else {
-            workspace.isRightSidebarVisible = isVisible
-        }
-    }
-
-    private func sidebarVisibilityReflectingUserIntent(
-        in workspace: WindowWorkspace
-    ) -> (left: Bool, right: Bool) {
-        var visibility = (
-            left: workspace.isLeftSidebarVisible,
-            right: workspace.isRightSidebarVisible
-        )
-        guard outlineAutoHiddenWindowIDs.contains(workspace.id) else { return visibility }
-        if appConfiguration.layout.sidebarsSwapped {
-            visibility.left = true
-        } else {
-            visibility.right = true
-        }
-        return visibility
-    }
-
 
     private func trimUndoStack(for sessionIndex: Int) {
         let overflow = sessions[sessionIndex].undoStack.count - Self.undoStackLimit
@@ -2384,9 +2297,7 @@ final class DocumentStore {
         let blankIDs = Set(sessions.filter(\.isBlank).map(\.id))
         var windows = windowWorkspaces
         for windowIndex in windows.indices {
-            let visibility = sidebarVisibilityReflectingUserIntent(in: windows[windowIndex])
-            windows[windowIndex].isLeftSidebarVisible = visibility.left
-            windows[windowIndex].isRightSidebarVisible = visibility.right
+            windows[windowIndex].isRightSidebarVisible = preferredOutlineVisibility(in: windows[windowIndex])
             for workspaceIndex in windows[windowIndex].workspaces.indices {
                 windows[windowIndex].workspaces[workspaceIndex].sessionIDs.removeAll { blankIDs.contains($0) }
                 windows[windowIndex].workspaces[workspaceIndex].selectedSessionIDs.subtract(blankIDs)
@@ -2513,7 +2424,7 @@ final class DocumentStore {
     func renameSession(_ title: String, for sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         guard sessions[index].isBlank == false else {
-            sessions[index].title = title.isEmpty ? L10n.text("Untitled", "未命名") : title
+            sessions[index].title = title
             notifyChange(.tabs, sessionIDs: [sessionID])
             return
         }

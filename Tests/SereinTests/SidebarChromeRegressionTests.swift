@@ -5,26 +5,231 @@ import XCTest
 
 @MainActor
 final class SidebarChromeRegressionTests: XCTestCase {
-    func testQuickOutlineClosesTheOutlinePaneAfterSwapping() throws {
-        for swapped in [false, true] {
-            let (store, controller) = try makeWindow(swapped: swapped)
-            defer { controller.close() }
-            let windowID = controller.windowID
-            let tabsWereVisible = swapped
-                ? store.isRightSidebarVisible(in: windowID)
-                : store.isLeftSidebarVisible(in: windowID)
-            XCTAssertTrue(store.isOutlinePaneVisible(in: windowID))
-
-            controller.showQuickOutline()
-
-            XCTAssertFalse(store.isOutlinePaneVisible(in: windowID))
-            XCTAssertEqual(swapped
-                ? store.isRightSidebarVisible(in: windowID)
-                : store.isLeftSidebarVisible(in: windowID), tabsWereVisible)
+    func testHiddenRightSidebarNeverShowsItsToolsDuringLeftSidebarTransitions() throws {
+        let policy = activateForKeyWindowTests()
+        defer { NSApp.setActivationPolicy(policy) }
+        var configuration = AppConfiguration.default
+        configuration.layout.paneStyle = .comfortable
+        configuration.layout.glassEnabled = true
+        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
+        _ = try store.open(documentAt: TestPDFFixtures.makeLabeledPDF(named: "hidden-outline-tools"))
+        store.setLeftSidebarVisible(false)
+        store.setRightSidebarVisible(false)
+        store.setRightSidebarMode(.annotations, in: store.defaultWindowID)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        window.makeKeyAndOrderFront(nil)
+        settle(window)
+        let chrome = try XCTUnwrap(titlebarChromeView(in: window))
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let right = split.rightSidebarViewController.view
+        let tools = try XCTUnwrap(findView(identifier: "rightSidebarModes", in: chrome))
+        let panel = try XCTUnwrap(findView(identifier: "readingPanel", in: split.view))
+        let toggle = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: chrome))
+        let red = try XCTUnwrap(window.standardWindowButton(.closeButton))
+        XCTAssertNil(window.toolbar)
+        XCTAssertEqual(toggle.convert(toggle.bounds, to: nil).midY, red.convert(red.bounds, to: nil).midY - 2, accuracy: 1)
+        XCTAssertTrue(tools.isHiddenOrHasHiddenAncestor)
+        for leftVisible in [true, false] {
+            controller.toggleDocumentSidebar()
+            settle(window, duration: 0.07)
+            XCTAssertTrue(right.visibleRect.isEmpty)
+            XCTAssertTrue(tools.isHiddenOrHasHiddenAncestor)
+            XCTAssertTrue(waitForChromeLayout(in: window))
+            XCTAssertTrue(tools.isHiddenOrHasHiddenAncestor)
+            let reader = split.readerViewController.pdfView
+            let pdfFrame = reader.convert(reader.bounds, to: nil)
+            let panelFrame = panel.convert(panel.bounds, to: nil)
+            XCTAssertEqual(store.isLeftSidebarVisible, leftVisible)
+            XCTAssertEqual(panelFrame.maxY, split.view.bounds.maxY - 4, accuracy: 1)
+            let buttonBottom = toggle.convert(toggle.bounds, to: nil).midY - TabChrome.toolbarButtonSize / 2
+            XCTAssertLessThanOrEqual(pdfFrame.maxY, buttonBottom + 1)
+            XCTAssertEqual(pdfFrame.maxY, window.contentLayoutRect.maxY, accuracy: 1)
         }
     }
 
-    func testSidebarModeMenuUsesOutlinePaneVisibilityInBothPositions() throws {
+    func testReadingPaneStyleSwitchesWithoutChangingTabPlacement() throws {
+        let (store, main) = try makeWindow()
+        defer { main.close() }
+        let window = try XCTUnwrap(main.window)
+        window.setContentSize(NSSize(width: 960, height: 540))
+        main.showWindow(nil)
+        let settings = SettingsWindowController(configuration: store.appConfiguration, documentStore: store) {
+            store.updateAppConfiguration($0)
+        }
+        defer { settings.close() }
+        settings.followReaderWindow(main)
+        settings.selectPage(.layout)
+        let content = try XCTUnwrap(settings.window?.contentView)
+        let menu = try XCTUnwrap(findView(identifier: "paneStylePopUp", in: content) as? NSPopUpButton)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let workspace = split.readerWorkspaceViewController.view
+        let panel = try XCTUnwrap(findView(identifier: "readingPanel", in: workspace))
+        let reader = split.readerViewController.pdfView
+        let controls = try XCTUnwrap(titlebarChromeView(in: window))
+        let tools = try XCTUnwrap(findView(identifier: "rightSidebarModes", in: controls))
+        let rightToggle = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: controls))
+        for placement in [TabPresentationMode.verticalSidebar, .horizontalTitlebar] {
+            store.setTabPresentationMode(placement, in: main.windowID)
+            settle(window, duration: 0.3)
+            let page = try XCTUnwrap(reader.currentPage)
+            let tabs = split.titlebarTabsController.view
+            for style in [AppConfiguration.PaneStyle.comfortable, .compact] {
+                menu.selectItem(withTitle: style == .comfortable ? "Comfortable" : "Compact")
+                XCTAssertTrue(menu.sendAction(menu.action, to: menu.target))
+                settings.sync(configuration: store.appConfiguration)
+                settle(window)
+                XCTAssertEqual(store.appConfiguration.layout.paneStyle, style)
+                XCTAssertEqual(store.tabPresentationMode(in: main.windowID), placement)
+                XCTAssertTrue(reader.currentPage === page)
+                let inset: CGFloat = style == .comfortable ? 4 : 0
+                let panelFrame = panel.convert(panel.bounds, to: nil)
+                let area = workspace.convert(workspace.bounds, to: nil)
+                XCTAssertEqual(panelFrame.minX, area.minX + inset, accuracy: 1)
+                XCTAssertEqual(panelFrame.maxX, area.maxX - inset, accuracy: 1)
+                XCTAssertEqual(panelFrame.minY, area.minY + inset, accuracy: 1)
+                let horizontal = placement == .horizontalTitlebar
+                let top = horizontal ? area.maxY - 36 : area.maxY - inset
+                XCTAssertEqual(panelFrame.maxY, top, accuracy: 1)
+                XCTAssertEqual(panel.layer?.cornerRadius, style == .comfortable ? 10 : 0)
+                XCTAssertEqual(panel.layer?.maskedCorners, [.layerMinXMinYCorner, .layerMaxXMinYCorner,
+                                                            .layerMinXMaxYCorner, .layerMaxXMaxYCorner])
+                XCTAssertNil(window.toolbar)
+                XCTAssertEqual(area.maxY - window.contentLayoutRect.maxY, 32, accuracy: 1)
+                for control in [tools, rightToggle] {
+                    XCTAssertEqual(area.maxY - control.convert(control.bounds, to: nil).midY, 18, accuracy: 0.5)
+                }
+                if horizontal {
+                    XCTAssertEqual(window.toolbarStyle, .unifiedCompact)
+                    XCTAssertEqual(window.titlebarSeparatorStyle, .none)
+                    let tab = try XCTUnwrap(findDescendant(of: DocumentTabItemView.self, in: tabs))
+                    let frame = tab.convert(tab.bounds, to: nil)
+                    XCTAssertEqual(frame.height, TabChrome.titlebarHeight, accuracy: 1)
+                    XCTAssertEqual(frame.maxY, area.maxY, accuracy: 1)
+                    XCTAssertEqual(frame.minY, window.contentLayoutRect.maxY, accuracy: 1)
+                    XCTAssertEqual(reader.convert(reader.bounds, to: nil).maxY, frame.minY - 4, accuracy: 1)
+                }
+                let material = try XCTUnwrap(findDescendant(of: ReaderWindowMaterial.self, in: split.view))
+                XCTAssertTrue(material.isHidden)
+                guard #available(macOS 26, *) else {
+                    XCTAssertNil(findView(identifier: "glassSwitch", in: content))
+                    continue
+                }
+                let toggle = try XCTUnwrap(findView(identifier: "glassSwitch", in: content) as? SettingsSwitch)
+                let vertical = split.verticalTabsViewController.view
+                let tab = try XCTUnwrap(findDescendant(of: DocumentTabItemView.self, in: horizontal ? tabs : vertical))
+                let label = try XCTUnwrap(findDescendant(of: NSTextField.self, in: tab))
+                let frames = { [panel, reader, label, tools, rightToggle].map { $0.convert($0.bounds, to: nil) } }
+                let original = frames()
+                for enabled in [true, false] {
+                    XCTAssertTrue(toggle.activate())
+                    settings.sync(configuration: store.appConfiguration)
+                    settle(window)
+                    XCTAssertEqual(store.appConfiguration.layout.glassEnabled, enabled)
+                    XCTAssertEqual(store.appConfiguration.layout.paneStyle, style)
+                    XCTAssertEqual(store.tabPresentationMode(in: main.windowID), placement)
+                    XCTAssertEqual(material.isHidden, !enabled)
+                    let glass = findDescendant(of: NSGlassEffectView.self, in: tab)
+                    XCTAssertEqual(glass != nil, enabled)
+                    let rule = try XCTUnwrap(findView(identifier: "tabSelectionIndicator", in: tab))
+                    XCTAssertEqual(rule.isHidden, enabled)
+                    if let glass {
+                        XCTAssertEqual(glass.frame.midY, tab.bounds.midY - (horizontal ? 2 : 0), accuracy: 0.5)
+                        XCTAssertEqual(glass.frame.height, 26, accuracy: 0.5)
+                    } else if horizontal {
+                        XCTAssertEqual(rule.frame.minY, 0, accuracy: 0.5)
+                        XCTAssertEqual(rule.frame.width, tab.bounds.width, accuracy: 0.5)
+                    }
+                    XCTAssertEqual(frames(), original)
+                    XCTAssertTrue(reader.currentPage === page)
+                }
+            }
+        }
+    }
+
+    func testOutlineToolsStayInTitlebarAndSelectOneMode() throws {
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        store.setTabPresentationMode(.horizontalTitlebar, in: controller.windowID)
+        let window = try XCTUnwrap(controller.window)
+        window.setContentSize(NSSize(width: 560, height: 500))
+        controller.showWindow(nil)
+        settle(window)
+        let chrome = try XCTUnwrap(titlebarChromeView(in: window))
+        let bar = try XCTUnwrap(findView(identifier: "rightSidebarModes", in: chrome))
+        let strip = try XCTUnwrap((window.contentViewController as? SplitViewController)?.titlebarTabsController.view)
+        XCTAssertFalse(bar.convert(bar.bounds, to: nil).intersects(strip.convert(strip.bounds, to: nil)))
+        let buttons = bar.subviews.compactMap { $0 as? SidebarModeButton }
+        XCTAssertEqual(buttons.count, RightSidebarMode.allCases.count)
+        for button in buttons {
+            let frame = button.convert(button.bounds, to: nil)
+            let root = try XCTUnwrap(window.contentView?.superview)
+            let point = root.convert(NSPoint(x: frame.midX, y: frame.midY), from: nil)
+            XCTAssertTrue(root.hitTest(point) === button)
+            button.performClick(nil)
+            XCTAssertEqual(store.rightSidebarMode(in: controller.windowID).rawValue, button.tag)
+            XCTAssertEqual(buttons.filter { $0.state == .on }, [button])
+        }
+    }
+
+    func testRightSidebarButtonStaysReachableInBothTabPlacements() throws {
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let root = try XCTUnwrap(window.contentView?.superview)
+        let chrome = try XCTUnwrap(titlebarChromeView(in: window))
+        let right = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: chrome) as? NSButton)
+        let left = try XCTUnwrap(documentSidebarButton(in: window))
+        window.setContentSize(NSSize(width: 900, height: 520))
+        store.updateSidebarWidths(left: 200, right: 120, in: controller.windowID)
+        controller.showWindow(nil)
+        for placement in [TabPresentationMode.verticalSidebar, .horizontalTitlebar] {
+            controller.chooseTabPresentationMode(placement)
+            settle(window, duration: 0.3)
+            XCTAssertEqual(left.isHidden, placement == .horizontalTitlebar)
+            for visible in [true, false, true] {
+                if store.isRightSidebarVisible != visible { right.performClick(nil) }
+                XCTAssertTrue(waitForChromeLayout(in: window))
+                settle(window)
+                XCTAssertEqual(store.isRightSidebarVisible, visible)
+                XCTAssertEqual(split.splitViewItems[2].isCollapsed, !visible)
+                XCTAssertEqual(store.isLeftSidebarVisible, placement == .verticalSidebar)
+                XCTAssertEqual(store.tabPresentationMode, placement)
+                let frame = right.convert(right.bounds, to: nil)
+                XCTAssertFalse(right.isHiddenOrHasHiddenAncestor)
+                XCTAssertEqual(window.frame.width - frame.maxX, 8, accuracy: 2)
+                let point = root.convert(NSPoint(x: frame.midX, y: frame.midY), from: nil)
+                XCTAssertTrue(root.hitTest(point) === right)
+                let modes = try XCTUnwrap(findView(identifier: "rightSidebarModes", in: chrome))
+                XCTAssertEqual(modes.isHiddenOrHasHiddenAncestor, !visible)
+                if visible {
+                    XCTAssertLessThanOrEqual(modes.convert(modes.bounds, to: nil).maxX, frame.minX)
+                }
+                if placement == .horizontalTitlebar {
+                    let tabs = split.titlebarTabsController.view
+                    let limit = visible ? modes.convert(modes.bounds, to: nil).minX : frame.minX
+                    XCTAssertLessThanOrEqual(tabs.convert(tabs.bounds, to: nil).maxX, limit)
+                }
+            }
+        }
+    }
+
+    func testQuickOutlineClosesOnlyTheRightSidebar() throws {
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let windowID = controller.windowID
+        let tabsWereVisible = store.isLeftSidebarVisible(in: windowID)
+        XCTAssertTrue(store.isRightSidebarVisible(in: windowID))
+
+        controller.showQuickOutline()
+
+        XCTAssertFalse(store.isRightSidebarVisible(in: windowID))
+        XCTAssertEqual(store.isLeftSidebarVisible(in: windowID), tabsWereVisible)
+    }
+
+    func testSidebarModeMenuUsesOutlinePaneVisibility() throws {
         let app = NSApplication.shared
         let previousMenu = app.mainMenu
         let previousWindowsMenu = app.windowsMenu
@@ -32,56 +237,61 @@ final class SidebarChromeRegressionTests: XCTestCase {
             app.mainMenu = previousMenu
             app.windowsMenu = previousWindowsMenu
         }
-        for swapped in [false, true] {
-            let (store, controller) = try makeWindow(swapped: swapped)
-            let delegate = AppDelegate()
-            defer {
-                NotificationCenter.default.removeObserver(delegate)
-                controller.close()
-            }
-            controller.window?.makeKeyAndOrderFront(nil)
-            delegate.installMenuForTesting(documentStore: store, controllers: [controller])
-            let item = try XCTUnwrap(findMenuItem(.toggleRightSidebarMode, in: try XCTUnwrap(app.mainMenu)))
-            store.setTabPresentationMode(.horizontalTitlebar, in: controller.windowID)
-            XCTAssertTrue(delegate.validateMenuItem(item))
-
-            store.setOutlinePaneVisible(false, in: controller.windowID)
-            XCTAssertFalse(delegate.validateMenuItem(item))
-            if swapped { store.setRightSidebarVisible(true, in: controller.windowID) }
-            else { store.setLeftSidebarVisible(true, in: controller.windowID) }
-            XCTAssertFalse(delegate.validateMenuItem(item))
+        let (store, controller) = try makeWindow()
+        let delegate = AppDelegate()
+        defer {
+            NotificationCenter.default.removeObserver(delegate)
+            controller.close()
         }
+        controller.window?.makeKeyAndOrderFront(nil)
+        delegate.installMenuForTesting(documentStore: store, controllers: [controller])
+        let menu = try XCTUnwrap(app.mainMenu)
+        let item = try XCTUnwrap(findMenuItem(.toggleRightSidebarMode, in: menu))
+        let left = try XCTUnwrap(findMenuItem(.toggleLeftSidebar, in: menu))
+        let right = try XCTUnwrap(findMenuItem(.toggleRightSidebar, in: menu))
+        XCTAssertTrue(delegate.validateMenuItem(left))
+        let action = try XCTUnwrap(left.action)
+        XCTAssertTrue(app.sendAction(action, to: left.target, from: left))
+        XCTAssertFalse(store.isLeftSidebarVisible)
+        XCTAssertEqual(store.tabPresentationMode, .verticalSidebar)
+        XCTAssertTrue(app.sendAction(action, to: left.target, from: left))
+        XCTAssertTrue(store.isLeftSidebarVisible)
+        store.setTabPresentationMode(.horizontalTitlebar, in: controller.windowID)
+        XCTAssertFalse(delegate.validateMenuItem(left))
+        XCTAssertTrue(delegate.validateMenuItem(right))
+        XCTAssertTrue(delegate.validateMenuItem(item))
+
+        store.setRightSidebarVisible(false, in: controller.windowID)
+        XCTAssertFalse(delegate.validateMenuItem(item))
+        store.setLeftSidebarVisible(true, in: controller.windowID)
+        XCTAssertFalse(delegate.validateMenuItem(item))
     }
 
     func testAnnotationPreviewSuppressionUsesTheVisibleAnnotationsPane() throws {
-        for swapped in [false, true] {
-            let (store, controller) = try makeWindow(swapped: swapped)
-            defer { controller.close() }
-            let sessionID = try XCTUnwrap(store.activeSessionID(in: controller.windowID))
-            let document = try store.pdfDocument(for: sessionID)
-            let page = try XCTUnwrap(document.page(at: 0))
-            let annotation = PDFAnnotation(bounds: NSRect(x: 30, y: 100, width: 80, height: 18),
-                                           forType: .highlight, withProperties: nil)
-            annotation.userName = UUID().uuidString
-            annotation.color = HighlightColor.pink.nsColor
-            annotation.contents = "Comment"
-            page.addAnnotation(annotation)
-            store.noteHighlightsAdded([HighlightAnnotationRecord(pageIndex: 0, annotation: annotation)],
-                                      for: sessionID)
-            store.setRightSidebarMode(.annotations, in: controller.windowID)
-            let split = try XCTUnwrap(controller.window?.contentViewController as? SplitViewController)
-            let groupID = try XCTUnwrap(store.annotationGroups(for: sessionID).first?.groupID)
-            split.rightSidebarViewController.annotationsViewController.reveal(groupID: groupID, focusEditor: false)
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let sessionID = try XCTUnwrap(store.activeSessionID(in: controller.windowID))
+        let document = try store.pdfDocument(for: sessionID)
+        let page = try XCTUnwrap(document.page(at: 0))
+        let annotation = PDFAnnotation(bounds: NSRect(x: 30, y: 100, width: 80, height: 18),
+                                       forType: .highlight, withProperties: nil)
+        annotation.userName = UUID().uuidString
+        annotation.color = HighlightColor.pink.nsColor
+        annotation.contents = "Comment"
+        page.addAnnotation(annotation)
+        store.noteHighlightsAdded([HighlightAnnotationRecord(pageIndex: 0, annotation: annotation)],
+                                  for: sessionID)
+        store.setRightSidebarMode(.annotations, in: controller.windowID)
+        let split = try XCTUnwrap(controller.window?.contentViewController as? SplitViewController)
+        let groupID = try XCTUnwrap(store.annotationGroups(for: sessionID).first?.groupID)
+        split.rightSidebarViewController.annotationsViewController.reveal(groupID: groupID, focusEditor: false)
 
-            if swapped { store.setRightSidebarVisible(false, in: controller.windowID) }
-            else { store.setLeftSidebarVisible(false, in: controller.windowID) }
-            XCTAssertEqual(split.readerViewController.shouldSuppressAnnotationPreview?(groupID), true)
+        store.setLeftSidebarVisible(false, in: controller.windowID)
+        XCTAssertEqual(split.readerViewController.shouldSuppressAnnotationPreview?(groupID), true)
 
-            store.setOutlinePaneVisible(false, in: controller.windowID)
-            if swapped { store.setRightSidebarVisible(true, in: controller.windowID) }
-            else { store.setLeftSidebarVisible(true, in: controller.windowID) }
-            XCTAssertEqual(split.readerViewController.shouldSuppressAnnotationPreview?(groupID), false)
-        }
+        store.setRightSidebarVisible(false, in: controller.windowID)
+        store.setLeftSidebarVisible(true, in: controller.windowID)
+        XCTAssertEqual(split.readerViewController.shouldSuppressAnnotationPreview?(groupID), false)
     }
 
     func testHorizontalTabsRemainAttachedWhenWindowShrinksAndTabsChange() throws {
@@ -104,9 +314,11 @@ final class SidebarChromeRegressionTests: XCTestCase {
             XCTAssertTrue(tabs.view.window === window,
                           "Window width \(window.frame.width), strip \(tabs.preferredContentSize.width)")
             XCTAssertLessThan(tabs.preferredContentSize.width, window.frame.width)
-            XCTAssertNil(window.toolbar)
+            XCTAssertEqual(window.toolbarStyle, .unifiedCompact)
+            let reader = split.readerWorkspaceViewController.view
+            let readerFrame = reader.convert(reader.bounds, to: nil)
             if width == 1100 {
-                XCTAssertGreaterThan(tabs.preferredContentSize.width, 760)
+                XCTAssertGreaterThan(tabs.preferredContentSize.width, readerFrame.width / 2)
             }
             let stripFrame = tabs.view.convert(tabs.view.bounds, to: nil)
             let trafficLightEdge = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
@@ -114,16 +326,19 @@ final class SidebarChromeRegressionTests: XCTestCase {
                 .map { $0.convert($0.bounds, to: nil).maxX }
                 .max() ?? 0
             XCTAssertGreaterThan(stripFrame.minX, trafficLightEdge)
+            XCTAssertLessThanOrEqual(stripFrame.maxX, readerFrame.maxX + 0.5)
             XCTAssertLessThanOrEqual(stripFrame.maxX, window.frame.width)
             XCTAssertEqual(tabs.view.layer?.borderWidth ?? 0, 0)
             XCTAssertEqual(tabs.view.frame.width, tabs.preferredContentSize.width, accuracy: 0.5)
             let chrome = try XCTUnwrap(titlebarChromeView(in: window))
             XCTAssertTrue(tabs.view.isDescendant(of: chrome))
-            XCTAssertLessThanOrEqual((window.contentView?.bounds.maxY ?? 0) - window.contentLayoutRect.maxY, 36)
+            XCTAssertLessThanOrEqual((window.contentView?.bounds.maxY ?? 0) - window.contentLayoutRect.maxY, TabChrome.titlebarHeight + 1)
             let pdfView = split.readerViewController.pdfView
             let pdfFrame = pdfView.convert(pdfView.bounds, to: nil)
-            let button = try XCTUnwrap(documentSidebarButton(in: window))
-            XCTAssertLessThan(pdfFrame.maxY, stripFrame.minY)
+            XCTAssertTrue(try XCTUnwrap(documentSidebarButton(in: window)).isHidden)
+            let button = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: chrome))
+            XCTAssertLessThanOrEqual(stripFrame.maxX, button.convert(button.bounds, to: nil).minX)
+            XCTAssertEqual(pdfFrame.maxY, stripFrame.minY - 4, accuracy: 1)
             XCTAssertLessThan(pdfFrame.maxY, button.convert(button.bounds, to: nil).minY)
         }
         _ = store.newBlankTab()
@@ -131,77 +346,68 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertTrue(tabs.view.window === window)
     }
 
-    func testToolbarButtonTogglesDocumentSidebarInEitherPositionAndKeepsWindowLayoutStable() throws {
-        for swapped in [false, true] {
-            let (store, controller) = try makeWindow(swapped: swapped)
-            defer { controller.close() }
-            controller.showWindow(nil)
-            let window = try XCTUnwrap(controller.window)
-            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
-            window.setContentSize(NSSize(width: 560, height: 500))
-            settle(window)
-            let chrome = try XCTUnwrap(titlebarChromeView(in: window))
-            let button = try XCTUnwrap(documentSidebarButton(in: window))
-            XCTAssertNil(window.toolbar)
-            XCTAssertEqual(button.identifier?.rawValue, "toggleDocumentSidebar")
-            XCTAssertEqual(button.frame.size.width, 28, accuracy: 0.5)
-            // AppKit constraints measure content alignment, excluding button ornamentation.
-            XCTAssertEqual(button.alignmentRect(forFrame: button.frame).height, 26, accuracy: 0.5)
+    func testToolbarButtonTogglesDocumentSidebarAndKeepsWindowLayoutStable() throws {
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        controller.showWindow(nil)
+        let window = try XCTUnwrap(controller.window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        window.setContentSize(NSSize(width: 560, height: 500))
+        settle(window)
+        let chrome = try XCTUnwrap(titlebarChromeView(in: window))
+        let button = try XCTUnwrap(documentSidebarButton(in: window))
+        XCTAssertEqual(window.toolbarStyle, .unifiedCompact)
+        XCTAssertEqual(button.identifier?.rawValue, "toggleDocumentSidebar")
+        XCTAssertEqual(button.frame.size.width, 28, accuracy: 0.5)
+        // AppKit constraints measure content alignment, excluding button ornamentation.
+        XCTAssertEqual(button.alignmentRect(forFrame: button.frame).height, 28, accuracy: 0.5)
+        XCTAssertTrue(button.isDescendant(of: chrome))
+        XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
+        let buttonFrame = button.convert(button.bounds, to: nil)
+        let contentHeight = window.contentLayoutRect.height
+        let windowID = controller.windowID
+        let initiallyVisible = store.isLeftSidebarVisible(in: windowID)
+
+        for expectedVisible in [!initiallyVisible, initiallyVisible] {
+            button.performClick(nil)
+            settle(window, duration: 0.25)
+            XCTAssertEqual(store.isLeftSidebarVisible(in: windowID), expectedVisible)
+            XCTAssertEqual(store.tabPresentationMode(in: windowID), .verticalSidebar)
+            XCTAssertEqual(button.convert(button.bounds, to: nil).minX, buttonFrame.minX, accuracy: 0.5)
+            XCTAssertEqual(button.convert(button.bounds, to: nil).minY, buttonFrame.minY, accuracy: 0.5)
+            XCTAssertEqual(window.contentLayoutRect.height, contentHeight, accuracy: 0.5)
+            let contentTop = split.splitView.convert(split.splitView.bounds, to: nil).maxY
+            XCTAssertEqual(contentTop, window.contentView?.bounds.maxY ?? 0, accuracy: 0.5)
+            XCTAssertTrue(split.titlebarTabsController.view.isHidden)
+            XCTAssertEqual(split.splitViewItems[0].isCollapsed, !expectedVisible)
+            let pdfView = split.readerViewController.pdfView
+            let pdfTop = pdfView.convert(pdfView.bounds, to: nil).maxY
+            if expectedVisible && store.isRightSidebarVisible {
+                XCTAssertEqual(pdfTop, contentTop, accuracy: 1)
+            } else {
+                XCTAssertLessThanOrEqual(pdfTop, buttonFrame.minY + 1)
+                XCTAssertGreaterThanOrEqual(pdfTop, window.contentLayoutRect.maxY)
+            }
+            XCTAssertLessThanOrEqual((window.contentView?.bounds.maxY ?? 0) - window.contentLayoutRect.maxY, TabChrome.titlebarHeight + 1)
             XCTAssertTrue(button.isDescendant(of: chrome))
             XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
-            let buttonFrame = button.convert(button.bounds, to: nil)
-            let contentHeight = window.contentLayoutRect.height
-            let windowID = controller.windowID
-            let initiallyVisible = swapped
-                ? store.isRightSidebarVisible(in: windowID)
-                : store.isLeftSidebarVisible(in: windowID)
-
-            for expectedVisible in [!initiallyVisible, initiallyVisible] {
-                button.performClick(nil)
-                settle(window, duration: 0.25)
-                XCTAssertEqual(swapped
-                    ? store.isRightSidebarVisible(in: windowID)
-                    : store.isLeftSidebarVisible(in: windowID), expectedVisible)
-                XCTAssertEqual(store.tabPresentationMode(in: windowID),
-                               expectedVisible ? .verticalSidebar : .horizontalTitlebar)
-                XCTAssertEqual(button.convert(button.bounds, to: nil).minX, buttonFrame.minX, accuracy: 0.5)
-                XCTAssertEqual(button.convert(button.bounds, to: nil).minY, buttonFrame.minY, accuracy: 0.5)
-                XCTAssertEqual(window.contentLayoutRect.height, contentHeight, accuracy: 0.5)
-                let contentTop = split.splitView.convert(split.splitView.bounds, to: nil).maxY
-                if expectedVisible {
-                    XCTAssertEqual(contentTop, window.contentView?.bounds.maxY ?? 0, accuracy: 0.5)
-                } else {
-                    XCTAssertEqual(contentTop, window.contentLayoutRect.maxY, accuracy: 0.5)
-                    let pdfView = split.readerViewController.pdfView
-                    let pdfTop = pdfView.convert(pdfView.bounds, to: nil).maxY
-                    let tabsView = split.titlebarTabsController.view
-                    XCTAssertLessThan(pdfTop, tabsView.convert(tabsView.bounds, to: nil).minY)
-                    XCTAssertLessThan(pdfTop, button.convert(button.bounds, to: nil).minY)
-                }
-                XCTAssertLessThanOrEqual((window.contentView?.bounds.maxY ?? 0) - window.contentLayoutRect.maxY, 36)
-                XCTAssertTrue(button.isDescendant(of: chrome))
-                XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
-            }
         }
     }
 
 
     func testHiddenWindowAppliesDocumentSidebarVisibilityImmediately() throws {
-        for swapped in [false, true] {
-            let (store, controller) = try makeWindow(swapped: swapped)
-            defer { controller.close() }
-            let window = try XCTUnwrap(controller.window)
-            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
-            let tabsItem = try XCTUnwrap(split.splitViewItems.first {
-                $0.viewController === split.verticalTabsViewController
-            })
-            XCTAssertFalse(window.isVisible)
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let tabsItem = try XCTUnwrap(split.splitViewItems.first {
+            $0.viewController === split.verticalTabsViewController
+        })
+        XCTAssertFalse(window.isVisible)
 
-            for visible in [false, true] {
-                if swapped { store.setRightSidebarVisible(visible, in: controller.windowID) }
-                else { store.setLeftSidebarVisible(visible, in: controller.windowID) }
-                XCTAssertEqual(tabsItem.isCollapsed, !visible)
-            }
+        for visible in [false, true] {
+            store.setLeftSidebarVisible(visible, in: controller.windowID)
+            XCTAssertEqual(tabsItem.isCollapsed, !visible)
         }
     }
 
@@ -216,99 +422,156 @@ final class SidebarChromeRegressionTests: XCTestCase {
         settingsWindow.isReleasedWhenClosed = false
         defer { settingsWindow.close() }
 
-        for swapped in [false, true] {
-            let (store, controller) = try makeWindow(swapped: swapped)
-            defer { controller.close() }
-            let window = try XCTUnwrap(controller.window)
-            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
-            let tabsItem = try XCTUnwrap(split.splitViewItems.first {
-                $0.viewController === split.verticalTabsViewController
-            })
-            let tabOverlay = { window.childWindows?.first { $0.identifier?.rawValue == "tabPresentationTransfer" } }
-            let tabsStrip = split.titlebarTabsController.view
-            window.makeKeyAndOrderFront(nil)
-            settle(window)
-            XCTAssertTrue(window.isKeyWindow)
-            controller.chooseTabPresentationMode(.horizontalTitlebar)
-            let foregroundOverlay = try XCTUnwrap(tabOverlay())
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let tabsItem = try XCTUnwrap(split.splitViewItems.first {
+            $0.viewController === split.verticalTabsViewController
+        })
+        let tabOverlay = { window.childWindows?.first { $0.identifier?.rawValue == "tabPresentationTransfer" } }
+        let tabsStrip = split.titlebarTabsController.view
+        window.makeKeyAndOrderFront(nil)
+        settle(window)
+        XCTAssertTrue(window.isKeyWindow)
+        controller.chooseTabPresentationMode(.horizontalTitlebar)
+        let foregroundOverlay = try XCTUnwrap(tabOverlay())
 
-            // Settings can open while the reader is already between placements.
-            settingsWindow.makeKeyAndOrderFront(nil)
-            XCTAssertTrue(app.keyWindow === settingsWindow)
-            XCTAssertTrue(window.isVisible)
-            XCTAssertNil(foregroundOverlay.parent)
+        // Settings can open while the reader is already between placements.
+        settingsWindow.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(app.keyWindow === settingsWindow)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertNil(foregroundOverlay.parent)
+        XCTAssertEqual(tabsStrip.alphaValue, 1)
+
+        for mode in [TabPresentationMode.verticalSidebar, .horizontalTitlebar, .verticalSidebar] {
+            controller.chooseTabPresentationMode(mode)
+
+            XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), mode)
+            XCTAssertEqual(tabsItem.isCollapsed, mode == .horizontalTitlebar)
+            XCTAssertEqual(tabsStrip.isHidden, mode == .verticalSidebar)
             XCTAssertEqual(tabsStrip.alphaValue, 1)
-
-            for mode in [TabPresentationMode.verticalSidebar, .horizontalTitlebar, .verticalSidebar] {
-                controller.chooseTabPresentationMode(mode)
-
-                XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), mode)
-                XCTAssertEqual(tabsItem.isCollapsed, mode == .horizontalTitlebar)
-                XCTAssertEqual(tabsStrip.isHidden, mode == .verticalSidebar)
-                XCTAssertEqual(tabsStrip.alphaValue, 1)
-                XCTAssertFalse(split.isApplyingSidebarLayout)
-                XCTAssertNil(tabOverlay())
-                XCTAssertTrue(app.keyWindow === settingsWindow)
-            }
-            settle(window, duration: 0.3)
-            XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), .verticalSidebar)
-            XCTAssertFalse(tabsItem.isCollapsed)
-            XCTAssertTrue(tabsStrip.isHidden)
+            XCTAssertFalse(split.isApplyingSidebarLayout)
             XCTAssertNil(tabOverlay())
+            XCTAssertTrue(app.keyWindow === settingsWindow)
         }
+        settle(window, duration: 0.3)
+        XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), .verticalSidebar)
+        XCTAssertFalse(tabsItem.isCollapsed)
+        XCTAssertTrue(tabsStrip.isHidden)
+        XCTAssertNil(tabOverlay())
     }
 
     func testRepeatedDocumentSidebarClicksSettleAtLatestStateWithoutChangingPreferredWidths() throws {
         let previousPolicy = activateForKeyWindowTests()
         defer { NSApp.setActivationPolicy(previousPolicy) }
-        for swapped in [false, true] {
-            let (store, controller) = try makeWindow(swapped: swapped)
-            defer { controller.close() }
-            let window = try XCTUnwrap(controller.window)
-            window.setContentSize(NSSize(width: 1200, height: 700))
-            controller.showWindow(nil)
-            window.makeKeyAndOrderFront(nil)
-            settle(window)
-            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
-            let button = try XCTUnwrap(documentSidebarButton(in: window))
-            let buttonFrame = button.convert(button.bounds, to: nil)
-            let widths = store.sidebarWidths(in: controller.windowID)
-            let tabsItem = try XCTUnwrap(split.splitViewItems.first {
-                $0.viewController === split.verticalTabsViewController
-            })
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        window.setContentSize(NSSize(width: 1200, height: 700))
+        controller.showWindow(nil)
+        window.makeKeyAndOrderFront(nil)
+        settle(window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let button = try XCTUnwrap(documentSidebarButton(in: window))
+        let buttonFrame = button.convert(button.bounds, to: nil)
+        let widths = store.sidebarWidths(in: controller.windowID)
+        let tabsItem = try XCTUnwrap(split.splitViewItems.first {
+            $0.viewController === split.verticalTabsViewController
+        })
 
-            button.performClick(nil)
-            settle(window, duration: 0.03)
-            let pdfID = "pdf:" + (try XCTUnwrap(store.sessions(in: controller.windowID).first)).id.uuidString
-            let oldTarget = try XCTUnwrap(controller.testingTabTransferTargetFrames[pdfID])
-            // These requests arrive before the first collapse completes. The last
-            // request must survive rather than being dropped by the layout guard.
-            button.performClick(nil)
-            let reversedSource = try XCTUnwrap(controller.testingTabTransferSourceFrames[pdfID])
-            XCTAssertGreaterThan(hypot(reversedSource.midX - oldTarget.midX, reversedSource.midY - oldTarget.midY), 4)
-            for _ in 0..<2 { button.performClick(nil) }
-            XCTAssertEqual(store.sidebarWidths(in: controller.windowID).left, widths.left)
-            XCTAssertEqual(store.sidebarWidths(in: controller.windowID).right, widths.right)
-            settle(window, duration: 0.5)
+        button.performClick(nil)
+        settle(window, duration: 0.03)
+        XCTAssertTrue(controller.testingTabTransferTargetFrames.isEmpty)
+        XCTAssertTrue(split.titlebarTabsController.view.isHidden)
+        button.performClick(nil)
+        for _ in 0..<2 { button.performClick(nil) }
+        XCTAssertEqual(store.sidebarWidths(in: controller.windowID).left, widths.left)
+        XCTAssertEqual(store.sidebarWidths(in: controller.windowID).right, widths.right)
+        settle(window, duration: 0.5)
 
-            XCTAssertFalse(tabsItem.isCollapsed)
-            XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), .verticalSidebar)
-            XCTAssertEqual(store.sidebarWidths(in: controller.windowID).left, widths.left)
-            XCTAssertEqual(store.sidebarWidths(in: controller.windowID).right, widths.right)
-            XCTAssertEqual(button.convert(button.bounds, to: nil).minX, buttonFrame.minX, accuracy: 0.5)
-            XCTAssertEqual(button.convert(button.bounds, to: nil).minY, buttonFrame.minY, accuracy: 0.5)
-            let tabsFrame = split.verticalTabsViewController.view.convert(
-                split.verticalTabsViewController.view.bounds, to: split.view
-            )
-            let readerFrame = split.readerWorkspaceViewController.view.convert(
-                split.readerWorkspaceViewController.view.bounds, to: split.view
-            )
-            XCTAssertLessThanOrEqual(tabsFrame.intersection(readerFrame).width, 1)
+        XCTAssertFalse(tabsItem.isCollapsed)
+        XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), .verticalSidebar)
+        XCTAssertEqual(store.sidebarWidths(in: controller.windowID).left, widths.left)
+        XCTAssertEqual(store.sidebarWidths(in: controller.windowID).right, widths.right)
+        XCTAssertEqual(button.convert(button.bounds, to: nil).minX, buttonFrame.minX, accuracy: 0.5)
+        XCTAssertEqual(button.convert(button.bounds, to: nil).minY, buttonFrame.minY, accuracy: 0.5)
+        let tabsFrame = split.verticalTabsViewController.view.convert(
+            split.verticalTabsViewController.view.bounds, to: split.view
+        )
+        let readerFrame = split.readerWorkspaceViewController.view.convert(
+            split.readerWorkspaceViewController.view.bounds, to: split.view
+        )
+        XCTAssertLessThanOrEqual(tabsFrame.intersection(readerFrame).width, 1)
+    }
+
+    func testInterruptedSidebarExpansionReversesAndReopensAtPreferredWidth() throws {
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Requires sidebar animation")
+        let previousPolicy = activateForKeyWindowTests()
+        defer { NSApp.setActivationPolicy(previousPolicy) }
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        window.setContentSize(NSSize(width: 1100, height: 650))
+        window.makeKeyAndOrderFront(nil)
+        settle(window)
+        let sidebar = split.rightSidebarViewController.view
+        let originalWidth = sidebar.bounds.width
+        let chrome = try XCTUnwrap(titlebarChromeView(in: window))
+        let tools = try XCTUnwrap(findView(identifier: "rightSidebarModes", in: chrome))
+        let toggle = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: chrome))
+        let toolsInset = tools.convert(tools.bounds, to: sidebar).minX
+        func checkAlignment(line: UInt = #line) {
+            XCTAssertTrue(tools.isDescendant(of: chrome), line: line)
+            XCTAssertEqual(tools.convert(tools.bounds, to: sidebar).minX, toolsInset, accuracy: 1, line: line)
+            let visible = tools.convert(tools.visibleRect, to: chrome)
+            XCTAssertFalse(visible.intersects(toggle.convert(toggle.bounds, to: chrome)), line: line)
         }
+        let item = split.splitViewItems[2]
+        controller.toggleRightSidebar()
+        XCTAssertTrue(waitForChromeLayout(in: window))
+        controller.toggleRightSidebar()
+        settle(window, duration: 0.13)
+        checkAlignment()
+        XCTAssertFalse(item.isCollapsed)
+        controller.toggleRightSidebar()
+        XCTAssertTrue(item.isCollapsed)
+        settle(window, duration: 0.05)
+        checkAlignment()
+        XCTAssertTrue(waitForChromeLayout(in: window))
+        controller.toggleRightSidebar()
+        settle(window, duration: 0.05)
+        XCTAssertEqual(sidebar.bounds.width, originalWidth, accuracy: 1)
+        checkAlignment()
+        XCTAssertTrue(waitForChromeLayout(in: window))
+        XCTAssertEqual(sidebar.bounds.width, originalWidth, accuracy: 1)
+        checkAlignment()
+        XCTAssertEqual(item.minimumThickness, store.appConfiguration.layout.rightSidebarMinWidth)
+    }
+
+    func testReversingExplicitTabPlacementContinuesFromCurrentPosition() throws {
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Requires tab animation")
+        let previousPolicy = activateForKeyWindowTests()
+        defer { NSApp.setActivationPolicy(previousPolicy) }
+        let (store, controller) = try makeWindow()
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        window.makeKeyAndOrderFront(nil)
+        settle(window)
+        let pdfID = "pdf:" + (try XCTUnwrap(store.activeSessionID(in: controller.windowID))).uuidString
+        controller.chooseTabPresentationMode(.horizontalTitlebar)
+        settle(window, duration: 0.03)
+        let oldTarget = try XCTUnwrap(controller.testingTabTransferTargetFrames[pdfID])
+        controller.chooseTabPresentationMode(.verticalSidebar)
+        let reversedSource = try XCTUnwrap(controller.testingTabTransferSourceFrames[pdfID])
+        XCTAssertGreaterThan(hypot(reversedSource.midX - oldTarget.midX, reversedSource.midY - oldTarget.midY), 4)
+        XCTAssertTrue(waitForChromeLayout(in: window))
+        XCTAssertTrue(store.isLeftSidebarVisible)
     }
 
     func testToolbarButtonOnlyChangesItsOwnWindow() throws {
-        let (store, first) = try makeWindow(swapped: false)
+        let (store, first) = try makeWindow()
         let secondID = store.createWindow(copyingFrom: first.windowID)
         let second = MainWindowController(documentStore: store, windowID: secondID)
         defer { second.close(); first.close() }
@@ -324,7 +587,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
 
     func testSettingsTabPlacementFollowsTheReaderAndUpdatesItsSidebar() throws {
         _ = NSApplication.shared
-        var configuration = AppConfiguration.default
+        let configuration = AppConfiguration.default
         let persistence = TestInMemoryDocumentStorePersistence()
         let store = makeIsolatedDocumentStore(appConfiguration: configuration, persistence: persistence)
         let firstID = store.defaultWindowID
@@ -386,33 +649,29 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertEqual(savedWindows.first { $0.id == firstID }?.tabPresentationMode, .horizontalTitlebar)
         XCTAssertEqual(savedWindows.first { $0.id == secondID }?.tabPresentationMode, .verticalSidebar)
 
-        sidebarToggle.performClick(nil)
+        XCTAssertTrue(sidebarToggle.isHidden)
+        sidebar.performClick(nil)
         XCTAssertFalse(sidebarItem.isCollapsed)
+        XCTAssertFalse(sidebarToggle.isHidden)
         XCTAssertTrue(split.titlebarTabsController.view.isHidden)
         assertPlacement(.verticalSidebar)
-        store.setTabPresentationMode(.horizontalTitlebar, in: firstID)
+        sidebarToggle.performClick(nil)
+        XCTAssertTrue(sidebarItem.isCollapsed)
+        XCTAssertTrue(split.titlebarTabsController.view.isHidden)
+        assertPlacement(.verticalSidebar)
+        titlebar.performClick(nil)
         assertPlacement(.horizontalTitlebar)
         settings.followReaderWindow(second)
         assertPlacement(.verticalSidebar)
-
-        configuration.layout.sidebarsSwapped = true
-        store.updateAppConfiguration(configuration)
-        settings.sync(configuration: configuration)
+        store.setRightSidebarVisible(false, in: firstID)
+        store.setLeftSidebarVisible(false, in: secondID)
         assertPlacement(.verticalSidebar)
-        XCTAssertEqual(store.tabPresentationMode(in: firstID), .horizontalTitlebar)
-        XCTAssertFalse(store.isRightSidebarVisible(in: firstID))
-        XCTAssertTrue(store.isRightSidebarVisible(in: secondID))
-
-        store.setRightSidebarVisible(false, in: secondID)
-        assertPlacement(.horizontalTitlebar)
-        store.setRightSidebarVisible(true, in: firstID)
-        assertPlacement(.horizontalTitlebar)
         store.closeWindow(id: secondID)
         assertPlacement(nil)
-        sidebar.performClick(nil)
-        XCTAssertEqual(store.tabPresentationMode(in: secondID), .horizontalTitlebar)
+        titlebar.performClick(nil)
+        XCTAssertEqual(store.tabPresentationMode(in: secondID), .verticalSidebar)
         settings.followReaderWindow(first)
-        assertPlacement(.verticalSidebar)
+        assertPlacement(.horizontalTitlebar)
         settings.followReaderWindow(nil)
         assertPlacement(nil)
         XCTAssertEqual(configurationPublications, 0)
@@ -422,7 +681,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             throw XCTSkip("Tab transfer is disabled when Reduce Motion is enabled")
         }
-        let (store, controller) = try makeWindow(swapped: false)
+        let (store, controller) = try makeWindow()
         let previousPolicy = activateForKeyWindowTests()
         defer { NSApp.setActivationPolicy(previousPolicy) }
         defer { controller.close() }
@@ -445,7 +704,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
             XCTAssertTrue(window.makeFirstResponder(split.readerViewController.pdfView))
             let keyWindow = NSApp.keyWindow
             let responder = window.firstResponder
-            button.performClick(nil)
+            controller.chooseTabPresentationMode(mode)
             let overlay = try XCTUnwrap(window.childWindows?.first {
                 $0.identifier?.rawValue == "tabPresentationTransfer"
             })
@@ -571,9 +830,19 @@ final class SidebarChromeRegressionTests: XCTestCase {
             XCTAssertTrue(reader.testingIsAnimatingChromeSizeChange)
             XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, position)
             XCTAssertEqual(reader.pdfView.scaleFactor, scale, accuracy: 0.001)
+            let clip = try XCTUnwrap(reader.pdfView.documentView?.superview as? NSClipView)
+            let preview = try XCTUnwrap(clip.layer).sublayerTransform
+            XCTAssertEqual(preview.m11, preview.m22, accuracy: 0.001)
+            if mode == .fitHeight {
+                XCTAssertEqual(preview.m11, 1, accuracy: 0.001)
+            } else {
+                XCTAssertLessThan(preview.m11, 0.9)
+                XCTAssertGreaterThan(preview.m11, 0.7)
+            }
             reader.view.frame.size.width = 800
             reader.reflowForContainerSizeChange(completesChromeAnimation: true)
             XCTAssertFalse(reader.testingIsAnimatingChromeSizeChange)
+            XCTAssertTrue(CATransform3DIsIdentity(try XCTUnwrap(clip.layer).sublayerTransform))
 
             let restoredAnchor = reader.pdfView.convert(
                 NSPoint(x: reader.pdfView.bounds.midX, y: reader.pdfView.bounds.midY), to: page
@@ -629,12 +898,8 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let button = try XCTUnwrap(documentSidebarButton(in: window))
 
         button.performClick(nil)
-        // The sidebar toggle now runs as a tab-presentation transfer: chrome
-        // layout settles synchronously while the overlay animates above it,
-        // so the reader's resized position is final before the Space switch.
-        XCTAssertNotNil(window.childWindows?.first {
-            $0.identifier?.rawValue == "tabPresentationTransfer"
-        })
+        XCTAssertTrue(split.isApplyingSidebarLayout)
+        XCTAssertTrue(split.titlebarTabsController.view.isHidden)
         controller.flushPendingReadingPositions()
         let originalPosition = store.session(for: original.id)?.lastReadPosition
         store.activateWorkspace(splitSpace, in: windowID)
@@ -672,11 +937,9 @@ final class SidebarChromeRegressionTests: XCTestCase {
         })
     }
 
-    private func makeWindow(swapped: Bool) throws -> (DocumentStore, MainWindowController) {
+    private func makeWindow() throws -> (DocumentStore, MainWindowController) {
         _ = NSApplication.shared
-        var configuration = AppConfiguration.default
-        configuration.layout.sidebarsSwapped = swapped
-        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
+        let store = makeIsolatedDocumentStore()
         _ = try store.open(documentAt: TestPDFFixtures.makeLabeledPDF(named: "sidebar-regression"))
         let controller = MainWindowController(documentStore: store)
         controller.window?.layoutIfNeeded()

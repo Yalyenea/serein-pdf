@@ -6,7 +6,7 @@
 
 1. 左栏只回答"正在看哪些文档"、右栏只回答"当前文档结构"、中栏只回答"阅读本身"。
 2. tab 形态可切换,垂直与水平模式共享同一套文档模型。
-3. 文档侧栏与水平 tabs 互斥；水平模式保留独立实色标题栏区，垂直模式收起该区域，让 PDF 上移。
+3. 每个窗口独立选择垂直或水平标签，收起侧栏保留标签方向。
 4. 视觉极简扁平紧凑,避免厚重装饰、强阴影、松散间距。
 5. 高频操作键盘驱动。
 6. 不引入 fallback、兜底逻辑、不必要兼容层。
@@ -15,7 +15,7 @@
 
 ### 2.1 V1 涵盖
 
-文档管理 / 空白标签页 / PDF 库文件夹 / 阅读(单页·双页·书籍、适应宽度、缩放、翻页、鼠标跟随聚焦)/ PDF 外部编译热重载 / 多 PDF 连续阅读 / 当前 PDF 路径复制 / 当前页复制为图片 / 选区文字、当前页图片与当前 PDF 发送到 Codex / `serein://open?file=…` 本地 PDF 深链 / Reveal in Finder / Open With 系统阅读器 / Outline / Search / 会话恢复 / 当前文档与跨打开文档搜索 / 文本高亮、下划线与删除线 / 批注评论 / 删除批注 / 手动 & 自动保存 / 批注导出(Markdown / Plain / JSON) / 系统 Share / Clean Copy 导出 / 深色主题 / 反色夜间 / 配置化快捷键 / 设置窗口 / 侧栏显隐 & 互换 / 全览 grid / show all tabs / 历史前进后退 / 重开最近关闭 / find bar / 跳转页 / Vim 翻页 / 批注撤销(50 步) / 同窗分屏 / 多窗口恢复 / macOS 原生绿灯窗口管理。
+文档管理 / 空白标签页 / PDF 库文件夹 / 阅读(单页·双页·书籍、适应宽度、缩放、翻页、鼠标跟随聚焦)/ PDF 外部编译热重载 / 多 PDF 连续阅读 / 当前 PDF 路径复制 / 当前页复制为图片 / 选区文字、当前页图片与当前 PDF 发送到 Codex / `serein://open?file=…` 本地 PDF 深链 / Reveal in Finder / Open With 系统阅读器 / Outline / Search / 会话恢复 / 当前文档与跨打开文档搜索 / 文本高亮、下划线与删除线 / 批注评论 / 删除批注 / 手动 & 自动保存 / 批注导出(Markdown / Plain / JSON) / 系统 Share / Clean Copy 导出 / 深色主题 / 反色夜间 / 配置化快捷键 / 设置窗口 / 侧栏独立显隐 / 全览 grid / show all tabs / 历史前进后退 / 重开最近关闭 / find bar / 跳转页 / Vim 翻页 / 批注撤销(50 步) / 同窗分屏 / 多窗口恢复 / macOS 原生绿灯窗口管理。
 
 具名工作区与完整分屏恢复 / 有界多页链接预览 / Apple 选区翻译与译文注释 / 目录位置跟随与快速搜索 / 跨工作区 MRU 切换 / 最近窗口与定向分屏 / 每区页码与就地跳页。Apple 翻译要求 macOS 15+，应用最低版本仍为 macOS 14；论文页内双栏阅读模式（需求 72）暂缓。
 
@@ -37,7 +37,7 @@
 | PDF | PDFKit |
 | 目录树 | NSOutlineView |
 | 布局 | NSSplitViewController |
-| 窗口样式 | 原生标题栏 + 右侧 `NSTitlebarAccessoryViewController`，承载侧栏按钮与水平 tabs |
+| 窗口样式 | 原生标题栏 + 顶部 `NSTitlebarAccessoryViewController`，承载侧栏按钮与水平 tabs |
 
 ### 3.2 架构图
 
@@ -78,7 +78,7 @@ flowchart LR
 | 多文档管理 | `DocumentStore` 持有多个 `DocumentSession` |
 | 多窗口管理 | 单 `DocumentStore` 持有多个 `WindowWorkspace`;每窗拥有一组具名工作区,各自保存 tab、搜索与阅读布局;关闭窗口保留工作区组,按关闭顺序排列并跨重启保留;最近窗口默认选中最近的其他窗口;支持合并窗口与跨窗移动 PDF |
 | 工作区入口 | 界面统一称为 Space，两种 tab 形态共用 `DocumentStore` 工作区模型；垂直模式底部图标单击切换、右键打开与标题栏相同的 196pt 浮层，右键不切换当前 Space，`+` 原地新建；水平模式保留三个方框组合图标入口，不显示名称或箭头；浮层内双击名称改名，Enter / 点击外部提交，Esc 取消，点击行首图标选择 16 种符号或首字，图标随工作区保存；方向键选择、Enter 切换、F2 改名、Delete 删除选中的 Space，保留最后一个；删除前对未在其他打开窗口 / 工作区共享的 dirty PDF 提示保存 / 取消 / 丢弃；tab 右键可移动 PDF 到同窗其他 Space；空工作区保留入口，浮层与编辑器随主题实时刷新 |
-| tab 展示 | 文档侧栏展开时使用 `verticalSidebar`，收起时自动切换 `horizontalTitlebar`；左右互换后仍按文档侧栏角色切换，共用 `DocumentStore` 与同一套文档切换命令；恢复时按文档侧栏可见性修正旧会话中形态与显隐矛盾的状态，无新增持久化字段 |
+| tab 展示 | 每个窗口分别保存标签方向和侧栏显隐。垂直模式可隐藏左栏，水平模式只在标题栏显示标签。右栏始终独立开关。 |
 | 中栏承载 | `ReaderWorkspaceViewController` 按稳定 pane ID 管理动态 Reader,以 `NSSplitView` + `ReaderSplitHostView` 递归呈现分屏树 |
 | 目录来源 | 右栏或浮动目录需要时才从 `PDFDocument.outlineRoot` 抽取 `OutlineNode` |
 | 搜索预览 | find bar 只负责输入 / scope / 大小写 / 全词 / 导航,所有 preview 与命中列表都放右栏；搜索条仅显示时约束为阅读区宽度，隐藏时不参与阅读区最小宽度计算 |
@@ -108,11 +108,10 @@ flowchart LR
 | 演示工具 | 演示模式提供指针、临时笔与激光;墨迹按 PDF 页坐标保存在当前阅读区,翻页保留并随页面定位,各窗口独立,退出演示或切换文档时清空,不写入 PDF;底部工具栏可固定或自动隐藏 |
 | 全览性能 | `OverviewGridView` 缩略图只按可视区 ± 一屏懒栅格化(离主线程、2 并发、像素长边上限 1200);`NSCache` 按字节成本回收,远端页释放位图,退出全览立即清空并取消排队任务、释放其 PDF 和结果;缩放 / resize 只重渲可视区,滚回近访页走缓存不重渲;右栏 Pages 仅在面板可见时绑定 PDFView |
 | 书籍阅读 | 新增 `book` / `bookContinuous`,与既有 `twoUp` / `twoUpContinuous` 并存;两个书籍状态复用横向 `PDFView.twoUp + displaysAsBook` 布局,封面单页,后续按左右 spread 配对;封面与末尾孤页保留空槽以稳定页面尺寸;Fit Width 按实际页面框与固定安全边距同时约束宽高,手动缩小后只要完整可见也保持双轴居中;Continuous Turn 允许持续手势逐 spread 翻页 |
-| 左右互换 | `layout.sidebarsSwapped` 翻转时 split items 重排,window-level 宽度 / 可见状态原子对调 |
-| 空窗策略 | 无 session 时右栏(outline pane)自动折叠,中栏独占窗口;首开文档自动恢复右栏,除非空窗期间用户显式切换过可见性(显式操作让位);左栏常驻并托管 Recent 快捷入口 |
-| 右栏无文档态 | 无文档(无 session 或空白 tab)时隐藏 segmented 与各 mode 面板,只显示居中共享空态,模式机制与懒加载保持原样 |
+| 空窗策略 | 无 session 时右栏(outline pane)自动折叠,中栏独占窗口;首开文档自动恢复右栏,除非空窗期间用户显式切换过可见性(显式操作让位) |
+| 右栏无文档态 | 无文档(无 session 或空白 tab)时隐藏模式按钮与各模式面板,只显示居中共享空态,模式机制与懒加载保持原样 |
 | 空态组件 | 左 / 右栏空态与 placeholder 共用 `EmptyStateView`(12 semibold / 11 secondary,居中文案块),宿主决定位置;面板级上下文空文案沿用 12pt secondary |
-| 侧栏外观 | 左右侧栏与中栏共用 `readerBackdrop` 实色平面(无 vibrancy 缝、无分割线);文档侧栏空白背景可拖窗,不抢 tab / close / scroll 事件 |
+| 侧栏外观 | 左右侧栏与阅读区共用主题背景。可选玻璃材质覆盖窗口与侧栏，PDF 保留独立纸面色。文档侧栏空白处可拖动窗口。 |
 | 高亮撤销 | 同一 PDF 的窗口 / 工作区 / pane 共享 undo 与 redo,撤销栈上限 50 |
 | 视图层订阅 | 通过 `Notification.Name.documentStoreDidChange` 与 `PDFViewPageChanged`,视图层不持业务状态 |
 
@@ -133,10 +132,9 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 | 区域 | 职责 | 边界 |
 |---|---|---|
 | 左栏 Vertical Sidebar | 工作区选择器与当前工作区文档 tabs | 不放 outline / 不放缩略图 / 不做文件树;悬停显示完整 PDF 文件名 |
-| 标题栏 Horizontal Tabs | 水平模式下的工作区选择器与 tab strip | 独立实色标题栏区，PDF 位于下方；文档侧栏展开时整块标签区收起，保留窗口按钮与原位侧栏按钮；空工作区保留选择器 |
+| 标题栏 Horizontal Tabs | 当前工作区入口与文档标签 | PDF 从窗口顶部下方 36 pt 开始。隐藏文档侧栏按钮，保留右栏按钮。 |
 | 中栏 Reader Workspace | PDF 渲染、选择、find bar、批注、全览、嵌套分屏 | pane 数量由最小可读尺寸限制;右下角常驻实际页序 / 双页范围与总页数,点击就地输入跳页;正文可打开链接预览、翻译和评论小窗;普通 tab 切换保留原分屏组,`Option` 激活新增阅读区;右栏未显示 Outline 且当前 PDF 有目录时,阅读区右缘显示浮动目录轨,hover 或 `O` 展开;内容超出高度上限后内部滚动,目录内滚动及边缘滑动不影响正文,拖动上下边缘调整高度不触发 PDF reflow |
-| 右栏 Sidebar | Outline / Pages / Search / Annotations (segmented 切换) | Annotations 为全高紧凑评论流(仅页 section + 原文 / 评论,无时间戳,无横向滑动);连续阅读时 Outline 按 PDF 分组连续显示;长目录标题自动换行且 pane 保持紧凑、无水平滑动;侧栏与浮动目录共用单行搜索与折叠按钮,无顶部标题、底部页码和页脚留白;目录树支持筛选与一键折叠 / 展开;搜索预览与命中列表放在右栏,链接 / 翻译 / 批注使用阅读区小窗,非 Outline 态可展开浮动目录 |
-| 左右互换 | 配置项或 `Cmd+Shift+X` | 不改变上述职责,仅改变物理位置 |
+| 右栏 Sidebar | Outline / Pages / Search / Annotations（顶部图标切换） | Annotations 为全高紧凑评论流(仅页 section + 原文 / 评论,无时间戳,无横向滑动);连续阅读时 Outline 按 PDF 分组连续显示;长目录标题自动换行且 pane 保持紧凑、无水平滑动;侧栏与浮动目录共用单行搜索与折叠按钮,无顶部标题、底部页码和页脚留白;目录树支持筛选与一键折叠 / 展开;搜索预览与命中列表放在右栏,链接 / 翻译 / 批注使用阅读区小窗,非 Outline 态可展开浮动目录 |
 
 ### 4.2 视觉规范
 
@@ -144,9 +142,9 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - 阅读区右上角用轮廓锁表示当前 PDF 锁定、实心锁表示全局锁定；不显示悬停提示，保留无障碍标签，图标颜色随主题实时刷新。
 - 常规侧栏平铺嵌入,最多保留一条淡分割线;右栏隐藏态的浮动目录使用当前主题 pane 色与轻透明背景,保持轻描边、紧凑、无厚重阴影
 - 按钮 / tab 视觉重量轻,突出选中态
-- 标题栏附件高 32pt，水平 tabs 保持 26pt；附件宽度随窗口调整，避开窗口按钮并保持侧栏按钮原位。控件点击与空白处拖窗交由原生标题栏处理，演示模式隐藏附件。
-- 水平 tab 在窗口按钮旁靠左排列，高 26pt；垂直 tab 高 28pt。两者使用 11.5pt 常规字，外形平直，无圆角与边框，选中态为浅底色与底边 / 左边细线；关闭按钮使用 `xmark`，在当前 tab、悬停或编辑时显示。水平标签宽度随标题内容自适应，整条标签随窗口宽度调整并支持滚动。
-- 文档侧栏开合时，所有可见 PDF tabs 与当前 Space 入口从实际源位置一次移动至预先完成布局的最终位置，动画为 200ms `easeInEaseOut`；未匹配的 Space 图标与 `+` 淡入淡出。快速反向切换从屏幕上的当前位置接续，开启系统“减少动态效果”时直接切换；侧栏按钮保持原位。两种形态及编辑态均随主题实时刷新。
+- 原生标题栏附件高 32 pt，内容间距 4 pt。右侧工具与开关中心距顶部 18 pt。演示模式隐藏附件。
+- 垂直标签行高 30 pt，标签字号 13 pt。水平标签按标题宽度排列，空间不足时按整项分配宽度并支持滚动。当前、悬停或编辑中的标签显示关闭按钮。
+- 切换标签方向时，可见标签和工作区入口移至新位置。开合侧栏时保持阅读位置，动画结束后重新计算缩放。支持反向切换和系统减少动态效果设置。
 - 垂直模式不重复显示工作区顶部标题；底部工作区图标支持横向滚动并显示当前工作区。标题栏工作区入口只显示图标，完整名称放在悬停提示；菜单统一左对齐、13pt 常规字体，用轻底色标记当前工作区，新建与重命名文案不加省略号。
 - 外观配置拆为 `Mode` + `Light Theme` + `Dark Theme`,默认 `system + normal + rose_pine_moon`
 - `system` 跟随 macOS 明暗切换，阅读区、PDF 页边与侧栏背景按各视图的有效外观自动刷新，包含自定义纸面 / 窗口颜色；保留当前页码与缩放，无需手动刷新或重新打开文档。
@@ -155,7 +153,8 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - `rose_pine_dawn` 仅把 PDF 白底映射成接近 Obsidian 的暖纸色,保留正文与图表原色;侧栏使用不透明的扁平主题表面
 - `rose_pine_moon` 把 PDF 白底 / 黑字映射到 Moon 纸面 / 正文端点,保留暖冷强调色方向,并用更深的侧栏底色建立层级
 - 设置窗口默认 900 × 600 pt，最小 780 × 550 pt。左栏提供 General、Appearance、Reading、Layout、Library 和 Shortcuts。底色、文字颜色、选中态与输入控件随主窗口主题即时更新。
-- Appearance 并排预览浅色与深色主题，点击样张或标题即可选择预设。Layout 通过可点击的示意图切换当前阅读窗口的文档侧栏或标题栏标签。
+- Appearance 并排预览浅色与深色主题，点击样张或标题即可选择预设。Settings → Layout 可为当前窗口选择标签方向。全局 `layout.pane_style` 默认 `compact`，阅读区贴边。`comfortable` 使用 4 pt 留白和 10 pt 四角圆角。
+- `layout.glass_enabled` 默认 `false`。macOS 26 及以上可独立启用玻璃效果，以 26 pt 高的玻璃选中背景替代水平标签的底线和垂直标签的左侧线。
 - Shortcuts 可按操作或快捷键筛选。点击键帽开始录制，Esc 取消，右键菜单可将 Esc 设为快捷键。
 - 高亮模式提示使用轻量 inline 状态,不使用居中大块 badge
 - 评论预览卡与右栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),右栏行内不重复 section 的 Page 文案
@@ -165,7 +164,7 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - 空窗时左栏保留工作区选择器并上移 Recent 快捷入口(无 recents 或关闭时显示共享提示文案);右栏无文档态只保留居中空态文案,不显示 segmented 等"已就绪"chrome
 - 默认高亮色:偏轻、低饱和但清晰的粉色
 
-界面语言：Settings → General → Language 提供 Automatic / English / 中文，`appearance.language` 保存 `automatic` / `en` / `zh`。自动模式按系统首选语言选择中文或英文，重新打开应用后生效。菜单、设置、侧栏、批注与翻译弹窗共用 `L10n` 文案。
+Settings → General → Language 支持 Automatic / English / 中文。`appearance.language` 保存 `automatic`、`en` 或 `zh`。菜单、设置和阅读窗口随语言选择即时更新。
 
 ### 4.3 快捷键总表
 
@@ -254,7 +253,7 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - `Option+Click` tab:在当前 pane 右侧新增目标 PDF 阅读区,保留已有对照内容;两种 tab 悬停均显示含扩展名的完整文件名
 
 **布局**
-- `Cmd+B` / `Cmd+Option+B`:切换左 / 右侧栏；侧栏开关或拖动宽度后，适应模式跟随中间阅读区重算，手动缩放按阅读区宽度同比调整，保持横向可视范围及阅读锚点，Lock 开启时同样生效
+- `Cmd+B` 仅切换垂直标签的显隐。`Cmd+Option+B` 独立切换右栏。两者均保持标签方向和阅读锚点。
 - `Cmd+Shift+1` / `Cmd+Shift+2`:垂直 sidebar tabs / 水平 titlebar tabs
 - `Cmd+Shift+L`:右栏 Outline / Pages 切换
 - `B` / `Shift+B`:向右 / 向下切分当前 pane,复制同一 PDF 的当前页内位置;可重复组合四宫格和更多阅读区,空间不足时停止新增
@@ -265,8 +264,7 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - `Cmd+L`:进入 / 退出演示模式(直接全屏播放,页面完整适配并复用单页居中钳制,退出后恢复进入前布局)
 - 演示中 `P` / `R`:切换临时笔 / 激光,重复按键回到指针;`V`:回到指针;`Cmd+Z`:撤销当前页最后一笔;`E`:清空当前页墨迹;`Esc`:先回到指针,再按退出演示
 - 演示工具栏默认固定在底部;取消固定后自动隐藏,移到阅读区底部中央或点击展开按钮即可显示;激光移动轨迹会自动淡出
-- `Cmd+Ctrl+L`:进入沉浸模式，关闭两个侧栏与 tab chrome；已处于沉浸模式时再次按下，打开两个侧栏。普通操作分别关闭两侧栏时仍显示水平 tabs；进入沉浸后单独打开目录仍保持水平 tabs 隐藏，主动打开文档侧栏或切换 tab 形态可恢复；演示模式保存并恢复独立的 tab chrome 隐藏状态
-- `Cmd+Shift+X`:互换左右侧栏(宽度 / 可见状态随内容迁移)
+- `Cmd+Ctrl+L` 切换沉浸阅读，隐藏侧栏和标签。单独打开目录时保留隐藏的标签。演示模式单独保存并恢复界面状态。
 
 **系统**
 - `Cmd+H` / `Cmd+Option+H`:隐藏当前 app / 隐藏其他 app
@@ -321,7 +319,6 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - `searchSnapshot(in:)` 纯读；query / scope / options、pane 焦点、tab 与热重载边界显式调用 `rebuildSearchIfNeeded(in:)`
 - `ReadingStateStore` 每文档阅读位:上限 500(LRU)、磁盘写入 debounce、退出时 flush;失败走 `os.Logger`
 - 提供 tab 模式切换
-- 左右互换时对调 `WindowWorkspace` 的 window-level 宽度 / 可见状态
 
 ### 5.3 `WindowWorkspace`
 
@@ -508,7 +505,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
   RecentFilesStoreTests.swift             # 最近文件栈
   OutlineExtractorTests.swift             # PDF outline 解析
   OutlineViewControllerTests.swift        # 目录树视图交互
-  FloatingOutlineViewControllerTests.swift # 浮动目录显隐 / hover / 自适应高度 / 拖拽上限 / swap / 跳页 / overlay 布局
+  FloatingOutlineViewControllerTests.swift # 浮动目录显隐 / hover / 自适应高度 / 拖拽上限 / 跳页 / overlay 布局
   VerticalTabsViewControllerTests.swift   # 左栏 tabs 行为
   TitlebarTabsControllerTests.swift       # (若存在)标题栏 tabs 行为,否则见 WindowChromeTests
   RightSidebarViewControllerTests.swift   # 右栏 segmented 切换

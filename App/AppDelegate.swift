@@ -55,19 +55,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var openTabsPaletteEntries: [WorkspaceDocumentEntry] = []
     private var sharingServicePicker: NSSharingServicePicker?
     private var temporaryShareDirectories: [URL] = []
-    private lazy var recentFilesMenu = NSMenu(title: L10n.text("Recent", "最近"))
     private var displayedRecentDocumentURLs: [URL]?
-    private lazy var windowMenu = NSMenu(title: L10n.text("Window", "窗口"))
-    private lazy var moveCurrentPDFToWindowMenu = NSMenu(title: L10n.text("Move Current PDF to Window", "将当前 PDF 移至窗口"))
-    private lazy var moveCurrentPDFToWindowItem = NSMenuItem(
-        title: L10n.text("Move Current PDF to Window", "将当前 PDF 移至窗口"),
-        action: nil,
-        keyEquivalent: ""
-    )
-    private lazy var sendToCodexMenu = NSMenu(title: L10n.text("Send to Codex", "发送到 Codex"))
-    private lazy var sendToCodexItem = NSMenuItem(title: L10n.text("Send to Codex", "发送到 Codex"), action: nil, keyEquivalent: "")
-    private lazy var openWithMenu = NSMenu(title: L10n.text("Open With", "打开方式"))
-    private lazy var openWithItem = NSMenuItem(title: L10n.text("Open With", "打开方式"), action: nil, keyEquivalent: "")
+    private lazy var menus = LocalizedMenus()
+
+    @MainActor
+    private struct LocalizedMenus {
+        let recentFilesMenu = NSMenu(title: L10n.text("Recent", "最近"))
+        let windowMenu = NSMenu(title: L10n.text("Window", "窗口"))
+        let moveCurrentPDFToWindowMenu = NSMenu(title: L10n.text("Move Current PDF to Window", "将当前 PDF 移至窗口"))
+        let moveCurrentPDFToWindowItem = NSMenuItem(
+            title: L10n.text("Move Current PDF to Window", "将当前 PDF 移至窗口"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let sendToCodexMenu = NSMenu(title: L10n.text("Send to Codex", "发送到 Codex"))
+        let sendToCodexItem = NSMenuItem(title: L10n.text("Send to Codex", "发送到 Codex"), action: nil, keyEquivalent: "")
+        let openWithMenu = NSMenu(title: L10n.text("Open With", "打开方式"))
+        let openWithItem = NSMenuItem(title: L10n.text("Open With", "打开方式"), action: nil, keyEquivalent: "")
+    }
     private var autoSaveTimer: Timer?
     private var isAutoSaveRunning = false
     private var lastRecentFilesCleanupDate: Date?
@@ -436,13 +441,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        if menu === windowMenu || menu === moveCurrentPDFToWindowMenu {
+        if menu === menus.windowMenu || menu === menus.moveCurrentPDFToWindowMenu {
             rebuildMoveCurrentPDFToWindowMenu()
         }
-        if menu === openWithMenu {
+        if menu === menus.openWithMenu {
             rebuildOpenWithMenu()
         }
-        openWithItem.isEnabled = currentPublicPDFSession() != nil
+        menus.openWithItem.isEnabled = currentPublicPDFSession() != nil
         refreshManagedMenuState(in: menu)
     }
 
@@ -535,7 +540,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .toggleImmersiveMode: { [weak self] in self?.toggleImmersiveModeAction(nil) },
             .toggleReaderSplit: { [weak self] in self?.toggleReaderSplitAction(nil) },
             .toggleRightSidebarMode: { [weak self] in self?.toggleRightSidebarModeAction(nil) },
-            .swapSidebars: { [weak self] in self?.swapSidebarsAction(nil) },
             .undoLastHighlight: { [weak self] in self?.undoLastHighlightAction(nil) },
             .redoLastHighlight: { [weak self] in self?.redoLastHighlightAction(nil) },
         ]
@@ -570,9 +574,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             guard let self,
                   let readerShortcutsController = self.readerShortcutsController else { return false }
             return readerShortcutsController.handleShortcutEvent(for: event, in: window)
-        }
-        controller.installSidebarRecentOpenHandler { [weak self] url, windowID in
-            self?.openRecentDocuments([url], preferredWindowID: windowID)
         }
         controller.installReaderOpenURLsHandler { [weak self] urls, windowID in
             self?.openDroppedDocuments(urls, preferredWindowID: windowID)
@@ -680,8 +681,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let mainMenu = NSMenu()
         mainMenu.addItem(buildApplicationMenuItem())
         mainMenu.addItem(buildFileMenuItem())
-        let recentItem = NSMenuItem(title: recentFilesMenu.title, action: nil, keyEquivalent: "")
-        recentItem.submenu = recentFilesMenu
+        let recentItem = NSMenuItem(title: menus.recentFilesMenu.title, action: nil, keyEquivalent: "")
+        recentItem.submenu = menus.recentFilesMenu
         mainMenu.addItem(recentItem)
         mainMenu.addItem(buildTabsMenuItem())
         mainMenu.addItem(buildAnnotateMenuItem())
@@ -689,7 +690,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainMenu.addItem(buildNavigateMenuItem())
         mainMenu.addItem(buildWindowMenuItem())
         NSApp.mainMenu = mainMenu
-        NSApp.windowsMenu = windowMenu
+        NSApp.windowsMenu = menus.windowMenu
     }
 
     private func buildApplicationMenuItem() -> NSMenuItem {
@@ -824,9 +825,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             command: .copyCurrentPageAsImage,
             action: #selector(copyCurrentPageAsImage(_:))
         )
-        openWithMenu.autoenablesItems = false
-        openWithMenu.delegate = self
-        openWithItem.submenu = openWithMenu
+        menus.openWithMenu.autoenablesItems = false
+        menus.openWithMenu.delegate = self
+        menus.openWithItem.submenu = menus.openWithMenu
         let sendContextToCodexItem = makeConfiguredMenuItem(
             title: ShortcutCommand.sendContextToCodex.menuTitle,
             command: .sendContextToCodex,
@@ -837,14 +838,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             command: .sendCurrentPDFToCodex,
             action: #selector(sendCurrentPDFToCodex(_:))
         )
-        sendToCodexMenu.autoenablesItems = false
-        sendToCodexMenu.delegate = self
-        sendToCodexMenu.items = [
+        menus.sendToCodexMenu.autoenablesItems = false
+        menus.sendToCodexMenu.delegate = self
+        menus.sendToCodexMenu.items = [
             sendContextToCodexItem,
             sendCurrentPDFToCodexItem,
         ]
-        sendToCodexItem.submenu = sendToCodexMenu
-        sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
+        menus.sendToCodexItem.submenu = menus.sendToCodexMenu
+        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
         let findItem = NSMenuItem(
             title: L10n.text("Find…", "查找…"),
             action: #selector(findInCurrentDocument(_:)),
@@ -934,7 +935,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             openLibraryItem,
             refreshLibraryItem,
             openContainingFolderItem,
-            openWithItem,
+            menus.openWithItem,
             copyCurrentPDFPathItem,
             copyCurrentPageAsImageItem,
             reopenClosedItem,
@@ -944,7 +945,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             findPreviousItem,
             saveAnnotationsItem,
             shareDocumentItem,
-            sendToCodexItem,
+            menus.sendToCodexItem,
             exportCleanCopyItem,
             exportHighlightsItem,
             exportAllOpenHighlightsItem,
@@ -1260,11 +1261,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 command: .toggleRightSidebarMode,
                 action: #selector(toggleRightSidebarModeAction(_:))
             ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.swapSidebars.menuTitle,
-                command: .swapSidebars,
-                action: #selector(swapSidebarsAction(_:))
-            ),
         ]
         viewMenuItem.submenu = viewMenu
         return viewMenuItem
@@ -1332,10 +1328,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func buildWindowMenuItem() -> NSMenuItem {
         let windowMenuItem = NSMenuItem(title: L10n.text("Window", "窗口"), action: nil, keyEquivalent: "")
-        windowMenu.delegate = self
-        moveCurrentPDFToWindowMenu.autoenablesItems = false
-        moveCurrentPDFToWindowMenu.delegate = self
-        moveCurrentPDFToWindowItem.submenu = moveCurrentPDFToWindowMenu
+        menus.windowMenu.delegate = self
+        menus.moveCurrentPDFToWindowMenu.autoenablesItems = false
+        menus.moveCurrentPDFToWindowMenu.delegate = self
+        menus.moveCurrentPDFToWindowItem.submenu = menus.moveCurrentPDFToWindowMenu
         let minimizeItem = NSMenuItem(
             title: L10n.text("Minimize", "最小化"),
             action: #selector(NSWindow.performMiniaturize(_:)),
@@ -1368,17 +1364,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             action: #selector(moveCurrentPDFToNewWindow(_:))
         )
 
-        windowMenu.items = [
+        menus.windowMenu.items = [
             minimizeItem,
             zoomItem,
             .separator(),
             mergeAllWindowsItem,
-            moveCurrentPDFToWindowItem,
+            menus.moveCurrentPDFToWindowItem,
             moveCurrentPDFItem,
             .separator(),
             bringAllToFrontItem,
         ]
-        windowMenuItem.submenu = windowMenu
+        windowMenuItem.submenu = menus.windowMenu
         return windowMenuItem
     }
 
@@ -1559,18 +1555,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func rebuildMoveCurrentPDFToWindowMenu() {
-        moveCurrentPDFToWindowMenu.removeAllItems()
+        menus.moveCurrentPDFToWindowMenu.removeAllItems()
         guard let sourceController = mainWindowController,
               let activeSession = documentStore.activeSession(in: sourceController.windowID),
               activeSession.isBlank == false else {
-            moveCurrentPDFToWindowItem.isEnabled = false
+            menus.moveCurrentPDFToWindowItem.isEnabled = false
             addUnavailableWindowMoveItem(title: L10n.text("No PDF to Move", "没有可移动的 PDF"))
             return
         }
 
         let windowIDs = documentStore.windowIDs()
         let destinations = windowIDs.filter { $0 != sourceController.windowID }
-        moveCurrentPDFToWindowItem.isEnabled = destinations.isEmpty == false
+        menus.moveCurrentPDFToWindowItem.isEnabled = destinations.isEmpty == false
         guard destinations.isEmpty == false else {
             addUnavailableWindowMoveItem(title: L10n.text("No Other Windows", "没有其他窗口"))
             return
@@ -1588,14 +1584,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             )
             item.target = self
             item.representedObject = destinationWindowID.uuidString
-            moveCurrentPDFToWindowMenu.addItem(item)
+            menus.moveCurrentPDFToWindowMenu.addItem(item)
         }
     }
 
     private func addUnavailableWindowMoveItem(title: String) {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
-        moveCurrentPDFToWindowMenu.addItem(item)
+        menus.moveCurrentPDFToWindowMenu.addItem(item)
     }
 
     @objc
@@ -1944,13 +1940,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func swapSidebarsAction(_ sender: Any?) {
-        var newConfiguration = appConfiguration
-        newConfiguration.layout.sidebarsSwapped.toggle()
-        applyUpdatedConfiguration(newConfiguration)
-    }
-
-    @objc
     private func setHighlightColorPink(_ sender: Any?) {
         mainWindowController?.setHighlightColor(.pink)
     }
@@ -1982,16 +1971,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc
     private func toggleLeftSidebar(_ sender: Any?) {
-        guard let controller = mainWindowController else { return }
-        let isVisible = documentStore.isLeftSidebarVisible(in: controller.windowID)
-        documentStore.setLeftSidebarVisible(!isVisible, in: controller.windowID)
+        mainWindowController?.toggleDocumentSidebar()
     }
 
     @objc
     private func toggleRightSidebar(_ sender: Any?) {
-        guard let controller = mainWindowController else { return }
-        let isVisible = documentStore.isRightSidebarVisible(in: controller.windowID)
-        documentStore.setRightSidebarVisible(!isVisible, in: controller.windowID)
+        mainWindowController?.toggleRightSidebar()
     }
 
     @objc
@@ -2439,12 +2424,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func rebuildOpenWithMenu() {
-        openWithMenu.removeAllItems()
+        menus.openWithMenu.removeAllItems()
         guard let session = currentPublicPDFSession() else {
-            addUnavailableOpenWithItem(to: openWithMenu, title: L10n.text("No PDF Open", "未打开 PDF"))
+            addUnavailableOpenWithItem(to: menus.openWithMenu, title: L10n.text("No PDF Open", "未打开 PDF"))
             return
         }
-        populateOpenWithMenu(openWithMenu, session: session)
+        populateOpenWithMenu(menus.openWithMenu, session: session)
     }
 
     private func populateOpenWithMenu(_ menu: NSMenu, session: DocumentSession) {
@@ -2630,12 +2615,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let recentDocumentURLs = documentStore.recentDocumentURLs
         guard displayedRecentDocumentURLs != recentDocumentURLs else { return }
         displayedRecentDocumentURLs = recentDocumentURLs
-        recentFilesMenu.removeAllItems()
+        menus.recentFilesMenu.removeAllItems()
 
         if recentDocumentURLs.isEmpty {
             let emptyItem = NSMenuItem(title: L10n.text("No Recent Files", "没有最近文件"), action: nil, keyEquivalent: "")
             emptyItem.isEnabled = false
-            recentFilesMenu.addItem(emptyItem)
+            menus.recentFilesMenu.addItem(emptyItem)
             return
         }
 
@@ -2648,7 +2633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             item.target = self
             item.toolTip = url.path
             item.representedObject = url
-            recentFilesMenu.addItem(item)
+            menus.recentFilesMenu.addItem(item)
         }
     }
 
@@ -2800,15 +2785,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let appearanceModeChanged = previousConfiguration.appearance.mode != newConfiguration.appearance.mode
         newConfiguration.access = securityScopedAccessController.sync(access: newConfiguration.access)
 
-        if previousConfiguration.layout.sidebarsSwapped != newConfiguration.layout.sidebarsSwapped {
-            swap(&newConfiguration.layout.leftSidebarWidth, &newConfiguration.layout.rightSidebarWidth)
-            swap(&newConfiguration.layout.leftSidebarMinWidth, &newConfiguration.layout.rightSidebarMinWidth)
-            swap(&newConfiguration.layout.leftSidebarMaxWidth, &newConfiguration.layout.rightSidebarMaxWidth)
-        }
-
         do {
             try configStore.save(newConfiguration)
             appConfiguration = newConfiguration
+            if previousConfiguration.language != newConfiguration.language {
+                applyLanguage(newConfiguration.language)
+            }
             if appearanceModeChanged {
                 temporaryAppearanceMode = nil
             }
@@ -2831,6 +2813,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             presentConfigurationSaveError(error)
             return false
         }
+    }
+
+    private func applyLanguage(_ language: AppLanguage) {
+        L10n.configure(language)
+        menus = LocalizedMenus()
+        installMainMenu()
+        displayedRecentDocumentURLs = nil
+        updateRecentFilesMenu()
+        // Palettes are created on demand and keep localized headings and placeholders.
+        commandPaletteController = nil
+        recentFilesPaletteController = nil
+        recentWindowsPaletteController = nil
+        libraryPaletteController = nil
+        openTabsPaletteController = nil
+        mainWindowControllers.values.forEach { $0.refreshLanguage() }
     }
 
     private func applyApplicationAppearance() {
@@ -2867,7 +2864,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func refreshMenuShortcuts() {
         configurePaletteSplitShortcuts()
-        sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
+        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
         guard let menu = NSApp.mainMenu else { return }
         refreshMenuShortcuts(in: menu)
         refreshManagedMenuState(in: menu)
@@ -2906,7 +2903,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func refreshManagedMenuState() {
-        sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
+        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
         guard let menu = NSApp.mainMenu else { return }
         refreshManagedMenuState(in: menu)
     }
@@ -3225,7 +3222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return controller != nil
         case #selector(toggleLeftSidebar(_:)):
             menuItem.state = windowID.map { documentStore.isLeftSidebarVisible(in: $0) } == true ? .on : .off
-            return controller != nil
+            return windowID.map { documentStore.tabPresentationMode(in: $0) == .verticalSidebar } == true
         case #selector(toggleRightSidebar(_:)):
             menuItem.state = windowID.map { documentStore.isRightSidebarVisible(in: $0) } == true ? .on : .off
             return controller != nil
@@ -3299,9 +3296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             menuItem.state = controller?.isReaderSplitEnabled == true ? .on : .off
             return activePDFSession != nil
         case #selector(toggleRightSidebarModeAction(_:)):
-            return windowID.map { documentStore.isOutlinePaneVisible(in: $0) } == true
-        case #selector(swapSidebarsAction(_:)):
-            return true
+            return windowID.map { documentStore.isRightSidebarVisible(in: $0) } == true
         case #selector(useSinglePage(_:)):
             menuItem.state = activePDFSession?.displayMode == .singlePage ? .on : .off
             return activePDFSession != nil

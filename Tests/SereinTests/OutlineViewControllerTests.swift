@@ -6,6 +6,55 @@ import Testing
 @MainActor
 struct OutlineViewControllerTests {
     @Test
+    func sidebarFilterTracksThemeDuringEditing() throws {
+        _ = NSApplication.shared
+        let original = ThemeManager.shared.selection
+        defer {
+            ThemeManager.shared.apply(light: original.light, dark: original.dark,
+                                      lightBackground: original.lightBackground, darkBackground: original.darkBackground)
+        }
+        let store = makeIsolatedDocumentStore()
+        _ = try store.open(documentAt: makeTemporaryPDFWithOutline(named: "filter-theme"))
+        let controller = OutlineViewController(documentStore: store, windowID: store.defaultWindowID)
+        let window = NSWindow(contentViewController: controller)
+        defer { window.close() }
+        window.setContentSize(NSSize(width: 265, height: 126))
+        window.makeKeyAndOrderFront(nil)
+        let field = try #require(findView(identifier: "outlineFilterField", in: controller.view) as? NSSearchField)
+        window.layoutIfNeeded()
+        let cell = try #require(field.cell as? ThemedSearchFieldCell)
+        #expect(!cell.drawsPanel)
+        #expect(!field.drawsBackground)
+        #expect(cell.searchButtonRect(forBounds: field.bounds).maxX < cell.searchTextRect(forBounds: field.bounds).minX)
+        #expect(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.insertText("filter", replacementRange: NSRange(location: 0, length: 0))
+        let custom = ThemeBackgroundOverrides(window: ThemeHexColor(hex: "#233146"))
+        func checkEditor() {
+            controller.refreshChromeColors()
+            #expect(field.currentEditor() === editor)
+            #expect(editor.string == "filter")
+            field.effectiveAppearance.performAsCurrentDrawingAppearance {
+                let text = ThemeHexColor(color: NightModeStyle.primaryTextColor)
+                #expect(editor.textColor.flatMap { ThemeHexColor(color: $0) } == text)
+                #expect(ThemeHexColor(color: editor.insertionPointColor) == text)
+            }
+        }
+        window.appearance = NSAppearance(named: .darkAqua)
+        for theme in DarkTheme.allCases {
+            ThemeManager.shared.apply(light: .normal, dark: theme)
+            checkEditor()
+        }
+        window.appearance = NSAppearance(named: .aqua)
+        for theme in LightTheme.allCases {
+            ThemeManager.shared.apply(light: theme, dark: .normal)
+            checkEditor()
+        }
+        ThemeManager.shared.apply(light: .normal, dark: .normal, lightBackground: custom)
+        checkEditor()
+    }
+
+    @Test
     func compactOutlineSharesHeaderAndKeepsBodyFlushWithBottom() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()

@@ -30,6 +30,49 @@ final class NavigationTrackingPDFThumbnailView: PDFThumbnailView {
 
 }
 
+extension RightSidebarMode {
+    var symbol: String {
+        switch self {
+        case .outline: "list.bullet"
+        case .pages: "square.grid.2x2"
+        case .search: "magnifyingglass"
+        case .annotations: "text.bubble"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .outline: L10n.text("Outline", "目录")
+        case .pages: L10n.text("Pages", "页面")
+        case .search: L10n.text("Search", "搜索")
+        case .annotations: L10n.text("Annotations", "批注")
+        }
+    }
+}
+
+final class SidebarModeButton: NSButton {
+    override var alignmentRectInsets: NSEdgeInsets { .init() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshChromeColors()
+    }
+
+    func refreshChromeColors() {
+        contentTintColor = state == .on ? NightModeStyle.primaryTextColor : NightModeStyle.secondaryTextColor
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if state == .on {
+            NightModeStyle.primaryTextColor.withAlphaComponent(0.1).setFill()
+            let inset = max(2, (bounds.width - 30) / 2)
+            NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: 2), xRadius: 7, yRadius: 7).fill()
+        }
+        super.draw(dirtyRect)
+    }
+}
+
 final class RightSidebarViewController: NSViewController {
     private static let contentInset: CGFloat = 8
     let documentStore: DocumentStore
@@ -46,7 +89,11 @@ final class RightSidebarViewController: NSViewController {
     var onDidNavigateFromPages: (() -> Void)?
     private let thumbnailView = NavigationTrackingPDFThumbnailView()
     private weak var configuredPDFView: PDFView?
-    private let modeSegmented = NSSegmentedControl()
+    private let modeBar = NSStackView()
+    private var modeButtons: [SidebarModeButton] = []
+    private var modeBarWidth: NSLayoutConstraint!
+    private let modeContentGuide = NSLayoutGuide()
+    private var modeHeaderConstraints: [NSLayoutConstraint] = []
     private let emptyStateView = EmptyStateView(
         title: L10n.text("No Document Open", "尚未打开文档"),
         detail: L10n.text("Open a PDF to see its outline and notes.", "打开 PDF 以查看目录和批注。")
@@ -54,10 +101,6 @@ final class RightSidebarViewController: NSViewController {
     private var lastAppliedDocumentPresence: Bool?
     private var lastAppliedThumbnailWidth: CGFloat = 0
     private var lastAppliedThumbnailColumns: Int = 1
-    private var outlineModeConstraints: [NSLayoutConstraint] = []
-    private var pagesModeConstraints: [NSLayoutConstraint] = []
-    private var searchModeConstraints: [NSLayoutConstraint] = []
-    private var annotationsModeConstraints: [NSLayoutConstraint] = []
     private var thumbnailContentWidth: NSLayoutConstraint?
     private var appliedMode: RightSidebarMode?
     private static let thumbnailCellSpacing: CGFloat = 4
@@ -129,34 +172,27 @@ final class RightSidebarViewController: NSViewController {
         container.applySurface()
         container.layer?.masksToBounds = true
 
-        modeSegmented.segmentCount = 4
-        modeSegmented.setImage(
-            NSImage(systemSymbolName: "list.bullet.indent", accessibilityDescription: L10n.text("Outline", "目录")),
-            forSegment: 0)
-        modeSegmented.setImage(
-            NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: L10n.text("Pages", "页面")),
-            forSegment: 1)
-        modeSegmented.setImage(
-            NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: L10n.text("Search", "搜索")),
-            forSegment: 2)
-        modeSegmented.setImage(
-            NSImage(systemSymbolName: "text.bubble", accessibilityDescription: L10n.text("Annotations", "批注")),
-            forSegment: 3)
-        modeSegmented.setWidth(26, forSegment: 0)
-        modeSegmented.setWidth(26, forSegment: 1)
-        modeSegmented.setWidth(26, forSegment: 2)
-        modeSegmented.setWidth(26, forSegment: 3)
-        modeSegmented.setToolTip(L10n.text("Outline", "目录"), forSegment: 0)
-        modeSegmented.setToolTip(L10n.text("Pages", "页面"), forSegment: 1)
-        modeSegmented.setToolTip(L10n.text("Search", "搜索"), forSegment: 2)
-        modeSegmented.setToolTip(L10n.text("Annotations", "批注"), forSegment: 3)
-        modeSegmented.selectedSegment = 0
-        modeSegmented.controlSize = .mini
-        modeSegmented.segmentStyle = .rounded
-        modeSegmented.target = self
-        modeSegmented.action = #selector(modeChanged(_:))
-        modeSegmented.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        modeSegmented.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        modeBar.identifier = NSUserInterfaceItemIdentifier("rightSidebarModes")
+        modeBar.orientation = .horizontal
+        modeBar.distribution = .fillEqually
+        modeBar.spacing = 0
+        modeBarWidth = modeBar.widthAnchor.constraint(equalToConstant: 112)
+        modeBarWidth.isActive = true
+        for mode in RightSidebarMode.allCases {
+            let button = SidebarModeButton(title: "", target: self, action: #selector(modeChanged(_:)))
+            button.tag = mode.rawValue
+            button.isBordered = false
+            button.bezelStyle = .regularSquare
+            button.imagePosition = .imageOnly
+            button.image = NSImage(systemSymbolName: mode.symbol, accessibilityDescription: mode.label)
+            button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+            button.toolTip = mode.label
+            button.setAccessibilityLabel(mode.label)
+            button.setAccessibilityRole(.radioButton)
+            button.heightAnchor.constraint(equalToConstant: TabChrome.toolbarButtonSize).isActive = true
+            modeBar.addArrangedSubview(button)
+            modeButtons.append(button)
+        }
 
         thumbnailView.thumbnailSize = NSSize(width: 96, height: 128)
         thumbnailView.maximumNumberOfColumns = 1
@@ -165,33 +201,22 @@ final class RightSidebarViewController: NSViewController {
         thumbnailView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         thumbnailView.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let outlineView = outlineViewController.view
-        outlineView.translatesAutoresizingMaskIntoConstraints = false
-        let searchView = searchResultsViewController.view
-        searchView.translatesAutoresizingMaskIntoConstraints = false
-
         // The empty state defaults to visible: an empty window should show it
         // even if no store notification arrived before loadView. Keep whatever
         // applyDocumentPresence already set when it ran earlier.
         emptyStateView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        for view in [modeSegmented, outlineView, thumbnailView, searchView, emptyStateView] {
+        for view in [modeBar, thumbnailView, emptyStateView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(view)
         }
 
-        let segmentedLeading = modeSegmented.leadingAnchor.constraint(
-            greaterThanOrEqualTo: container.leadingAnchor, constant: 6)
-        let segmentedTrailing = modeSegmented.trailingAnchor.constraint(
-            lessThanOrEqualTo: container.trailingAnchor, constant: -6)
-        segmentedLeading.priority = .defaultHigh
-        segmentedTrailing.priority = .defaultHigh
-
+        container.addLayoutGuide(modeContentGuide)
+        constrainSidebarHeader(in: container)
         NSLayoutConstraint.activate([
-            modeSegmented.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            segmentedLeading,
-            segmentedTrailing,
-            modeSegmented.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
+            modeContentGuide.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            modeContentGuide.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            modeContentGuide.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
 
         // M12-014: the no-document state centers its copy instead of leaving a
@@ -204,44 +229,79 @@ final class RightSidebarViewController: NSViewController {
                 equalTo: container.trailingAnchor, constant: -16),
         ])
 
-        outlineModeConstraints = [
-            outlineView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            outlineView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            outlineView.topAnchor.constraint(equalTo: modeSegmented.bottomAnchor, constant: 10),
-            outlineView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ]
-        outlineModeConstraints.forEach { $0.priority = .defaultHigh }
+        addModeView(outlineViewController.view, in: container)
+        addModeView(searchResultsViewController.view, in: container)
 
         let widthConstraint = thumbnailView.widthAnchor.constraint(equalToConstant: 96)
         widthConstraint.priority = .defaultHigh
         thumbnailContentWidth = widthConstraint
 
-        pagesModeConstraints = [
+        NSLayoutConstraint.activate([
             thumbnailView.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             thumbnailView.leadingAnchor.constraint(
                 greaterThanOrEqualTo: container.leadingAnchor, constant: Self.contentInset),
             thumbnailView.trailingAnchor.constraint(
                 lessThanOrEqualTo: container.trailingAnchor, constant: -Self.contentInset),
-            thumbnailView.topAnchor.constraint(equalTo: modeSegmented.bottomAnchor, constant: 10),
+            thumbnailView.topAnchor.constraint(equalTo: modeContentGuide.topAnchor),
             thumbnailView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             widthConstraint,
-        ]
-
-        searchModeConstraints = [
-            searchView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            searchView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            searchView.topAnchor.constraint(equalTo: modeSegmented.bottomAnchor, constant: 10),
-            searchView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ]
-
-        NSLayoutConstraint.activate(outlineModeConstraints)
+        ])
 
         view = container
     }
 
+    private func addModeView(_ content: NSView, in container: NSView) {
+        content.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(content)
+        let constraints = [
+            content.leadingAnchor.constraint(equalTo: modeContentGuide.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: modeContentGuide.trailingAnchor),
+            content.topAnchor.constraint(equalTo: modeContentGuide.topAnchor),
+            content.bottomAnchor.constraint(equalTo: modeContentGuide.bottomAnchor),
+        ]
+        constraints.forEach { $0.priority = .defaultHigh }
+        NSLayoutConstraint.activate(constraints)
+    }
+
+    // Only entering or leaving fullscreen changes where the tools live.
+    func setHeaderHost(_ titlebar: NSView?) {
+        let sidebar = view
+        let host = titlebar ?? sidebar
+        guard modeBar.superview !== host else { return }
+        NSLayoutConstraint.deactivate(modeHeaderConstraints)
+        modeBar.removeFromSuperview()
+        host.addSubview(modeBar, positioned: .above, relativeTo: nil)
+        if let titlebar {
+            modeHeaderConstraints = [
+                modeBar.leadingAnchor.constraint(equalTo: titlebar.leadingAnchor),
+                modeBar.centerYAnchor.constraint(equalTo: titlebar.centerYAnchor),
+                modeContentGuide.topAnchor.constraint(equalTo: sidebar.safeAreaLayoutGuide.topAnchor,
+                                                       constant: TabChrome.headerSpacing),
+            ]
+            NSLayoutConstraint.activate(modeHeaderConstraints)
+        } else {
+            constrainSidebarHeader(in: sidebar)
+        }
+    }
+
+    func setHeaderWidth(_ width: CGFloat) {
+        if modeBarWidth.constant != width { modeBarWidth.constant = width }
+    }
+
+    private func constrainSidebarHeader(in sidebar: NSView) {
+        modeHeaderConstraints = [
+            modeBar.centerXAnchor.constraint(equalTo: sidebar.centerXAnchor),
+            modeBar.topAnchor.constraint(equalTo: sidebar.safeAreaLayoutGuide.topAnchor),
+            modeContentGuide.topAnchor.constraint(equalTo: modeBar.bottomAnchor),
+        ]
+        NSLayoutConstraint.activate(modeHeaderConstraints)
+    }
+
     @objc
-    private func modeChanged(_ sender: NSSegmentedControl) {
-        setMode(RightSidebarMode(rawValue: sender.selectedSegment) ?? .outline)
+    private func modeChanged(_ sender: SidebarModeButton) {
+        guard let mode = RightSidebarMode(rawValue: sender.tag) else { return }
+        sender.state = .on
+        setMode(mode)
     }
 
     @objc
@@ -260,7 +320,7 @@ final class RightSidebarViewController: NSViewController {
     }
 
     /// M12-011: without a PDF document (no active session, or a blank tab) the
-    /// segmented chrome and mode panes are noise — hide them and show one shared
+    /// mode buttons and mode panes are noise — hide them and show one shared
     /// centered empty state instead. Mode machinery stays intact underneath so
     /// pane lazy-loading and mode memory survive the transition.
     private func applyDocumentPresence() {
@@ -268,7 +328,7 @@ final class RightSidebarViewController: NSViewController {
         guard hasDocument != lastAppliedDocumentPresence else { return }
         lastAppliedDocumentPresence = hasDocument
 
-        modeSegmented.isHidden = !hasDocument
+        modeBar.isHidden = !hasDocument
         emptyStateView.isHidden = hasDocument
         setModeContentHidden(!hasDocument)
         view.needsLayout = true
@@ -290,43 +350,38 @@ final class RightSidebarViewController: NSViewController {
 
     private func applyMode() {
         let mode = documentStore.rightSidebarMode(in: windowID)
-        modeSegmented.selectedSegment = mode.rawValue
         guard appliedMode != mode else { return }
-
-        switch mode {
-        case .outline:
-            NSLayoutConstraint.deactivate(pagesModeConstraints)
-            NSLayoutConstraint.deactivate(searchModeConstraints)
-            NSLayoutConstraint.deactivate(annotationsModeConstraints)
-            NSLayoutConstraint.activate(outlineModeConstraints)
-        case .pages:
-            NSLayoutConstraint.deactivate(outlineModeConstraints)
-            NSLayoutConstraint.deactivate(searchModeConstraints)
-            NSLayoutConstraint.deactivate(annotationsModeConstraints)
-            NSLayoutConstraint.activate(pagesModeConstraints)
-        case .search:
-            NSLayoutConstraint.deactivate(outlineModeConstraints)
-            NSLayoutConstraint.deactivate(pagesModeConstraints)
-            NSLayoutConstraint.deactivate(annotationsModeConstraints)
-            NSLayoutConstraint.activate(searchModeConstraints)
-        case .annotations:
-            NSLayoutConstraint.deactivate(outlineModeConstraints)
-            NSLayoutConstraint.deactivate(pagesModeConstraints)
-            NSLayoutConstraint.deactivate(searchModeConstraints)
-            ensureAnnotationsViewLoaded()
-            NSLayoutConstraint.activate(annotationsModeConstraints)
+        for button in modeButtons {
+            button.state = button.tag == mode.rawValue ? .on : .off
+            button.refreshChromeColors()
         }
 
+        if mode == .annotations, annotationsViewController.view.superview !== view {
+            addModeView(annotationsViewController.view, in: view)
+        }
         appliedMode = mode
         setModeContentHidden(emptyStateView.isHidden == false)
 
         view.needsLayout = true
     }
 
+    func refreshLanguage() {
+        title = L10n.text("Outline", "目录")
+        for (button, mode) in zip(modeButtons, RightSidebarMode.allCases) {
+            button.toolTip = mode.label
+            button.setAccessibilityLabel(mode.label)
+        }
+        outlineViewController.title = title
+        searchResultsViewController.title = RightSidebarMode.search.label
+        annotationsViewController.title = RightSidebarMode.annotations.label
+        annotationsViewController.refreshLanguage()
+    }
+
     func refreshChromeColors() {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             (view as? SidebarMaterialView)?.applySurface()
         }
+        modeButtons.forEach { $0.refreshChromeColors() }
         emptyStateView.refreshChromeColors()
         outlineViewController.refreshChromeColors()
         searchResultsViewController.refreshChromeColors()
@@ -343,9 +398,7 @@ final class RightSidebarViewController: NSViewController {
 
     private func updateThumbnailBinding() {
         guard isViewLoaded else { return }
-        let sidebarVisible = documentStore.appConfiguration.layout.sidebarsSwapped
-            ? documentStore.isLeftSidebarVisible(in: windowID)
-            : documentStore.isRightSidebarVisible(in: windowID)
+        let sidebarVisible = documentStore.isRightSidebarVisible(in: windowID)
         let showsPages = sidebarVisible && appliedMode == .pages && activeDocument() != nil
         let pdfView = showsPages ? configuredPDFView : nil
         guard thumbnailView.pdfView !== pdfView else { return }
@@ -374,7 +427,8 @@ final class RightSidebarViewController: NSViewController {
         }
         let spacing = Self.thumbnailCellSpacing
         let columnWidth = (available - CGFloat(columns - 1) * spacing) / CGFloat(columns)
-        let targetWidth = max(40, min(columnWidth, widthFromHeight, 150))
+        // PDFKit can wrap the last column when the cell pitch is fractional.
+        let targetWidth = floor(max(40, min(columnWidth, widthFromHeight, 150)))
         let contentWidth = CGFloat(columns) * targetWidth + CGFloat(max(columns - 1, 0)) * spacing
 
         thumbnailContentWidth?.constant = contentWidth
@@ -384,7 +438,7 @@ final class RightSidebarViewController: NSViewController {
         lastAppliedThumbnailWidth = targetWidth
         lastAppliedThumbnailColumns = columns
         thumbnailView.maximumNumberOfColumns = columns
-        thumbnailView.thumbnailSize = NSSize(width: targetWidth, height: targetWidth * 1.414)
+        thumbnailView.thumbnailSize = NSSize(width: targetWidth, height: (targetWidth * 1.414).rounded())
     }
 
     func toggleMode() {
@@ -403,21 +457,6 @@ final class RightSidebarViewController: NSViewController {
         applyMode()
         applyDocumentPresence()
         updateThumbnailBinding()
-    }
-
-    private func ensureAnnotationsViewLoaded() {
-        guard annotationsModeConstraints.isEmpty else { return }
-        let annotationsView = annotationsViewController.view
-        annotationsView.translatesAutoresizingMaskIntoConstraints = false
-        annotationsView.isHidden = false
-        view.addSubview(annotationsView)
-
-        annotationsModeConstraints = [
-            annotationsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            annotationsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            annotationsView.topAnchor.constraint(equalTo: modeSegmented.bottomAnchor, constant: 10),
-            annotationsView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ]
     }
 
     func selectNextSearchMatch(activate: Bool) -> SearchSidebarMatch? {
@@ -447,8 +486,8 @@ extension RightSidebarViewController {
         emptyStateView.isHidden == false
     }
 
-    var testingSegmentedHidden: Bool {
-        modeSegmented.isHidden
+    var testingModeBarHidden: Bool {
+        modeBar.isHidden
     }
 }
 #endif

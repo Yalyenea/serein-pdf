@@ -18,7 +18,8 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 
 ## Features
 
-- **Tabs and spaces.** Organize PDFs into named spaces with custom icons and inline naming. Choose sidebar or titlebar tabs in Settings → Layout, or close the document sidebar to move its tabs to the titlebar. Reopen it to restore vertical tabs.
+- **Tabs and spaces.** Organize PDFs into named spaces with custom icons and inline naming. Choose sidebar or titlebar tabs for each window in Settings → Layout. Hide and restore vertical tabs without changing their placement.
+- **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. On macOS 26 or later, turn Liquid Glass on or off independently.
 - **Split reading.** Compare documents in nested splits, with independent navigation and zoom in each pane.
 - **Reading modes.** Single-page, two-page, and book layouts, continuous scrolling, and an all-pages overview.
 - **Navigation.** Search the current PDF or open documents, browse outlines, and move through reading history.
@@ -37,6 +38,8 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 
 | Action | Shortcut |
 |---|---|
+| Sidebar tabs / titlebar tabs | `⇧⌘1` / `⇧⌘2` |
+| Show or hide vertical tabs / right sidebar | `⌘B` / `⌥⌘B` |
 | Command palette | `⌘K` |
 | Open PDFs | `⌘O` |
 | Find in current PDF / open PDFs | `⌘F` / `⇧⌘F` |

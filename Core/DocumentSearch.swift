@@ -39,7 +39,19 @@ struct SearchSidebarMatch {
 }
 
 struct SearchSidebarSection {
-    let title: String
+    enum Heading {
+        case page(Int)
+        case document(String)
+
+        var title: String {
+            switch self {
+            case .page(let index): L10n.pageTitle(index)
+            case .document(let name): name
+            }
+        }
+    }
+    let heading: Heading
+    var title: String { heading.title }
     let matches: [SearchSidebarMatch]
 }
 
@@ -103,7 +115,7 @@ struct SearchSnapshot {
             )
             sections = grouped.keys.sorted().map { pageIndex in
                 SearchSidebarSection(
-                    title: L10n.text("Page \(pageIndex + 1)", "第 \(pageIndex + 1) 页"),
+                    heading: .page(pageIndex),
                     matches: grouped[pageIndex, default: []].map { sidebarMatch($0, target) }
                 )
             }
@@ -112,7 +124,7 @@ struct SearchSnapshot {
                 let matches = matchesBySessionID[target.sessionID, default: []]
                 guard matches.isEmpty == false else { return nil }
                 return SearchSidebarSection(
-                    title: target.sessionTitle,
+                    heading: .document(target.sessionTitle),
                     matches: matches.map { sidebarMatch($0, target) }
                 )
             }

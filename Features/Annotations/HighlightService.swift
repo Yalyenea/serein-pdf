@@ -323,7 +323,7 @@ enum HighlightService {
         return DocumentHighlightGroup(
             groupID: groupID,
             pageIndex: firstRecord.pageIndex,
-            snippet: snippet.isEmpty ? L10n.text("Untitled Highlight", "无标题高亮") : snippet,
+            snippet: snippet,
             color: HighlightColor.closest(to: firstRecord.annotation.color),
             createdAt: records.compactMap(\.annotation.modificationDate).min(),
             comment: comment,

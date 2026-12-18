@@ -394,9 +394,9 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private static let outlineFontSize: CGFloat = 13
     private static let wrappedLineHeight: CGFloat = 14
     private static let rowSpacing: CGFloat = 1
-    private static let filterHeight: CGFloat = 22
+    private var filterHeight: CGFloat { isFloatingPresentation ? 22 : 28 }
     private static let filterToBodySpacing: CGFloat = 8
-    private static let headerTopInset: CGFloat = 6
+    private var headerTopInset: CGFloat { isFloatingPresentation ? 6 : 11 }
 
     let documentStore: DocumentStore
     let windowID: UUID
@@ -407,6 +407,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private let isFloatingPresentation: Bool
     private let expansionToggleButton = NSButton()
     private let filterField = NSSearchField()
+    private let filterCell = ThemedSearchFieldCell(textCell: "")
     private let emptyStateLabel = NSTextField(labelWithString: "")
     private let scrollView = OutlineScrollView()
     private let outlineDocumentView = OutlineDocumentView()
@@ -525,11 +526,14 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.clear.cgColor
 
-        if isFloatingPresentation {
-            filterField.cell = ThemedSearchFieldCell(textCell: "")
-            filterField.isEditable = true
-            filterField.isSelectable = true
-        }
+        filterField.cell = filterCell
+        filterField.isEditable = true
+        filterField.isSelectable = true
+        filterCell.drawsPanel = isFloatingPresentation
+        // AppKit reserves the search icon inset for the field editor only with a bezel.
+        filterField.isBezeled = true
+        filterField.bezelStyle = .squareBezel
+        filterField.drawsBackground = false
 
         expansionToggleButton.identifier = NSUserInterfaceItemIdentifier("outlineExpansionToggleButton")
         expansionToggleButton.imagePosition = .imageOnly
@@ -542,20 +546,15 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         expansionToggleButton.setButtonType(.momentaryChange)
 
         filterField.identifier = NSUserInterfaceItemIdentifier("outlineFilterField")
-        filterField.placeholderString = L10n.text("Filter headings", "筛选标题")
         filterField.controlSize = .small
         filterField.focusRingType = .none
-        filterField.font = .systemFont(ofSize: 11.5)
+        filterField.font = .systemFont(ofSize: isFloatingPresentation ? 11.5 : 13)
         filterField.sendsSearchStringImmediately = true
         filterField.sendsWholeSearchString = false
         filterField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         filterField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         filterField.delegate = self
-        if isFloatingPresentation {
-            filterField.isBezeled = true
-            filterField.bezelStyle = .squareBezel
-            filterField.drawsBackground = false
-        }
+        refreshFilterTheme()
 
         emptyStateLabel.font = .systemFont(ofSize: 12)
         emptyStateLabel.identifier = NSUserInterfaceItemIdentifier("outlineEmptyStateLabel")
@@ -590,12 +589,12 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         }
 
         NSLayoutConstraint.activate([
-            expansionToggleButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            expansionToggleButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: isFloatingPresentation ? -8 : -14),
             expansionToggleButton.widthAnchor.constraint(equalToConstant: 22),
             expansionToggleButton.heightAnchor.constraint(equalToConstant: 20),
 
-            filterField.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
-            filterField.heightAnchor.constraint(equalToConstant: Self.filterHeight),
+            filterField.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: isFloatingPresentation ? 8 : 14),
+            filterField.heightAnchor.constraint(equalToConstant: filterHeight),
 
             emptyStateLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
             emptyStateLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
@@ -608,7 +607,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
                 constant: Self.filterToBodySpacing
             ),
             scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            filterField.topAnchor.constraint(equalTo: container.topAnchor, constant: Self.headerTopInset),
+            filterField.topAnchor.constraint(equalTo: container.topAnchor, constant: headerTopInset),
             filterField.trailingAnchor.constraint(equalTo: expansionToggleButton.leadingAnchor, constant: -6),
             expansionToggleButton.centerYAnchor.constraint(equalTo: filterField.centerYAnchor),
         ])
@@ -623,12 +622,15 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
             scrollView.contentView.backgroundColor = .clear
             expansionToggleButton.contentTintColor = NightModeStyle.tertiaryTextColor
             emptyStateLabel.textColor = NightModeStyle.secondaryTextColor
-            if isFloatingPresentation {
-                let filterCell = filterField.cell as! ThemedSearchFieldCell
-                filterCell.applyTheme(to: filterField, placeholder: L10n.text("Filter headings", "筛选标题"))
-            }
+            refreshFilterTheme()
         }
         renderOutlineRows()
+    }
+
+    private func refreshFilterTheme() {
+        filterField.effectiveAppearance.performAsCurrentDrawingAppearance {
+            filterCell.applyTheme(to: filterField, placeholder: L10n.text("Filter headings", "筛选标题"))
+        }
     }
 
     func controlTextDidChange(_ obj: Notification) {
@@ -890,7 +892,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         let bodyHeight = renderedRows.isEmpty
             ? max(ceil(emptyStateLabel.intrinsicContentSize.height) + 4, OutlineRowView.minimumHeight)
             : rowsHeight
-        let fixedChromeHeight = Self.headerTopInset + Self.filterHeight + Self.filterToBodySpacing
+        let fixedChromeHeight = headerTopInset + filterHeight + Self.filterToBodySpacing
 
         return ceil(fixedChromeHeight + bodyHeight)
     }

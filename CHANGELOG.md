@@ -6,6 +6,9 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Settings
 
+- Choose Compact or Comfortable in Settings → Layout. On macOS 26 and later, Liquid Glass highlights the current tab without a selection line.
+- Switch between English and Chinese without restarting Serein.
+
 - Organize Settings into six pages in a resizable window that follows the reader’s theme. Preview light and dark themes side by side and choose presets directly from either sample.
 - Choose sidebar or titlebar tabs for the current reader in Settings → Layout. Each diagram shows the placement and acts as a single click target.
 - Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
@@ -28,11 +31,11 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Sidebars
 - Raise the default left sidebar minimum width from 36 to 180 points. Startup restoration and divider dragging use the configured minimum; existing configuration files retain their explicit value.
-- Move document tabs to the titlebar when their sidebar closes, and restore vertical tabs when it opens, including after swapping sidebars. Keep the sidebar button in place and repair inconsistent tab layouts from older saved sessions.
-- Use compact, flat tabs with regular text, a light selected background, and a bottom or left selection line. Reserve a solid titlebar region for horizontal tabs; collapse it in vertical mode so the PDF moves up beneath the window controls.
+- Hide or show vertical tabs with `⌘B` without changing tab placement. Toggle the right sidebar independently with `⌥⌘B`. Remove sidebar swapping and the recent documents list from the left sidebar.
+- Keep sidebar tools aligned while opening and closing the sidebar. Preserve the reading position during transitions and fit whole tabs into narrow windows.
 - Animate visible PDF tabs and the active Space entry directly to their final positions in 200 ms. Continue from their current positions during rapid reversals, fade unmatched Space controls, and respect Reduce Motion.
-- Make `Cmd+Ctrl+L` enter immersive reading by hiding both sidebars and tabs; press it again while immersive to open both sidebars. Closing sidebars individually keeps horizontal tabs available.
-- Reduce the titlebar to 32 points while keeping 26-point horizontal tabs. Use a native titlebar accessory that adapts to the window width, keeps controls clear of the window buttons, and preserves native background dragging.
+- Make `Cmd+Ctrl+L` enter immersive reading by hiding both sidebars and tabs; press it again while immersive to open both sidebars.
+- Reserve 36 points above the PDF for horizontal tabs, including 4 points of spacing. Use a native titlebar accessory that adapts to the window width, keeps controls clear of the window buttons, and preserves native background dragging.
 
 ### Tab menus
 - Show Start Continuous Reading only when at least two real PDFs are selected, excluding blank tabs. Recheck the selection after right-clicking another tab, and show Exit Continuous Reading only for tabs in the group.

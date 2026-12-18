@@ -5,6 +5,22 @@ import XCTest
 
 @MainActor
 final class ReferencePreviewHistoryTests: XCTestCase {
+    func testLanguageRefreshPreservesPinnedReferenceAndHistory() throws {
+        let fixture = try PreviewHistoryFixture()
+        defer { fixture.close(); L10n.configure(.english) }
+        let content = try fixture.show()
+        let pin = try fixture.button("referencePreviewPin", in: content)
+        pin.performClick(nil)
+        XCTAssertTrue(content.navigate(to: fixture.destination(on: 2)))
+        L10n.configure(.chinese)
+        content.refreshLanguage()
+        XCTAssertEqual(pin.toolTip, "取消固定预览")
+        XCTAssertEqual(try fixture.button("referencePreviewBack", in: content).toolTip, "后退")
+        XCTAssertTrue(content.isPinned)
+        XCTAssertTrue(content.canGoBack)
+        XCTAssertTrue(content.destination.page === fixture.pages[2])
+    }
+
     func testFollowingSourceLinksReusesPanelWithoutNavigatingReader() throws {
         let fixture = try PreviewHistoryFixture()
         defer { fixture.close() }

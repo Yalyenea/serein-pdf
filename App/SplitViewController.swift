@@ -1,12 +1,9 @@
 import AppKit
 import QuartzCore
 
-/// Keeps native divider geometry and hit testing without drawing a seam.
 private final class SeamlessSplitView: NSSplitView {
     var onAppearanceChanged: (() -> Void)?
-
     override var dividerThickness: CGFloat { 1 }
-
     override func drawDivider(in rect: NSRect) {}
 
     override func viewDidChangeEffectiveAppearance() {
@@ -15,15 +12,47 @@ private final class SeamlessSplitView: NSSplitView {
     }
 }
 
+/// One continuous surface behind the titlebar accessory, above all three panes.
+private final class WindowChromeView: NSView {
+    weak var splitView: NSSplitView?
+    var paneStyle: AppConfiguration.PaneStyle = .compact { didSet { needsDisplay = true } }
+    var usesGlass = false { didSet { needsDisplay = true } }
+    var showsTitlebar = false { didSet { needsDisplay = true } }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard paneStyle == .compact, let splitView, splitView.arrangedSubviews.count == 3 else { return }
+        let height = showsTitlebar ? splitView.safeAreaInsets.top : 0
+        let contentHeight = bounds.height - height
+        if height > 0, !usesGlass {
+            ThemeManager.shared.snapshot.dynamicColor(for: .titlebarSurface).setFill()
+            NSRect(x: 0, y: contentHeight, width: bounds.width, height: height).fill()
+        }
+
+        let reader = convert(splitView.arrangedSubviews[1].frame, from: splitView)
+        let ink = NightModeStyle.primaryTextColor
+        let shadow = NSGradient(colors: [ink.withAlphaComponent(0.11), ink.withAlphaComponent(0.025),
+                                         ink.withAlphaComponent(0)])!
+        if reader.minX > bounds.minX {
+            shadow.draw(in: NSRect(x: reader.minX - splitView.dividerThickness, y: 0,
+                                   width: 4, height: contentHeight), angle: 0)
+        }
+        if reader.maxX < bounds.maxX {
+            shadow.draw(in: NSRect(x: reader.maxX + splitView.dividerThickness - 4, y: 0,
+                                   width: 4, height: contentHeight), angle: 180)
+        }
+    }
+}
+
 final class SplitViewController: NSSplitViewController {
     #if DEBUG
-    static var sidebarAnimationDuration: TimeInterval = 0.18
+    static var sidebarAnimationDuration: TimeInterval = 0.21
     #else
-    static let sidebarAnimationDuration: TimeInterval = 0.18
+    static let sidebarAnimationDuration: TimeInterval = 0.21
     #endif
 
     private struct ChromeLayoutState: Equatable {
-        let sidebarsSwapped: Bool
         let isLeftSidebarVisible: Bool
         let isRightSidebarVisible: Bool
         let leftSidebarWidth: CGFloat
@@ -42,17 +71,17 @@ final class SplitViewController: NSSplitViewController {
     private var tabsSidebarItem: NSSplitViewItem!
     private var outlineSidebarItem: NSSplitViewItem!
     private var centerItem: NSSplitViewItem!
-    private var appliedSwapped: Bool?
     private var hasAppliedSidebarWidths = false
     private var isApplyingSidebarWidths = false
     /// True while collapse/width is driven from store — ignore reverse sync from split geometry.
     private var isApplyingChromeLayout = false
+    private var pendingSidebarAnimations = 0
     var isApplyingSidebarLayout: Bool { isApplyingChromeLayout }
     private var pendingSidebarWidthApply = false
     private var appliedChromeLayoutState: ChromeLayoutState?
-    private var isTitlebarRegionVisible = false
-    private var contentTopToWindow: NSLayoutConstraint?
-    private var contentTopToTitlebar: NSLayoutConstraint?
+    private let chromeView = WindowChromeView()
+    private let material = ReaderWindowMaterial(frame: .zero)
+    var onSplitGeometryChanged: (() -> Void)?
 
     var readerViewController: ReaderViewController {
         readerWorkspaceViewController.activeReaderViewController()
@@ -104,45 +133,43 @@ final class SplitViewController: NSSplitViewController {
 
     static var chromeStrokeColor: NSColor { NightModeStyle.chromeStrokeColor }
 
-    override func loadView() {
-        super.loadView()
-        let content = view
-        let surface = NSView()
-        // Unlink the original controller view before giving it a new parent,
-        // so AppKit keeps a valid responder chain when the window is released.
-        view = surface
-        content.translatesAutoresizingMaskIntoConstraints = false
-        surface.addSubview(content)
-        let topToWindow = content.topAnchor.constraint(equalTo: surface.topAnchor)
-        let topToTitlebar = content.topAnchor.constraint(equalTo: surface.safeAreaLayoutGuide.topAnchor)
-        contentTopToWindow = topToWindow
-        contentTopToTitlebar = topToTitlebar
-        // Only horizontal tabs reserve a full-width header. With document tabs
-        // in the sidebar, the reader fills that space and the toggle stays put.
-        NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
-            content.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
-            isTitlebarRegionVisible ? topToTitlebar : topToWindow,
-        ])
-    }
-
-    func setTitlebarRegionVisible(_ isVisible: Bool) {
-        guard isTitlebarRegionVisible != isVisible else { return }
-        isTitlebarRegionVisible = isVisible
-        guard let contentTopToWindow, let contentTopToTitlebar else { return }
-        // A sidebar animation already owns its reader anchor and final reflow.
+    func setReaderChrome(showsTitlebar: Bool, paneStyle: AppConfiguration.PaneStyle, usesGlass: Bool) {
+        if chromeView.usesGlass != usesGlass {
+            chromeView.usesGlass = usesGlass
+            material.isHidden = !usesGlass
+            verticalTabsViewController.setUsesWindowMaterial(usesGlass)
+            titlebarTabsController.usesGlassSelection = usesGlass
+            (rightSidebarViewController.view as? SidebarMaterialView)?.usesWindowMaterial = usesGlass
+            applyChromeColors()
+        }
+        guard chromeView.showsTitlebar != showsTitlebar || chromeView.paneStyle != paneStyle else { return }
+        chromeView.showsTitlebar = showsTitlebar
+        chromeView.paneStyle = paneStyle
+        func updatePanel() {
+            readerWorkspaceViewController.setPanelLayout(showsTitlebar: showsTitlebar, style: paneStyle)
+            updatePanelClearance()
+        }
         if isApplyingChromeLayout {
             readerWorkspaceViewController.prepareReadersForChromeLayoutChange()
-            NSLayoutConstraint.deactivate([isVisible ? contentTopToWindow : contentTopToTitlebar])
-            NSLayoutConstraint.activate([isVisible ? contentTopToTitlebar : contentTopToWindow])
+            updatePanel()
         } else {
             readerWorkspaceViewController.reflowReadersPreservingViewport {
-                NSLayoutConstraint.deactivate([isVisible ? contentTopToWindow : contentTopToTitlebar])
-                NSLayoutConstraint.activate([isVisible ? contentTopToTitlebar : contentTopToWindow])
+                updatePanel()
                 view.layoutSubtreeIfNeeded()
             }
         }
+    }
+
+    private func updatePanelClearance() {
+        guard !chromeView.showsTitlebar else { return }
+        func revealedFraction(_ pane: NSView) -> CGFloat {
+            guard !pane.isHiddenOrHasHiddenAncestor, pane.bounds.width > 0 else { return 0 }
+            return pane.visibleRect.intersection(pane.bounds).width / pane.bounds.width
+        }
+        readerWorkspaceViewController.updatePanelClearance(
+            leftVisible: revealedFraction(verticalTabsViewController.view),
+            rightVisible: revealedFraction(rightSidebarViewController.view)
+        )
     }
 
     override func viewDidLoad() {
@@ -153,6 +180,13 @@ final class SplitViewController: NSSplitViewController {
         splitView.dividerStyle = .thin
         splitView.autosaveName = nil
         splitView.wantsLayer = true
+        material.frame = view.bounds
+        material.autoresizingMask = [.width, .height]
+        view.addSubview(material, positioned: .below, relativeTo: nil)
+        chromeView.splitView = splitView
+        chromeView.frame = view.bounds
+        chromeView.autoresizingMask = [.width, .height]
+        view.addSubview(chromeView)
         applyChromeColors()
 
         // Sidebars must out-hold the center so preferred widths survive AppKit
@@ -173,7 +207,15 @@ final class SplitViewController: NSSplitViewController {
         outlineSidebarItem.canCollapse = true
         outlineSidebarItem.holdingPriority = sidebarHoldingPriority
 
-        rebuildSplitItems()
+        let layout = documentStore.appConfiguration.layout
+        tabsSidebarItem.minimumThickness = layout.leftSidebarMinWidth
+        tabsSidebarItem.maximumThickness = layout.leftSidebarMaxWidth
+        outlineSidebarItem.minimumThickness = layout.rightSidebarMinWidth
+        outlineSidebarItem.maximumThickness = layout.rightSidebarMaxWidth
+
+        addSplitViewItem(tabsSidebarItem)
+        addSplitViewItem(centerItem)
+        addSplitViewItem(outlineSidebarItem)
 
         NotificationCenter.default.addObserver(
             self,
@@ -191,6 +233,7 @@ final class SplitViewController: NSSplitViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
+        updatePanelClearance()
         scheduleSidebarWidthApply()
     }
 
@@ -202,6 +245,9 @@ final class SplitViewController: NSSplitViewController {
 
     override func splitViewDidResizeSubviews(_ notification: Notification) {
         super.splitViewDidResizeSubviews(notification)
+        chromeView.needsDisplay = true
+        updatePanelClearance()
+        onSplitGeometryChanged?()
         defer {
             if !isApplyingChromeLayout, !isApplyingSidebarWidths {
                 scheduleReaderReflow()
@@ -215,14 +261,11 @@ final class SplitViewController: NSSplitViewController {
               isApplyingSidebarWidths == false,
               hasAppliedSidebarWidths else { return }
 
-        let swapped = documentStore.appConfiguration.layout.sidebarsSwapped
-        let leftItem = swapped ? outlineSidebarItem : tabsSidebarItem
-        let rightItem = swapped ? tabsSidebarItem : outlineSidebarItem
         let storedWidths = documentStore.sidebarWidths(in: windowID)
-        let leftWidth = leftItem?.isCollapsed == true
+        let leftWidth = tabsSidebarItem?.isCollapsed == true
             ? storedWidths.left
             : splitView.arrangedSubviews[safe: 0]?.frame.width ?? storedWidths.left
-        let rightWidth = rightItem?.isCollapsed == true
+        let rightWidth = outlineSidebarItem?.isCollapsed == true
             ? storedWidths.right
             : splitView.arrangedSubviews[safe: 2]?.frame.width ?? storedWidths.right
         let leftChanged = sidebarWidthChangedMeaningfully(current: leftWidth, stored: storedWidths.left)
@@ -242,6 +285,9 @@ final class SplitViewController: NSSplitViewController {
         forDrawnRect drawnRect: NSRect,
         ofDividerAt dividerIndex: Int
     ) -> NSRect {
+        if dividerIndex == 0, documentStore.tabPresentationMode(in: windowID) == .horizontalTitlebar {
+            return .zero
+        }
         // Dividers are visually hidden; keep a generous drag hit-target.
         let hit: CGFloat = 8
         if splitView.isVertical {
@@ -269,9 +315,14 @@ final class SplitViewController: NSSplitViewController {
     @objc
     private func handleDocumentStoreDidChange(_ notification: Notification) {
         guard notification.affects(windowID: windowID) else { return }
-        // An animation owns the split geometry until completion. Its completion
-        // reads the latest store state, including toggles received in the meantime.
-        guard !isApplyingChromeLayout else { return }
+        if isApplyingChromeLayout {
+            // AppKit can reverse a slide in place. Keep the original PDF anchor.
+            if pendingSidebarAnimations > 0, notification.isOnlySidebarVisibilityChange,
+               collapseStateDiffersFromStore {
+                animateSidebarChange()
+            }
+            return
+        }
         if notification.isOnlySidebarVisibilityChange {
             // Visibility is store-owned. Collapse + preferred widths + reader reflow
             // must run as one chrome pass so sidebars never "overlay" the PDF.
@@ -287,39 +338,8 @@ final class SplitViewController: NSSplitViewController {
         let change = notification.documentStoreChange
         guard change.intersection([.content, .tabs, .appearance]).isEmpty == false else { return }
 
-        rebuildSplitItemsIfSwapChanged()
         guard appliedChromeLayoutState != chromeLayoutState() else { return }
         applyChromeLayout(syncRightSidebarMode: false)
-    }
-
-    private func rebuildSplitItemsIfSwapChanged() {
-        let swapped = documentStore.appConfiguration.layout.sidebarsSwapped
-        guard appliedSwapped != swapped else { return }
-        rebuildSplitItems()
-    }
-
-    private func rebuildSplitItems() {
-        let swapped = documentStore.appConfiguration.layout.sidebarsSwapped
-        let layout = documentStore.appConfiguration.layout
-
-        for item in splitViewItems {
-            removeSplitViewItem(item)
-        }
-
-        let leftItem: NSSplitViewItem = swapped ? outlineSidebarItem : tabsSidebarItem
-        let rightItem: NSSplitViewItem = swapped ? tabsSidebarItem : outlineSidebarItem
-
-        leftItem.minimumThickness = layout.leftSidebarMinWidth
-        leftItem.maximumThickness = layout.leftSidebarMaxWidth
-        rightItem.minimumThickness = layout.rightSidebarMinWidth
-        rightItem.maximumThickness = layout.rightSidebarMaxWidth
-
-        addSplitViewItem(leftItem)
-        addSplitViewItem(centerItem)
-        addSplitViewItem(rightItem)
-
-        appliedSwapped = swapped
-        hasAppliedSidebarWidths = false
     }
 
     /// Chrome pass from store:
@@ -329,7 +349,6 @@ final class SplitViewController: NSSplitViewController {
     ///   reflow fit-width/fit-height so the PDF tracks the center remainder
     private func applyChromeLayout(syncRightSidebarMode: Bool = true, forceWidthReapply: Bool = false) {
         guard isApplyingChromeLayout == false else { return }
-        let targetState = chromeLayoutState()
         let animate = forceWidthReapply
             && canAnimateSidebarChanges
             && appliedChromeLayoutState != nil
@@ -343,33 +362,56 @@ final class SplitViewController: NSSplitViewController {
         isApplyingChromeLayout = true
 
         if animate && !transfersTabs {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Self.sidebarAnimationDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                applyCollapseStateFromStore(animated: true)
-            } completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    if targetState != self.chromeLayoutState() {
-                        // Keep the original reader anchor across quick repeated clicks.
-                        // Only the latest requested state needs a final width/reflow pass.
-                        self.rebuildSplitItemsIfSwapChanged()
-                        self.isApplyingChromeLayout = false
-                        self.applyChromeLayout(syncRightSidebarMode: syncRightSidebarMode, forceWidthReapply: true)
-                        return
-                    }
-                    self.finishChromeLayout(syncRightSidebarMode: syncRightSidebarMode, forceWidthReapply: true)
-                    self.isApplyingChromeLayout = false
-                    self.onDidApplyChromeLayout?()
-                }
-            }
+            animateSidebarChange()
             return
         }
 
-        applyCollapseStateFromStore(animated: false)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            applyCollapseStateFromStore(animated: false)
+        }
         finishChromeLayout(syncRightSidebarMode: syncRightSidebarMode, forceWidthReapply: forceWidthReapply)
         isApplyingChromeLayout = false
         onDidApplyChromeLayout?()
+    }
+
+    private func animateSidebarChange() {
+        // A reversed expansion can leave AppKit with the partially open width.
+        // Resolve the hidden item's width before AppKit measures the next slide.
+        if let widths = targetSidebarWidths() {
+            if tabsSidebarItem.isCollapsed, let left = widths.left {
+                tabsSidebarItem.minimumThickness = left
+            }
+            if outlineSidebarItem.isCollapsed, let right = widths.right {
+                let minimum = documentStore.appConfiguration.layout.rightSidebarMinWidth
+                outlineSidebarItem.minimumThickness = max(minimum, right - splitView.dividerThickness)
+            }
+            splitView.layoutSubtreeIfNeeded()
+        }
+        pendingSidebarAnimations += 1
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.sidebarAnimationDuration
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.75, 0.22, 1)
+            applyCollapseStateFromStore(animated: true)
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pendingSidebarAnimations -= 1
+                guard self.pendingSidebarAnimations == 0 else { return }
+                self.tabsSidebarItem.minimumThickness = self.documentStore.appConfiguration.layout.leftSidebarMinWidth
+                self.outlineSidebarItem.minimumThickness = self.documentStore.appConfiguration.layout.rightSidebarMinWidth
+                // Workspace changes can also affect the desired outline visibility.
+                if self.collapseStateDiffersFromStore {
+                    self.isApplyingChromeLayout = false
+                    self.applyChromeLayout(syncRightSidebarMode: false, forceWidthReapply: true)
+                    return
+                }
+                self.finishChromeLayout(syncRightSidebarMode: false, forceWidthReapply: true)
+                self.isApplyingChromeLayout = false
+                self.onDidApplyChromeLayout?()
+            }
+        }
     }
 
     private func finishChromeLayout(syncRightSidebarMode: Bool, forceWidthReapply: Bool) {
@@ -398,7 +440,6 @@ final class SplitViewController: NSSplitViewController {
     private func chromeLayoutState() -> ChromeLayoutState {
         let widths = documentStore.sidebarWidths(in: windowID)
         return ChromeLayoutState(
-            sidebarsSwapped: documentStore.appConfiguration.layout.sidebarsSwapped,
             isLeftSidebarVisible: documentStore.isLeftSidebarVisible(in: windowID),
             isRightSidebarVisible: documentStore.isRightSidebarVisible(in: windowID),
             leftSidebarWidth: widths.left,
@@ -411,33 +452,20 @@ final class SplitViewController: NSSplitViewController {
     }
 
     private var collapseStateDiffersFromStore: Bool {
-        let swapped = documentStore.appConfiguration.layout.sidebarsSwapped
-        let physicalLeft: NSSplitViewItem = swapped ? outlineSidebarItem : tabsSidebarItem
-        let physicalRight: NSSplitViewItem = swapped ? tabsSidebarItem : outlineSidebarItem
-        return physicalLeft.isCollapsed == documentStore.isLeftSidebarVisible(in: windowID)
-            || physicalRight.isCollapsed == documentStore.isRightSidebarVisible(in: windowID)
+        return tabsSidebarItem.isCollapsed == documentStore.isLeftSidebarVisible(in: windowID)
+            || outlineSidebarItem.isCollapsed == documentStore.isRightSidebarVisible(in: windowID)
     }
 
     private func applyCollapseStateFromStore(animated: Bool) {
-        let swapped = documentStore.appConfiguration.layout.sidebarsSwapped
-        let physicalLeft: NSSplitViewItem = swapped ? outlineSidebarItem : tabsSidebarItem
-        let physicalRight: NSSplitViewItem = swapped ? tabsSidebarItem : outlineSidebarItem
-
         let leftShouldCollapse = !documentStore.isLeftSidebarVisible(in: windowID)
         let rightShouldCollapse = !documentStore.isRightSidebarVisible(in: windowID)
-        NSAnimationContext.runAnimationGroup { context in
-            if !animated {
-                context.duration = 0
-                context.allowsImplicitAnimation = false
-            }
-            if physicalLeft.isCollapsed != leftShouldCollapse {
-                if animated { physicalLeft.animator().isCollapsed = leftShouldCollapse }
-                else { physicalLeft.isCollapsed = leftShouldCollapse }
-            }
-            if physicalRight.isCollapsed != rightShouldCollapse {
-                if animated { physicalRight.animator().isCollapsed = rightShouldCollapse }
-                else { physicalRight.isCollapsed = rightShouldCollapse }
-            }
+        if tabsSidebarItem.isCollapsed != leftShouldCollapse {
+            if animated { tabsSidebarItem.animator().isCollapsed = leftShouldCollapse }
+            else { tabsSidebarItem.isCollapsed = leftShouldCollapse }
+        }
+        if outlineSidebarItem.isCollapsed != rightShouldCollapse {
+            if animated { outlineSidebarItem.animator().isCollapsed = rightShouldCollapse }
+            else { outlineSidebarItem.isCollapsed = rightShouldCollapse }
         }
     }
 
@@ -465,10 +493,7 @@ final class SplitViewController: NSSplitViewController {
         }
     }
 
-    private func applySidebarWidthsForWindow() {
-        guard splitView.bounds.width > 0,
-              splitView.arrangedSubviews.count >= 3 else { return }
-
+    private func targetSidebarWidths() -> (left: CGFloat?, right: CGFloat?)? {
         let layout = documentStore.appConfiguration.layout
         let leftIsVisible = documentStore.isLeftSidebarVisible(in: windowID)
         let rightIsVisible = documentStore.isRightSidebarVisible(in: windowID)
@@ -484,11 +509,17 @@ final class SplitViewController: NSSplitViewController {
         let dividerCount = CGFloat((leftIsVisible ? 1 : 0) + (rightIsVisible ? 1 : 0))
         let requiredWidth = (targetLeft ?? 0) + (targetRight ?? 0) + centerItem.minimumThickness
             + splitView.dividerThickness * dividerCount
-        guard total >= requiredWidth else {
+        guard total >= requiredWidth else { return nil }
+        return (targetLeft, targetRight)
+    }
+
+    private func applySidebarWidthsForWindow() {
+        guard splitView.bounds.width > 0, splitView.arrangedSubviews.count >= 3 else { return }
+        guard let (targetLeft, targetRight) = targetSidebarWidths() else {
             hasAppliedSidebarWidths = false
             return
         }
-
+        let total = splitView.bounds.width
         let currentWidths = currentSidebarWidths()
         let alreadyApplied =
             hasAppliedSidebarWidths &&
@@ -524,11 +555,8 @@ final class SplitViewController: NSSplitViewController {
     }
 
     private func currentSidebarWidths() -> (left: CGFloat?, right: CGFloat?) {
-        let swapped = documentStore.appConfiguration.layout.sidebarsSwapped
-        let leftItem = swapped ? outlineSidebarItem : tabsSidebarItem
-        let rightItem = swapped ? tabsSidebarItem : outlineSidebarItem
-        let leftWidth = leftItem?.isCollapsed == true ? nil : splitView.arrangedSubviews[safe: 0]?.frame.width
-        let rightWidth = rightItem?.isCollapsed == true ? nil : splitView.arrangedSubviews[safe: 2]?.frame.width
+        let leftWidth = tabsSidebarItem?.isCollapsed == true ? nil : splitView.arrangedSubviews[safe: 0]?.frame.width
+        let rightWidth = outlineSidebarItem?.isCollapsed == true ? nil : splitView.arrangedSubviews[safe: 2]?.frame.width
         return (leftWidth, rightWidth)
     }
 
@@ -560,11 +588,8 @@ final class SplitViewController: NSSplitViewController {
         guard isApplyingChromeLayout == false,
               isApplyingSidebarWidths == false else { return }
 
-        let swapped = documentStore.appConfiguration.layout.sidebarsSwapped
-        let leftItem = swapped ? outlineSidebarItem : tabsSidebarItem
-        let rightItem = swapped ? tabsSidebarItem : outlineSidebarItem
-        let leftIsVisible = leftItem?.isCollapsed != true
-        let rightIsVisible = rightItem?.isCollapsed != true
+        let leftIsVisible = tabsSidebarItem?.isCollapsed != true
+        let rightIsVisible = outlineSidebarItem?.isCollapsed != true
 
         if documentStore.isLeftSidebarVisible(in: windowID) != leftIsVisible {
             documentStore.setLeftSidebarVisible(leftIsVisible, in: windowID)
@@ -711,9 +736,11 @@ final class SplitViewController: NSSplitViewController {
 
     private func applyChromeColors() {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            let background = Self.splitBackgroundColor.cgColor
-            view.layer?.backgroundColor = background
-            splitView.layer?.backgroundColor = background
+            let background = material.isHidden ? Self.splitBackgroundColor : NSColor.clear
+            view.layer?.backgroundColor = background.cgColor
+            splitView.layer?.backgroundColor = background.cgColor
+            material.refreshTint()
+            chromeView.needsDisplay = true
         }
     }
 
@@ -780,7 +807,7 @@ final class SplitViewController: NSSplitViewController {
         if documentStore.isOutlineSidebarVisible(in: windowID),
            documentStore.rightSidebarMode(in: windowID) == .outline {
             rightSidebarViewController.outlineViewController.finishQuickNavigation()
-            documentStore.setOutlinePaneVisible(false, in: windowID)
+            documentStore.setRightSidebarVisible(false, in: windowID)
         } else {
             readerWorkspaceViewController.showQuickOutline()
         }
@@ -848,7 +875,7 @@ final class SplitViewController: NSSplitViewController {
     }
 
     private func shouldSuppressAnnotationPreview(for groupID: String) -> Bool {
-        guard documentStore.isOutlinePaneVisible(in: windowID),
+        guard documentStore.isRightSidebarVisible(in: windowID),
               documentStore.rightSidebarMode(in: windowID) == .annotations else { return false }
         return rightSidebarViewController.selectedAnnotationGroupID == groupID
     }

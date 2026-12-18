@@ -217,10 +217,12 @@ private final class SettingsReaderPreview: SettingsThemeMenuTarget {
         let windowRect = bounds.insetBy(dx: 0.75, dy: 0.75)
         let windowPath = NSBezierPath(roundedRect: windowRect, xRadius: 7, yRadius: 7)
         let sidebarWidth = (bounds.width * 0.25).rounded()
+        let outlineWidth = (bounds.width * 0.18).rounded()
+        let outlineX = bounds.maxX - outlineWidth
         let pageInset = (bounds.height * 0.078).rounded()
         let pageHeight = bounds.height - 2 * pageInset
         let pageWidth = (pageHeight * 0.74).rounded()
-        let pageX = (bounds.midX + (sidebarWidth - pageWidth) / 2).rounded()
+        let pageX = (bounds.midX + (sidebarWidth - outlineWidth - pageWidth) / 2).rounded()
         let pageRect = NSRect(x: pageX, y: bounds.minY + pageInset, width: pageWidth, height: pageHeight)
 
         let descriptor = self.descriptor
@@ -233,7 +235,8 @@ private final class SettingsReaderPreview: SettingsThemeMenuTarget {
             color(.readerBackdrop).setFill()
             windowPath.fill()
             divider.setFill()
-            NSBezierPath.fill(NSRect(x: sidebarWidth, y: 1, width: 1, height: bounds.height - 2))
+            NSRect(x: sidebarWidth, y: windowRect.minY, width: 1, height: windowRect.height).fill()
+            NSRect(x: outlineX, y: windowRect.minY, width: 1, height: windowRect.height).fill()
             let tab = NSRect(x: 6, y: bounds.maxY - 34, width: sidebarWidth - 12, height: 20)
             color(.selectedChromeBackground).withAlphaComponent(TabChrome.selectionOpacity).setFill()
             NSBezierPath(roundedRect: tab, xRadius: 4, yRadius: 4).fill()
@@ -245,6 +248,15 @@ private final class SettingsReaderPreview: SettingsThemeMenuTarget {
                 .foregroundColor: color(.primaryText),
             ])
             filename.draw(at: NSPoint(x: tab.minX + 6, y: tab.midY - filename.size().height / 2))
+
+            let modeCenter = NSPoint(x: outlineX + outlineWidth / 2, y: windowRect.maxY - 11)
+            SettingsOutlinePreview.drawModes(center: modeCenter, width: outlineWidth,
+                                             ink: color(.primaryText))
+            color(.secondaryText).withAlphaComponent(0.4).setFill()
+            for (index, fraction) in [0.65, 0.49, 0.58].enumerated() {
+                NSBezierPath.fill(NSRect(x: outlineX + 8, y: modeCenter.y - 14 - CGFloat(index) * 7,
+                                         width: (outlineWidth - 16) * fraction, height: 1))
+            }
 
             let pagePath = NSBezierPath(rect: pageRect)
             color(.pageBackground).setFill()

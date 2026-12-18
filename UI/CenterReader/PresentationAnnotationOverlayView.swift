@@ -444,14 +444,26 @@ final class PresentationAnnotationOverlayView: NSView {
         }
     }
 
+    private var items: [(String, String, String)] {
+        [("cursorarrow", L10n.text("Pointer (V)", "指针（V）"), "V"), ("pencil.tip", L10n.text("Temporary Pen (P)", "临时画笔（P）"), "P"),
+                     ("scope", L10n.text("Laser Pointer (R)", "激光笔（R）"), "R"), ("arrow.uturn.backward", L10n.text("Undo Stroke (⌘Z)", "撤销笔画（⌘Z）"), "⌘Z"),
+                     ("trash", L10n.text("Clear Page (E)", "清空当前页（E）"), "E")]
+    }
+
+    func refreshLanguage() {
+        for (button, item) in zip(buttons, items) {
+            button.toolTip = item.1
+            button.setAccessibilityLabel(item.1)
+        }
+        toolbarRevealButton.toolTip = L10n.text("Show presentation tools", "显示演示工具")
+        toolbarRevealButton.setAccessibilityLabel(toolbarRevealButton.toolTip)
+    }
+
     private func configureToolbar() {
         toolbar.wantsLayer = true
         toolbar.layer?.cornerRadius = 7
         toolbar.layer?.borderWidth = 0.5
         addSubview(toolbar)
-        let items = [("cursorarrow", L10n.text("Pointer (V)", "指针（V）"), "V"), ("pencil.tip", L10n.text("Temporary Pen (P)", "临时画笔（P）"), "P"),
-                     ("scope", L10n.text("Laser Pointer (R)", "激光笔（R）"), "R"), ("arrow.uturn.backward", L10n.text("Undo Stroke (⌘Z)", "撤销笔画（⌘Z）"), "⌘Z"),
-                     ("trash", L10n.text("Clear Page (E)", "清空当前页（E）"), "E")]
         for (index, item) in items.enumerated() {
             let button = PresentationToolButton(frame: NSRect(x: 6 + index * 48, y: 4, width: 46, height: 46))
             button.title = ""

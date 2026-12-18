@@ -49,7 +49,7 @@ private final class TitlebarTabsContainerView: NSView {
 }
 
 final class TitlebarTabsController: NSViewController {
-    static let defaultStripSize = NSSize(width: 760, height: 26)
+    static let defaultStripSize = NSSize(width: 760, height: TabChrome.titlebarHeight)
     private static let hiddenStripSize = NSSize(width: 1, height: 1)
     let documentStore: DocumentStore
     let windowID: UUID
@@ -64,9 +64,18 @@ final class TitlebarTabsController: NSViewController {
     }
     private let scrollView = TitlebarTabsScrollView()
     private let stackView = NSStackView()
+    private let workspaceSpacing: CGFloat = 8
+    var usesGlassSelection = false {
+        didSet {
+            guard oldValue != usesGlassSelection else { return }
+            for case let tab as DocumentTabItemView in stackView.arrangedSubviews {
+                tab.usesGlassSelection = usesGlassSelection
+            }
+        }
+    }
     private let documentContainerView = NSView()
     private var isTabsStripVisible = true
-    private var availableWidth = TitlebarTabsController.defaultStripSize.width
+    private var availableSize = TitlebarTabsController.defaultStripSize
     private var needsRevealActiveTab = false
     private var stripWidthConstraint: NSLayoutConstraint?
     private var stripHeightConstraint: NSLayoutConstraint?
@@ -139,7 +148,7 @@ final class TitlebarTabsController: NSViewController {
         workspaceSelector.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         let stripStack = NSStackView(views: [workspaceSelector, scrollView])
         stripStack.orientation = .horizontal
-        stripStack.spacing = 8
+        stripStack.spacing = workspaceSpacing
         stripStack.alignment = .centerY
         stripStack.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(stripStack)
@@ -159,10 +168,8 @@ final class TitlebarTabsController: NSViewController {
             stripWidthConstraint,
             stripHeightConstraint,
             stackView.leadingAnchor.constraint(equalTo: documentContainerView.leadingAnchor),
-            stackView.trailingAnchor.constraint(equalTo: documentContainerView.trailingAnchor),
             stackView.topAnchor.constraint(equalTo: documentContainerView.topAnchor),
-            stackView.bottomAnchor.constraint(equalTo: documentContainerView.bottomAnchor),
-            stackView.heightAnchor.constraint(equalTo: scrollView.contentView.heightAnchor),
+            stackView.heightAnchor.constraint(equalTo: documentContainerView.heightAnchor),
         ])
 
         view = container
@@ -330,8 +337,10 @@ final class TitlebarTabsController: NSViewController {
                     isContinuousReadingLeader: continuousLeaderID == session.id
                 )
             }
+            itemView.usesGlassSelection = usesGlassSelection
             itemView.translatesAutoresizingMaskIntoConstraints = false
             stackView.addArrangedSubview(itemView)
+            itemView.heightAnchor.constraint(equalTo: stackView.heightAnchor).isActive = true
         }
         if let editingItem, !sessions.contains(where: { $0.id == editingItem.sessionID }) {
             editingItem.removeFromSuperview()
@@ -371,19 +380,35 @@ final class TitlebarTabsController: NSViewController {
         return true
     }
 
+    // Preserve natural widths until the tabs no longer fit. Then size the
+    // scrolling document to a whole number of tabs per viewport.
+    private func fitTabs(to width: CGFloat) {
+        let items = stackView.arrangedSubviews.compactMap { $0 as? DocumentTabItemView }
+        guard !items.isEmpty else { return }
+        let preferred = items.map { $0.intrinsicContentSize.width }
+        let crowded = preferred.reduce(0, +) > width
+        let minimum = DocumentTabItemView.minimumTitlebarWidth
+        let slots = min(CGFloat(items.count), max(1, floor(width / minimum)))
+        let shared = max(minimum, width / slots)
+        for (item, natural) in zip(items, preferred) {
+            item.setTitlebarWidth(crowded ? shared : natural)
+        }
+    }
+
     private func updateDocumentContainerFrame() {
         let fittingWidth = stackView.fittingSize.width
         let contentWidth = max(scrollView.contentSize.width, fittingWidth)
-        documentContainerView.frame = NSRect(x: 0, y: 0, width: contentWidth, height: Self.defaultStripSize.height)
+        documentContainerView.frame = NSRect(x: 0, y: 0, width: contentWidth, height: availableSize.height)
     }
 
     private func refreshPreferredStripSize() {
         let size: NSSize
         if isTabsStripVisible {
-            let fittingWidth = stackView.fittingSize.width
-                + workspaceSelector.intrinsicContentSize.width + 8
-            let width = min(max(fittingWidth, Self.hiddenStripSize.width), availableWidth)
-            size = NSSize(width: width, height: Self.defaultStripSize.height)
+            let reserved = workspaceSelector.intrinsicContentSize.width + workspaceSpacing
+            fitTabs(to: availableSize.width - reserved)
+            let fittingWidth = stackView.fittingSize.width + reserved
+            let width = min(max(fittingWidth, Self.hiddenStripSize.width), availableSize.width)
+            size = NSSize(width: width, height: availableSize.height)
         } else {
             size = Self.hiddenStripSize
         }
@@ -395,11 +420,12 @@ final class TitlebarTabsController: NSViewController {
         if sizeChanged { view.invalidateIntrinsicContentSize() }
     }
 
-    func setAvailableWidth(_ width: CGFloat) {
-        let width = max(width, Self.hiddenStripSize.width)
-        guard availableWidth != width else { return }
-        availableWidth = width
-        guard isViewLoaded else { return }
+    func setAvailableSize(width: CGFloat, height: CGFloat) {
+        let size = NSSize(width: max(width, Self.hiddenStripSize.width), height: height)
+        guard height > 0, availableSize != size else { return }
+        availableSize = size
+        guard isViewLoaded, isTabsStripVisible else { return }
+        updateDocumentContainerFrame()
         needsRevealActiveTab = true
         refreshPreferredStripSize()
         scrollView.needsLayout = true
@@ -407,9 +433,11 @@ final class TitlebarTabsController: NSViewController {
     }
 
     func setTabsStripVisible(_ isVisible: Bool) {
+        guard isTabsStripVisible != isVisible else { return }
         isTabsStripVisible = isVisible
         guard isViewLoaded else { return }
         needsRevealActiveTab = isVisible
+        if isVisible { updateDocumentContainerFrame() }
         refreshPreferredStripSize()
         applyVisibilityState()
         scrollView.needsLayout = true

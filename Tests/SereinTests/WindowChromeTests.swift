@@ -126,22 +126,22 @@ struct WindowChromeTests {
     }
 
     @Test
-    func horizontalTabsHideWhenLeftSidebarReturns() throws {
+    func horizontalTabsIgnoreTheLeftSidebarToggle() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
         _ = store.newBlankTab()
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
-
-        store.setTabPresentationMode(.horizontalTitlebar)
-        controller.window?.layoutIfNeeded()
-        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
-
-        store.setLeftSidebarVisible(true)
-        controller.window?.layoutIfNeeded()
         let split = try #require(controller.window?.contentViewController as? SplitViewController)
-        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
-        #expect(split.titlebarTabsController.view.isHidden)
+        let left = try #require(documentSidebarButton(in: controller.window))
+        controller.chooseTabPresentationMode(.horizontalTitlebar)
+        controller.toggleDocumentSidebar()
+        controller.window?.layoutIfNeeded()
+        #expect(left.isHidden)
+        #expect(!store.isLeftSidebarVisible)
+        #expect(split.splitViewItems[0].isCollapsed)
+        #expect(!split.titlebarTabsController.view.isHidden)
+        #expect(store.tabPresentationMode == .horizontalTitlebar)
     }
 
     @Test
@@ -158,7 +158,7 @@ struct WindowChromeTests {
 
         let selectedTab = try #require(findDescendant(of: DocumentTabItemView.self, in: controller.view))
         #expect(selectedTab.layer?.cornerRadius == 0)
-        #expect(selectedTab.intrinsicContentSize.height == 26)
+        #expect(selectedTab.intrinsicContentSize.height == TabChrome.titlebarHeight)
         #expect(selectedTab.intrinsicContentSize.height == controller.view.frame.height)
 
         controller.setTabsStripVisible(false)
@@ -252,9 +252,9 @@ struct WindowChromeTests {
         window.layoutIfNeeded()
 
         #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == false)
-        #expect(window.toolbar == nil)
+        #expect(window.toolbarStyle == .unifiedCompact)
         #expect(window.contentLayoutRect.maxY < contentView.bounds.maxY)
-        #expect(contentView.bounds.maxY - window.contentLayoutRect.maxY <= 36)
+        #expect(contentView.bounds.maxY - window.contentLayoutRect.maxY <= TabChrome.titlebarHeight + 1)
 
         let titlebarPoint = NSPoint(x: contentView.bounds.midX, y: contentView.bounds.maxY - 2)
         let readerPoint = NSPoint(x: contentView.bounds.midX, y: window.contentLayoutRect.maxY - 2)
@@ -269,25 +269,61 @@ struct WindowChromeTests {
         let store = makeIsolatedDocumentStore()
         _ = try store.open(documentAt: makeTemporaryPDF(named: "reserved-titlebar"))
         store.setTabPresentationMode(tabMode)
+        store.setRightSidebarVisible(true)
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
         let window = try #require(controller.window)
         let split = try #require(window.contentViewController as? SplitViewController)
-        window.layoutIfNeeded()
+        controller.showWindow(nil)
+        flushLayout(window)
         let contentFrame = split.splitView.convert(split.splitView.bounds, to: nil)
         let pdfFrame = split.readerViewController.pdfView.convert(split.readerViewController.pdfView.bounds, to: nil)
-        let button = try #require(documentSidebarButton(in: window))
+        let left = try #require(documentSidebarButton(in: window))
+        let chrome = try #require(titlebarChromeView(in: window))
+        let button = try #require(findView(identifier: "toggleRightSidebar", in: chrome) as? NSButton)
         let buttonFrame = button.convert(button.bounds, to: nil)
-        #expect(window.toolbar == nil)
-        #expect(split.view.bounds.maxY - window.contentLayoutRect.maxY <= 36)
+        #expect(!button.isHiddenOrHasHiddenAncestor)
+        #expect(left.isHidden == (tabMode == .horizontalTitlebar))
+        #expect(window.toolbarStyle == .unifiedCompact)
+        #expect(split.view.bounds.maxY - window.contentLayoutRect.maxY <= TabChrome.titlebarHeight + 1)
 
+        let outline = split.rightSidebarViewController.view
+        let sidebar = outline.convert(outline.bounds, to: nil)
+        #expect(abs(sidebar.maxY - contentFrame.maxY) < 0.5)
+        #expect(abs(sidebar.minY - contentFrame.minY) < 0.5)
+        let modes = try #require(findView(identifier: "rightSidebarModes", in: chrome))
+        let modeFrame = modes.convert(modes.bounds, to: nil)
+        let room = buttonFrame.minX - sidebar.midX
+        if room >= modeFrame.width / 2 + 6 {
+            #expect(abs(modeFrame.midX - sidebar.midX) < 1)
+        } else {
+            #expect(abs(modeFrame.maxX - buttonFrame.minX + 6) < 1)
+        }
+        #expect(modeFrame.maxX <= buttonFrame.minX)
+        #expect(modeFrame.width >= 4 * 34)
+        #expect(modeFrame.width <= 4 * 44)
+        #expect(abs(modeFrame.midY - buttonFrame.midY) < 1)
+        let icons = findAllDescendants(of: SidebarModeButton.self, in: modes)
+        #expect(icons.count == 4)
+        for icon in icons {
+            #expect(abs(icon.frame.width - modeFrame.width / 4) < 1)
+        }
+        #expect(modeFrame.midY > window.contentLayoutRect.maxY)
+        #expect(!modes.isHiddenOrHasHiddenAncestor)
+        #expect(abs(contentFrame.maxY - split.view.bounds.maxY) < 0.5)
         if tabMode == .horizontalTitlebar {
             let tabsView = split.titlebarTabsController.view
             let tabsFrame = tabsView.convert(tabsView.bounds, to: nil)
-            #expect(abs(contentFrame.maxY - window.contentLayoutRect.maxY) < 0.5)
+            #expect(tabsFrame.maxX <= sidebar.minX + 0.5)
             #expect(pdfFrame.maxY <= window.contentLayoutRect.maxY + 0.5)
             #expect(pdfFrame.maxY < buttonFrame.minY)
-            #expect(pdfFrame.maxY < tabsFrame.minY)
+            #expect(abs(pdfFrame.maxY + TabChrome.headerSpacing - tabsFrame.minY) <= 1)
+            let tab = try #require(findDescendant(of: DocumentTabItemView.self, in: tabsView))
+            let frame = tab.convert(tab.bounds, to: nil)
+            #expect(abs(frame.maxY - contentFrame.maxY) <= 1)
+            #expect(abs(frame.minY - pdfFrame.maxY - TabChrome.headerSpacing) <= 1)
+            let space = try #require(findView(identifier: "workspaceMenuButton", in: tabsView))
+            #expect(abs(space.convert(space.bounds, to: nil).minX - left.convert(left.bounds, to: nil).minX) < 1)
         } else {
             #expect(abs(contentFrame.maxY - split.view.bounds.maxY) < 0.5)
             #expect(abs(pdfFrame.maxY - split.view.bounds.maxY) < 0.5)
@@ -658,9 +694,12 @@ struct WindowChromeTests {
             app.appearance = NSAppearance(named: name)
             controller.refreshThemeAppearance()
             flushLayout(controller.window)
-            let button = try #require(documentSidebarButton(in: controller.window))
-            assertColor(resolvedColor(try #require(button.contentTintColor), in: button.effectiveAppearance),
-                        matches: resolvedColor(NightModeStyle.secondaryTextColor, in: button.effectiveAppearance))
+            let chrome = try #require(titlebarChromeView(in: controller.window))
+            for id in ["toggleDocumentSidebar", "toggleRightSidebar"] {
+                let button = try #require(findView(identifier: id, in: chrome) as? NSButton)
+                assertColor(resolvedColor(try #require(button.contentTintColor), in: button.effectiveAppearance),
+                            matches: resolvedColor(NightModeStyle.secondaryTextColor, in: button.effectiveAppearance))
+            }
             for (index, reader) in readers.enumerated() {
                 #expect(reader.pdfView.currentPage === pages[index])
                 #expect(abs(reader.pdfView.scaleFactor - zooms[index]) < 0.001)
@@ -721,6 +760,8 @@ struct WindowChromeTests {
                         #expect(ThemeHexColor(color: try #require(NSColor(cgColor: background))) == ThemeHexColor(color: expected),
                                 "\(type(of: surface)); app change: \(changesApplication); custom: \(custom); \(name)")
                     }
+                    let titlebar = theme.color(for: .titlebarSurface, appearance: appearance)
+                    #expect(ThemeHexColor(color: titlebar) != ThemeHexColor(color: expected))
                     let clip = try #require(pdfClipView(in: reader.pdfView))
                     assertColor(clip.backgroundColor, matches: theme.color(for: .pageBackground, appearance: appearance))
                     #expect(reader.isNightModeEnabled == (name == .darkAqua))
@@ -868,10 +909,7 @@ struct WindowChromeTests {
             return
         }
 
-        let originalSRGB = originalColor.usingColorSpace(.sRGB) ?? originalColor
-        let updatedSRGB = updatedColor.usingColorSpace(.sRGB) ?? updatedColor
-
-        #expect(abs(updatedSRGB.redComponent - originalSRGB.redComponent) > 0.01)
+        #expect(ThemeHexColor(color: updatedColor) != ThemeHexColor(color: originalColor))
         #expect(reader.pdfView.displaysPageBreaks)
         #expect(reader.pdfView.pageShadowsEnabled == false)
         let leftMaterial = try #require(splitController.verticalTabsViewController.view as? SidebarMaterialView)
@@ -1282,7 +1320,10 @@ struct WindowChromeTests {
         flushLayout(controller.window)
 
         #expect(store.isLeftSidebarVisible(in: controller.windowID) == false)
-        #expect((controller.window?.contentViewController as? SplitViewController)?.splitViewItems[0].isCollapsed == true)
+        #expect(store.tabPresentationMode == .verticalSidebar)
+        let split = try #require(controller.window?.contentViewController as? SplitViewController)
+        #expect(split.splitViewItems[0].isCollapsed)
+        #expect(split.titlebarTabsController.view.isHidden)
     }
 
     @Test
@@ -1451,42 +1492,37 @@ struct WindowChromeTests {
     }
 
     @Test
-    func immersiveShortcutClosesAnyVisibleSidebarAndOpensBothWhenNoneVisible() throws {
+    func immersiveShortcutPreservesTabPlacement() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
-        let windowID = controller.windowID
         _ = try store.open(documentAt: makeTemporaryPDF(named: "immersive-toggle"))
+        let split = try #require(controller.window?.contentViewController as? SplitViewController)
 
-        store.setTabPresentationMode(.horizontalTitlebar, in: windowID)
-        let visibleStates = [(true, true), (true, false), (false, true)]
-        for state in visibleStates {
-            store.setLeftSidebarVisible(state.0, in: windowID)
-            store.setRightSidebarVisible(state.1, in: windowID)
-            flushLayout(controller.window)
-
-            #expect(controller.isImmersiveModeEnabled == false)
-
-            controller.toggleImmersiveMode()
-            flushLayout(controller.window)
-
-            #expect(controller.isImmersiveModeEnabled)
-            #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
-            let split = try #require(controller.window?.contentViewController as? SplitViewController)
-            #expect(split.titlebarTabsController.view.isHidden)
-            #expect(store.tabPresentationMode(in: windowID) == .horizontalTitlebar)
-            #expect(store.isLeftSidebarVisible(in: windowID) == false)
-            #expect(store.isRightSidebarVisible(in: windowID) == false)
+        for mode in [TabPresentationMode.horizontalTitlebar, .verticalSidebar] {
+            controller.chooseTabPresentationMode(mode)
+            for (left, right) in [(true, true), (true, false), (false, true)] {
+                store.setLeftSidebarVisible(left)
+                store.setRightSidebarVisible(right)
+                flushLayout(controller.window)
+                #expect(!controller.isImmersiveModeEnabled)
+                controller.toggleImmersiveMode()
+                flushLayout(controller.window)
+                #expect(controller.isImmersiveModeEnabled)
+                #expect(split.titlebarTabsController.view.isHidden)
+                #expect(store.tabPresentationMode == mode)
+                #expect(!store.isLeftSidebarVisible)
+                #expect(!store.isRightSidebarVisible)
+                controller.toggleImmersiveMode()
+                flushLayout(controller.window)
+                #expect(!controller.isImmersiveModeEnabled)
+                #expect(store.tabPresentationMode == mode)
+                #expect(store.isLeftSidebarVisible == (mode == .verticalSidebar))
+                #expect(split.titlebarTabsController.view.isHidden == (mode == .verticalSidebar))
+                #expect(store.isRightSidebarVisible)
+            }
         }
-
-        controller.toggleImmersiveMode()
-        flushLayout(controller.window)
-
-        #expect(controller.isImmersiveModeEnabled == false)
-        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
-        #expect(store.isLeftSidebarVisible(in: windowID))
-        #expect(store.isRightSidebarVisible(in: windowID))
     }
 
     @Test
@@ -1745,7 +1781,7 @@ struct WindowChromeTests {
         let selector = try #require(findView(identifier: "workspaceSelector", in: tabsView) as? WorkspaceSelectorView)
         #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(selector.window === window)
-        #expect(window.toolbar == nil)
+        #expect(window.toolbarStyle == .unifiedCompact)
         #expect((tabsView.layer?.borderWidth ?? 0) == 0)
         #expect(!selector.isHiddenOrHasHiddenAncestor)
         #expect(selector.testingPicker.testingNewButton.title.contains("New space"))

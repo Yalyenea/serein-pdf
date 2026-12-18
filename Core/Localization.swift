@@ -11,7 +11,6 @@ enum AppLanguage: String, CaseIterable, Sendable {
     }
 }
 
-/// UI language is resolved once at launch; settings take effect on the next launch.
 enum L10n {
     private final class State: @unchecked Sendable {
         let lock = NSLock()
@@ -23,6 +22,10 @@ enum L10n {
         state.lock.lock()
         defer { state.lock.unlock() }
         state.language = language.resolved(preferredLanguages: preferredLanguages)
+    }
+
+    static func pageTitle(_ pageIndex: Int) -> String {
+        text("Page \(pageIndex + 1)", "第 \(pageIndex + 1) 页")
     }
 
     static func text(_ english: String, _ chinese: String) -> String {

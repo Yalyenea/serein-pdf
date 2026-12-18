@@ -4,6 +4,77 @@ import XCTest
 
 @MainActor
 final class LocalizationTests: XCTestCase {
+    func testLanguageMenuRefreshesOpenWindowsAndPersistsWithoutRelaunch() throws {
+        try withTemporaryConfigRoot(self) { root in
+            let app = NSApplication.shared
+            let oldMenu = app.mainMenu
+            let oldWindowsMenu = app.windowsMenu
+            let oldAppearance = app.appearance
+            let theme = ThemeManager.shared.selection
+            L10n.configure(.english)
+            var config = AppConfiguration.default
+            config.language = .english
+            let file = try AppConfigurationStore(fileURL: root.appendingPathComponent("config.toml"))
+            try file.save(config)
+            let store = makeIsolatedDocumentStore(appConfiguration: config)
+            let blank = store.newBlankTab()
+            _ = try store.open(documentAt: TestPDFFixtures.makeLabeledPDF(named: "test-language"))
+            let main = MainWindowController(documentStore: store)
+            let other = MainWindowController(documentStore: store, windowID: store.createWindow())
+            let delegate = AppDelegate()
+            defer {
+                NotificationCenter.default.removeObserver(delegate)
+                main.close()
+                other.close()
+                app.mainMenu = oldMenu
+                app.windowsMenu = oldWindowsMenu
+                app.appearance = oldAppearance
+                ThemeManager.shared.apply(light: theme.light, dark: theme.dark,
+                                          lightBackground: theme.lightBackground, darkBackground: theme.darkBackground)
+                L10n.configure(.english)
+            }
+            delegate.installMenuForTesting(documentStore: store, controllers: [main, other], configStore: file)
+            main.showWindow(nil)
+            main.showFindBar()
+            let split = try XCTUnwrap(main.window?.contentViewController as? SplitViewController)
+            let pdf = split.readerViewController.pdfView
+            let page = try XCTUnwrap(pdf.currentPage)
+            let filter = try XCTUnwrap(findView(identifier: "outlineFilterField", in: split.view) as? NSSearchField)
+            filter.stringValue = "Methods"
+            let find = try XCTUnwrap(findDescendant(of: FindBarView.self, in: split.view))
+            let scope = try XCTUnwrap(findAllDescendants(of: NSSegmentedControl.self, in: find).first { $0.label(forSegment: 0) == "This Document" })
+            let item = try XCTUnwrap(app.mainMenu?.items.first?.submenu?.items.first { $0.keyEquivalent == "," })
+            XCTAssertTrue(app.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+            let settings = try XCTUnwrap(app.windows.first { $0.windowController is SettingsWindowController && $0.isVisible })
+            defer { settings.close() }
+            let frame = settings.frame
+            for language in [AppLanguage.chinese, .english, .automatic] {
+                let control = try XCTUnwrap(findView(identifier: "languagePopUp", in: XCTUnwrap(settings.contentView)) as? NSPopUpButton)
+                let choice = try XCTUnwrap(control.itemArray.first { $0.representedObject as? String == language.rawValue })
+                control.select(choice)
+                XCTAssertTrue(control.sendAction(control.action, to: control.target))
+                settings.layoutIfNeeded()
+                let zh = language.resolved(preferredLanguages: Locale.preferredLanguages) == .chinese
+                XCTAssertEqual(try file.load().language, language)
+                XCTAssertEqual(settings.title, zh ? "设置" : "Settings")
+                XCTAssertEqual(settings.frame, frame)
+                let header = try XCTUnwrap(findView(identifier: "settingsPageTitle", in: XCTUnwrap(settings.contentView)) as? NSTextField)
+                XCTAssertEqual(header.stringValue, zh ? "通用" : "General")
+                XCTAssertNotNil(app.mainMenu?.item(withTitle: zh ? "文件" : "File"))
+                XCTAssertNotNil(app.mainMenu?.item(withTitle: zh ? "最近" : "Recent"))
+                XCTAssertEqual(documentSidebarButton(in: other.window)?.toolTip, zh ? "隐藏文档侧栏" : "Hide Document Sidebar")
+                let chrome = try XCTUnwrap(titlebarChromeView(in: main.window))
+                let right = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: chrome) as? NSButton)
+                XCTAssertEqual(right.toolTip, zh ? "隐藏右侧栏" : "Hide Right Sidebar")
+                XCTAssertEqual(store.session(for: blank.id)?.title, zh ? "未命名" : "Untitled")
+                XCTAssertEqual(filter.placeholderAttributedString?.string, zh ? "筛选标题" : "Filter headings")
+                XCTAssertEqual(filter.stringValue, "Methods")
+                XCTAssertEqual(scope.label(forSegment: 0), zh ? "当前文档" : "This Document")
+                XCTAssertTrue(pdf.currentPage === page)
+            }
+        }
+    }
+
     func testAutomaticLanguageUsesSystemPreferenceAndExplicitChoiceWins() {
         XCTAssertEqual(AppLanguage.automatic.resolved(preferredLanguages: ["zh-Hans-CN", "en"]), .chinese)
         XCTAssertEqual(AppLanguage.automatic.resolved(preferredLanguages: ["zh-Hant-TW"]), .chinese)

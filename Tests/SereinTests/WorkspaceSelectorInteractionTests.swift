@@ -43,7 +43,7 @@ final class WorkspaceSelectorInteractionTests: XCTestCase {
         XCTAssertNotNil(button.image)
         XCTAssertEqual(button.imagePosition, .imageOnly)
         XCTAssertEqual(button.toolTip, "Research")
-        XCTAssertEqual(selector.intrinsicContentSize, NSSize(width: 26, height: 24))
+        XCTAssertEqual(selector.intrinsicContentSize, NSSize(width: 28, height: 28))
         XCTAssertEqual(selector.testingPicker.testingNameButtons.count, 2)
         XCTAssertEqual(selector.testingPicker.testingNameButtons.last?.accessibilityValue() as? String, "Current Space")
         XCTAssertTrue(selector.testingPicker.testingNameButtons.allSatisfy { $0.image == nil })
@@ -307,7 +307,7 @@ final class WorkspaceSelectorInteractionTests: XCTestCase {
         XCTAssertEqual(window.contentView?.frame.width ?? 0, 240, accuracy: 0.5)
     }
 
-    func testFooterStaysPinnedWhenEmptyWorkspaceShowsRecentFiles() throws {
+    func testFooterStaysPinnedWhenWorkspaceIsEmpty() throws {
         let store = makeIsolatedDocumentStore()
         _ = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "workspace-footer-recent"))
         _ = store.createWorkspace(name: "Empty", in: store.defaultWindowID)
@@ -318,7 +318,7 @@ final class WorkspaceSelectorInteractionTests: XCTestCase {
         let footer = try XCTUnwrap(findView(identifier: "workspaceFooter", in: controller.view) as? WorkspaceSelectorView)
         XCTAssertFalse(footer.isHiddenOrHasHiddenAncestor)
         XCTAssertEqual(footer.frame.minY, 8, accuracy: 0.5)
-        XCTAssertTrue(controller.testingRecentSectionTopPinned)
+        XCTAssertTrue(controller.testingEmptyStateVisible)
         XCTAssertEqual(footer.testingWorkspaceButtons.count, 2)
     }
 

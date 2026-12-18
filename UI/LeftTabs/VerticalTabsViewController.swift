@@ -72,7 +72,6 @@ final class VerticalTabsViewController: NSViewController {
     let windowID: UUID
     var onCloseSessionRequested: ((UUID) -> Void)?
     var onAlternateSessionActivationRequested: ((UUID) -> Void)?
-    var onOpenRecentURLRequested: ((URL) -> Void)?
     var onRevealInFinderRequested: ((UUID) -> Void)?
     var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
     private lazy var workspaceFooter = WorkspaceSelectorView(documentStore: documentStore, windowID: windowID, style: .sidebarFooter)
@@ -80,6 +79,7 @@ final class VerticalTabsViewController: NSViewController {
         get { workspaceFooter.onWindowActivationRequested }
         set { workspaceFooter.onWindowActivationRequested = newValue }
     }
+    private var usesWindowMaterial = false
     private let emptyStateView = EmptyStateView(
         title: L10n.text("No Documents Open", "尚未打开文档"),
         detail: L10n.text("Press ⌘O to open a PDF", "按 ⌘O 打开 PDF")
@@ -87,17 +87,7 @@ final class VerticalTabsViewController: NSViewController {
     private let listStackView = NSStackView()
     private let listScrollView = TabsListScrollView()
     private let listDocumentView = TabsListDocumentView()
-    private var listBottomToRecentConstraint: NSLayoutConstraint?
-    private var listBottomToFooterConstraint: NSLayoutConstraint?
     private var needsRevealActiveTab = false
-    private let recentSectionContainer = NSStackView()
-    private let recentTitleLabel = NSTextField(labelWithString: L10n.text("Recent PDFs", "最近打开的 PDF"))
-    private let recentListStackView = NSStackView()
-    private var recentBottomConstraints: [NSLayoutConstraint] = []
-    private var recentTopConstraints: [NSLayoutConstraint] = []
-    private var recentButtons: [NSButton] = []
-    private var recentButtonURLs: [URL] = []
-    private static let recentDisplayLimit = 5
     private var displayedTabsFingerprint: TabsFingerprint?
     nonisolated(unsafe) private var eventMonitors: [Any] = []
     init(documentStore: DocumentStore, windowID: UUID) {
@@ -157,36 +147,16 @@ final class VerticalTabsViewController: NSViewController {
         listScrollView.scrollerStyle = .overlay
         listScrollView.autohidesScrollers = true
         listScrollView.documentView = listDocumentView
+        // The collapsed document view can be narrower than a tab's close button.
+        let listWidth = listStackView.widthAnchor.constraint(equalTo: listDocumentView.widthAnchor)
+        listWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             listStackView.leadingAnchor.constraint(equalTo: listDocumentView.leadingAnchor),
-            listStackView.trailingAnchor.constraint(equalTo: listDocumentView.trailingAnchor),
+            listWidth,
             listStackView.topAnchor.constraint(equalTo: listDocumentView.topAnchor),
-            listStackView.bottomAnchor.constraint(equalTo: listDocumentView.bottomAnchor),
         ])
 
-        recentSectionContainer.orientation = .vertical
-        recentSectionContainer.alignment = .leading
-        recentSectionContainer.spacing = 6
-        recentSectionContainer.translatesAutoresizingMaskIntoConstraints = false
-        recentSectionContainer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        recentTitleLabel.font = .systemFont(ofSize: 10, weight: .semibold)
-        recentTitleLabel.textColor = NightModeStyle.tertiaryTextColor
-
-        recentListStackView.orientation = .vertical
-        recentListStackView.alignment = .leading
-        recentListStackView.spacing = 2
-        recentListStackView.translatesAutoresizingMaskIntoConstraints = false
-        recentListStackView.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        recentListStackView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        recentSectionContainer.addArrangedSubview(recentTitleLabel)
-        recentSectionContainer.addArrangedSubview(recentListStackView)
-        let recentListWidthMatch = recentListStackView.widthAnchor.constraint(equalTo: recentSectionContainer.widthAnchor)
-        recentListWidthMatch.priority = .required
-        recentListWidthMatch.isActive = true
-
-        for view in [emptyStateView, listScrollView, recentSectionContainer, workspaceFooter] {
+        for view in [emptyStateView, listScrollView, workspaceFooter] {
             view.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(view)
         }
@@ -198,35 +168,16 @@ final class VerticalTabsViewController: NSViewController {
 
             emptyStateView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
             emptyStateView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            emptyStateView.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
+            emptyStateView.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 4),
 
-            listScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
+            listScrollView.bottomAnchor.constraint(equalTo: workspaceFooter.topAnchor, constant: -10),
+            listScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 7),
             listScrollView.trailingAnchor.constraint(
-                equalTo: container.trailingAnchor, constant: -4),
-            listScrollView.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
+                equalTo: container.trailingAnchor, constant: -7),
+            listScrollView.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 6),
         ]
         pinned.forEach { $0.priority = .defaultHigh }
         NSLayoutConstraint.activate(pinned)
-
-        // Recent section: pinned to the bottom while documents are open, moved up
-        // to the top when the window is empty.
-        recentBottomConstraints = [
-            recentSectionContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            recentSectionContainer.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            recentSectionContainer.bottomAnchor.constraint(equalTo: workspaceFooter.topAnchor, constant: -12),
-        ]
-        listBottomToRecentConstraint = listScrollView.bottomAnchor.constraint(
-            equalTo: recentSectionContainer.topAnchor, constant: -10)
-        listBottomToFooterConstraint = listScrollView.bottomAnchor.constraint(
-            equalTo: workspaceFooter.topAnchor, constant: -10)
-        recentTopConstraints = [
-            recentSectionContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            recentSectionContainer.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            recentSectionContainer.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
-        ]
-        recentBottomConstraints.forEach { $0.priority = .defaultHigh }
-        recentTopConstraints.forEach { $0.priority = .defaultHigh }
-        NSLayoutConstraint.activate(recentBottomConstraints)
 
         view = container
     }
@@ -271,15 +222,20 @@ final class VerticalTabsViewController: NSViewController {
         workspaceFooter.revealActiveIconForTransition()
     }
 
+    func setUsesWindowMaterial(_ enabled: Bool) {
+        guard usesWindowMaterial != enabled else { return }
+        usesWindowMaterial = enabled
+        (view as? SidebarMaterialView)?.usesWindowMaterial = enabled
+        listStackView.arrangedSubviews.compactMap { $0 as? DocumentTabItemView }.forEach {
+            $0.usesGlassSelection = enabled
+        }
+    }
+
     func refreshChromeColors() {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             (view as? SidebarMaterialView)?.applySurface()
             workspaceFooter.refreshChromeColors()
             emptyStateView.refreshChromeColors()
-            recentTitleLabel.textColor = NightModeStyle.tertiaryTextColor
-            recentButtons.forEach {
-                $0.contentTintColor = NightModeStyle.secondaryTextColor
-            }
             listStackView.arrangedSubviews
                 .compactMap { $0 as? DocumentTabItemView }
                 .forEach { $0.refreshChromeColors() }
@@ -289,8 +245,8 @@ final class VerticalTabsViewController: NSViewController {
     @objc
     private func handleDocumentStoreDidChange(_ notification: Notification) {
         let change = notification.documentStoreChange
-        guard notification.affects(windowID: windowID) || change.contains(.recentFiles) else { return }
-        guard change.intersection([.content, .tabs, .annotations, .recentFiles, .appearance]).isEmpty == false else {
+        guard notification.affects(windowID: windowID) else { return }
+        guard change.intersection([.content, .tabs, .annotations, .appearance]).isEmpty == false else {
             return
         }
         rebuildList()
@@ -298,42 +254,17 @@ final class VerticalTabsViewController: NSViewController {
         if change.contains(.appearance) { refreshChromeColors() }
     }
 
-    /// M12-012: with documents open, the recent footer stays pinned to the
-    /// bottom; in an empty window the recents move up to the top
-    /// as the primary quick-entry content, falling back to the shared hint.
     private func applyEmptyState() {
         let noSessions = documentStore.sessions(in: windowID).isEmpty
         listScrollView.isHidden = noSessions
-        listBottomToRecentConstraint?.isActive = false
-        listBottomToFooterConstraint?.isActive = false
-        NSLayoutConstraint.deactivate(recentTopConstraints + recentBottomConstraints)
-
-        if noSessions {
-            let recentsVisible = recentSectionContainer.isHidden == false
-            emptyStateView.isHidden = recentsVisible
-            if recentsVisible { NSLayoutConstraint.activate(recentTopConstraints) }
-        } else {
-            emptyStateView.isHidden = true
-            NSLayoutConstraint.activate(recentBottomConstraints)
-            if recentSectionContainer.isHidden {
-                listBottomToFooterConstraint?.isActive = true
-            } else {
-                listBottomToRecentConstraint?.isActive = true
-            }
-        }
+        emptyStateView.isHidden = !noSessions
         view.needsLayout = true
     }
 
     private func rebuildList() {
         guard isViewLoaded else { return }
         workspaceFooter.refresh()
-
-        let fingerprint = TabsFingerprint.capture(
-            from: documentStore,
-            windowID: windowID,
-            recentURLs: displayedRecentURLs(),
-            showRecentSection: documentStore.appConfiguration.layout.showRecentFilesInSidebar
-        )
+        let fingerprint = TabsFingerprint.capture(from: documentStore, windowID: windowID)
         guard fingerprint != displayedTabsFingerprint else { return }
         let restoreTabFocus = listStackView.arrangedSubviews.contains {
             view.window?.firstResponder === $0
@@ -423,6 +354,7 @@ final class VerticalTabsViewController: NSViewController {
                     isContinuousReadingLeader: continuousLeaderID == session.id
                 )
             }
+            itemView.usesGlassSelection = usesWindowMaterial
             itemView.translatesAutoresizingMaskIntoConstraints = false
             listStackView.addArrangedSubview(itemView)
             if itemView !== editingItem {
@@ -435,14 +367,8 @@ final class VerticalTabsViewController: NSViewController {
             editingItem.removeFromSuperview()
         }
 
-        rebuildRecentList()
         if restoreTabFocus { view.window?.makeFirstResponder(selectedTabItemView()) }
         view.needsLayout = true
-    }
-
-    private func displayedRecentURLs() -> [URL] {
-        guard documentStore.appConfiguration.layout.showRecentFilesInSidebar else { return [] }
-        return Array(documentStore.recentDocumentURLs.prefix(Self.recentDisplayLimit))
     }
 
     private func handleSessionSelection(_ sessionID: UUID, modifierFlags: NSEvent.ModifierFlags) {
@@ -472,54 +398,6 @@ final class VerticalTabsViewController: NSViewController {
         return true
     }
 
-    private func rebuildRecentList() {
-        recentButtons.removeAll(keepingCapacity: true)
-        recentButtonURLs.removeAll(keepingCapacity: true)
-        recentListStackView.arrangedSubviews.forEach { subview in
-            recentListStackView.removeArrangedSubview(subview)
-            subview.removeFromSuperview()
-        }
-
-        let shouldShowRecents = documentStore.appConfiguration.layout.showRecentFilesInSidebar
-        let recentURLs = displayedRecentURLs()
-        guard shouldShowRecents, recentURLs.isEmpty == false else {
-            recentSectionContainer.isHidden = true
-            return
-        }
-
-        recentSectionContainer.isHidden = false
-        for url in recentURLs {
-            let button = NSButton(title: url.deletingPathExtension().lastPathComponent, target: self, action: #selector(openRecentDocument(_:)))
-            button.isBordered = false
-            button.alignment = .left
-            button.controlSize = .small
-            button.font = .systemFont(ofSize: 11, weight: .regular)
-            button.contentTintColor = NightModeStyle.secondaryTextColor
-            button.setButtonType(.momentaryChange)
-            button.bezelStyle = .regularSquare
-            button.lineBreakMode = .byTruncatingMiddle
-            button.setContentHuggingPriority(.defaultLow, for: .horizontal)
-            button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.toolTip = url.path
-            button.tag = recentButtons.count
-            button.target = self
-            button.action = #selector(openRecentDocument(_:))
-            recentListStackView.addArrangedSubview(button)
-            let widthMatch = button.widthAnchor.constraint(equalTo: recentListStackView.widthAnchor)
-            widthMatch.priority = .required
-            widthMatch.isActive = true
-            recentButtons.append(button)
-            recentButtonURLs.append(url)
-        }
-    }
-
-    @objc
-    private func openRecentDocument(_ sender: NSButton) {
-        guard recentButtonURLs.indices.contains(sender.tag) else { return }
-        onOpenRecentURLRequested?(recentButtonURLs[sender.tag])
-    }
-
     private func setupEventMonitors() {
         // Double-click on a tab → rename
         let mouse = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
@@ -537,7 +415,7 @@ final class VerticalTabsViewController: NSViewController {
     }
 
     private func handleRenameMouseEvent(_ event: NSEvent) -> NSEvent? {
-        guard isSidebarVisible, !view.isHiddenOrHasHiddenAncestor,
+        guard documentStore.isLeftSidebarVisible(in: windowID), !view.isHiddenOrHasHiddenAncestor,
               event.clickCount == 2,
               eventBelongsToOwnWindow(event),
               listScrollView.bounds.contains(listScrollView.convert(event.locationInWindow, from: nil)),
@@ -556,7 +434,7 @@ final class VerticalTabsViewController: NSViewController {
 
     private func handleRenameKeyEvent(_ event: NSEvent) -> NSEvent? {
         guard isPlainReturnKeyEvent(event) else { return event }
-        guard isSidebarVisible, !view.isHiddenOrHasHiddenAncestor else { return event }
+        guard documentStore.isLeftSidebarVisible(in: windowID), !view.isHiddenOrHasHiddenAncestor else { return event }
         guard eventBelongsToOwnWindow(event), let window = view.window else { return event }
         guard window.firstResponder is NSTextView == false else { return event }
         guard let selectedView = selectedTabItemView(),
@@ -570,12 +448,6 @@ final class VerticalTabsViewController: NSViewController {
     private func isPlainReturnKeyEvent(_ event: NSEvent) -> Bool {
         guard event.characters == "\r" || event.characters == "\n" else { return false }
         return event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
-    }
-
-    private var isSidebarVisible: Bool {
-        documentStore.appConfiguration.layout.sidebarsSwapped
-            ? documentStore.isRightSidebarVisible(in: windowID)
-            : documentStore.isLeftSidebarVisible(in: windowID)
     }
 
     private func selectedTabItemView() -> DocumentTabItemView? {
@@ -595,33 +467,8 @@ final class VerticalTabsViewController: NSViewController {
 
 #if DEBUG
 extension VerticalTabsViewController {
-    var testingRecentFileTitles: [String] {
-        recentButtons.map(\.title)
-    }
-
-    var testingRecentSectionVisible: Bool {
-        recentSectionContainer.isHidden == false
-    }
-
-    var testingRecentSectionTopPinned: Bool {
-        recentTopConstraints.allSatisfy(\.isActive)
-    }
-
     var testingEmptyStateVisible: Bool {
         emptyStateView.isHidden == false
-    }
-
-    var testingRecentListWidth: CGFloat {
-        recentListStackView.frame.width
-    }
-
-    var testingRecentButtonWidths: [CGFloat] {
-        recentButtons.map(\.frame.width)
-    }
-
-    func testingTriggerOpenRecent(at index: Int) {
-        guard recentButtons.indices.contains(index) else { return }
-        recentButtons[index].performClick(nil)
     }
 
     var testingIsSelectedTabEditing: Bool {

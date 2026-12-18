@@ -354,6 +354,14 @@ final class FloatingOutlineViewController: NSViewController {
         refreshActiveItemFromStore()
     }
 
+    func refreshLanguage() {
+        title = L10n.text("Floating Outline", "悬浮目录")
+        hoverView.setAccessibilityLabel(L10n.text("Document outline", "文档目录"))
+        hoverView.setAccessibilityHelp(isExpanded
+            ? L10n.text("Press to collapse the document outline.", "点击以收起文档目录。")
+            : L10n.text("Move the pointer here or press to expand the document outline.", "将指针移至此处或点击以展开文档目录。"))
+    }
+
     func refreshChromeColors() {
         guard isViewLoaded else { return }
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -507,11 +515,7 @@ final class FloatingOutlineViewController: NSViewController {
         topResizeHandle.isHidden = !expanded
         bottomResizeHandle.isHidden = !expanded
         hoverView.setAccessibilityExpanded(expanded)
-        hoverView.setAccessibilityHelp(
-            expanded
-                ? L10n.text("Press to collapse the document outline.", "点击以收起文档目录。")
-                : L10n.text("Move the pointer here or press to expand the document outline.", "将指针移至此处或点击以展开文档目录。")
-        )
+        refreshLanguage()
         reportPreferredGeometryIfNeeded()
     }
 

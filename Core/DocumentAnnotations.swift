@@ -4,12 +4,25 @@ import PDFKit
 struct DocumentHighlightGroup {
     let groupID: String
     let pageIndex: Int
-    let snippet: String
+    private let excerpt: String
+    var snippet: String { excerpt.isEmpty ? L10n.text("Untitled Highlight", "无标题高亮") : excerpt }
     let color: HighlightColor
     let createdAt: Date?
     let comment: String
     let primarySelection: PDFSelection?
     let records: [HighlightAnnotationRecord]
+
+    init(groupID: String, pageIndex: Int, snippet: String, color: HighlightColor, createdAt: Date?,
+         comment: String, primarySelection: PDFSelection?, records: [HighlightAnnotationRecord]) {
+        self.groupID = groupID
+        self.pageIndex = pageIndex
+        self.excerpt = snippet
+        self.color = color
+        self.createdAt = createdAt
+        self.comment = comment
+        self.primarySelection = primarySelection
+        self.records = records
+    }
 
     var normalizedComment: String {
         comment.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -17,7 +30,8 @@ struct DocumentHighlightGroup {
 }
 
 struct DocumentHighlightSection {
-    let title: String
+    let pageIndex: Int
+    var title: String { L10n.pageTitle(pageIndex) }
     let highlights: [DocumentHighlightGroup]
 }
 

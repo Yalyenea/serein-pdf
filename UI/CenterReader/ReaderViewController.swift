@@ -210,6 +210,12 @@ private final class PDFReaderClipView: NSClipView {
     /// When non-nil, every horizontal scroll/bounds change is forced to this X.
     var forcedOriginX: CGFloat?
     weak var pdfView: PDFView?
+    var onResize: ((PDFReaderClipView) -> Void)?
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        onResize?(self)
+    }
 
     override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
         var bounds = super.constrainBoundsRect(proposedBounds)
@@ -527,6 +533,7 @@ final class ReaderPDFView: PDFView {
 }
 
 final class ReaderViewController: NSViewController {
+    private static let textFitHorizontalPadding: CGFloat = 24
     private static let bookFitHorizontalInset: CGFloat = 32
     private static let bookFitVerticalInset: CGFloat = 24
     private static let bookSpreadGap: CGFloat = 14
@@ -604,7 +611,12 @@ final class ReaderViewController: NSViewController {
         let scale: CGFloat
         let anchor: PDFViewportAnchor
     }
-    private var chromeResizeState: ChromeResizeState?
+    private var chromeResizeState: ChromeResizeState? {
+        didSet {
+            if chromeResizeState == nil { clearChromePreview() }
+        }
+    }
+    private weak var chromePreviewLayer: CALayer?
     private var isAnimatingChromeSizeChange = false
     private var pendingFitWidthSessionID: UUID?
     private var pendingFitHeightSessionID: UUID?
@@ -869,8 +881,6 @@ final class ReaderViewController: NSViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        // Sidebar animation supplies many intermediate sizes; fit and persistence
-        // must use the final reader bounds and the anchor captured before it began.
         guard !isAnimatingChromeSizeChange else { return }
         defer {
             syncPageCounter()
@@ -1156,7 +1166,7 @@ final class ReaderViewController: NSViewController {
             textRect = textRect.union(pdfView.convert(bounds, from: page))
         }
         let viewport = pdfView.convert(clipView.bounds, from: clipView)
-        let availableWidth = viewport.width - 24
+        let availableWidth = viewport.width - Self.textFitHorizontalPadding
         guard textRect.width > 0, availableWidth > 0 else { return }
         let scale = min(max(pdfView.scaleFactor * availableWidth / textRect.width,
                             pdfView.minScaleFactor), pdfView.maxScaleFactor)
@@ -1199,6 +1209,62 @@ final class ReaderViewController: NSViewController {
             sessionID: session.id, width: clip.frame.width,
             scale: pdfView.scaleFactor, anchor: anchor
         )
+    }
+
+    /// Scale only the displayed PDF layers until the split settles. Changing
+    /// PDFKit's scale on every frame would relayout and persist transient zooms.
+    private func previewChromeResize(in clip: NSClipView) {
+        guard let state = chromeResizeState, state.sessionID == displayedSessionID,
+              let session = targetSession(), session.id == state.sessionID,
+              state.anchor.page.document === pdfView.document,
+              let layer = clip.layer, let document = clip.documentView,
+              clip.frame.width > 0, state.scale > 0 else { return }
+        let scale: CGFloat
+        switch session.scaleMode {
+        case .fitHeight:
+            scale = state.scale
+        case .fitWidth where session.displayMode.usesBookLayout:
+            guard let fit = fitWidthScaleFactor(for: session) else { return }
+            scale = fit
+        case .fitTextWidth:
+            let padding = Self.textFitHorizontalPadding
+            scale = state.scale * max(1, clip.frame.width - padding) / max(1, state.width - padding)
+        case .manual, .fitWidth:
+            scale = state.scale * clip.frame.width / state.width
+        }
+        let ratio = min(max(scale, pdfView.minScaleFactor), pdfView.maxScaleFactor) / state.scale
+        let anchor = clip.convert(pdfView.convert(state.anchor.pagePoint, from: state.anchor.page), from: pdfView)
+        let bounds = clip.bounds
+        let frame = document.frame
+        // Keep the same page point centered, respecting the document edges.
+        func offset(anchor: CGFloat, origin: CGFloat, length: CGFloat, viewport: CGFloat) -> CGFloat {
+            let remaining = viewport - length * ratio
+            let desired = viewport / 2 - (anchor - origin) * ratio
+            let start = remaining > 0 ? remaining / 2 : min(0, max(remaining, desired))
+            return start - origin * ratio
+        }
+        var transform = CATransform3DMakeScale(ratio, ratio, 1)
+        transform.m41 = offset(anchor: anchor.x - bounds.minX, origin: frame.minX - bounds.minX,
+                               length: frame.width, viewport: bounds.width)
+        transform.m42 = offset(anchor: anchor.y - bounds.minY, origin: frame.minY - bounds.minY,
+                               length: frame.height, viewport: bounds.height)
+        if chromePreviewLayer !== layer {
+            clearChromePreview()
+            chromePreviewLayer = layer
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = transform
+        CATransaction.commit()
+    }
+
+    private func clearChromePreview() {
+        guard let layer = chromePreviewLayer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = CATransform3DIdentity
+        CATransaction.commit()
+        chromePreviewLayer = nil
     }
 
     /// Captures the current viewport-center anchor for a synchronous chrome
@@ -2495,6 +2561,14 @@ final class ReaderViewController: NSViewController {
         return didRedo
     }
 
+    func refreshLanguage() {
+        title = L10n.text("Reader", "阅读器")
+        findBarView.refreshLanguage()
+        pdfContainerView.pageCounterView.refreshLanguage()
+        presentationOverlay.refreshLanguage()
+        referencePreview.content?.refreshLanguage()
+    }
+
     func refreshThemeAppearance() {
         syncNightModeFromAppearance()
         lastThemeFilterSignature = nil
@@ -2853,6 +2927,7 @@ final class ReaderViewController: NSViewController {
         }
 
         if displayedSessionID != targetSessionID {
+            chromeResizeState = nil
             pdfContainerView.pageCounterView.cancelEditing(restoreFocus: true)
             lastPublishedViewport = nil
             resetVerticalPageGesture()
@@ -3628,6 +3703,10 @@ final class ReaderViewController: NSViewController {
         let documentView = previousClip.documentView
         let replacement = PDFReaderClipView(frame: previousClip.frame)
         replacement.pdfView = pdfView
+        replacement.onResize = { [weak self] clip in
+            guard let self, self.isAnimatingChromeSizeChange else { return }
+            self.previewChromeResize(in: clip)
+        }
         replacement.drawsBackground = previousClip.drawsBackground
         replacement.backgroundColor = previousClip.backgroundColor
         replacement.postsBoundsChangedNotifications = true

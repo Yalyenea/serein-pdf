@@ -64,6 +64,11 @@ private final class ReaderPaneHostView: NSView {
         }
     }
 
+    func refreshLanguage() {
+        candidateLabel.stringValue = L10n.text("Choose a PDF", "选择 PDF")
+        candidatePopup.itemArray.first?.title = L10n.text("Choose a PDF…", "选择 PDF…")
+    }
+
     func refreshAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = NSColor.clear.cgColor
@@ -114,6 +119,14 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var splitHosts: [UUID: ReaderSplitHostView] = [:]
     private var orderedPaneIDs: [ReaderPane] = []
     private var recentFocus: [ReaderPane] = []
+    private let surface = NSView()
+    private let panel = ReaderWorkspaceContainerView()
+    private var panelLeading: NSLayoutConstraint!
+    private var panelTrailing: NSLayoutConstraint!
+    private var panelBottom: NSLayoutConstraint!
+    private var topToWindow: NSLayoutConstraint!
+    private var topToTitlebar: NSLayoutConstraint!
+    private var contentTops: [NSLayoutConstraint] = []
     private let contentContainer = ReaderWorkspaceContainerView()
     private let zoomContainer = ReaderWorkspaceContainerView()
     private var renderedRoot: NSView?
@@ -147,31 +160,78 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
-        let container = ReaderWorkspaceContainerView()
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor.clear.cgColor
+        panel.wantsLayer = true
         for child in [contentContainer, zoomContainer] {
             child.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(child)
+            panel.addSubview(child)
+            let top = child.topAnchor.constraint(equalTo: panel.topAnchor)
+            contentTops.append(top)
             NSLayoutConstraint.activate([
-                child.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                child.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                child.topAnchor.constraint(equalTo: container.topAnchor),
-                child.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+                child.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
+                child.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
+                top,
+                child.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
             ])
         }
         zoomContainer.isHidden = true
         let outline = floatingOutlineViewController.view
         outline.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(outline)
+        panel.addSubview(outline)
         floatingOutlineWidthConstraint = outline.widthAnchor.constraint(equalToConstant: 28)
         floatingOutlineHeightConstraint = outline.heightAnchor.constraint(equalToConstant: 56)
         NSLayoutConstraint.activate([
-            outline.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
-            outline.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            outline.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -14),
+            outline.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
             floatingOutlineWidthConstraint, floatingOutlineHeightConstraint,
         ])
-        view = container
+        surface.wantsLayer = true
+        panel.identifier = .init("readingPanel")
+        panel.layer?.cornerCurve = .continuous
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        surface.addSubview(panel)
+        topToWindow = panel.topAnchor.constraint(equalTo: surface.topAnchor)
+        topToTitlebar = panel.topAnchor.constraint(equalTo: surface.safeAreaLayoutGuide.topAnchor)
+        panelLeading = panel.leadingAnchor.constraint(equalTo: surface.leadingAnchor)
+        panelTrailing = panel.trailingAnchor.constraint(equalTo: surface.trailingAnchor)
+        panelBottom = panel.bottomAnchor.constraint(equalTo: surface.bottomAnchor)
+        NSLayoutConstraint.activate([panelLeading, panelTrailing, panelBottom, topToWindow])
+        view = surface
+    }
+
+    func setPanelLayout(showsTitlebar: Bool, style: AppConfiguration.PaneStyle) {
+        loadViewIfNeeded()
+        let inset: CGFloat = style == .comfortable ? TabChrome.headerSpacing : 0
+        panelLeading.constant = inset
+        panelTrailing.constant = -inset
+        panelBottom.constant = -inset
+        (showsTitlebar ? topToWindow : topToTitlebar).isActive = false
+        topToWindow.constant = inset
+        topToTitlebar.constant = TabChrome.headerSpacing
+        contentTops.forEach { $0.constant = 0 }
+        (showsTitlebar ? topToTitlebar : topToWindow).isActive = true
+        panel.layer?.masksToBounds = style == .comfortable
+        panel.layer?.cornerRadius = style == .comfortable ? 10 : 0
+        panel.layer?.borderWidth = style == .comfortable ? 0.5 : 0
+        refreshPanelColors()
+    }
+
+    func updatePanelClearance(leftVisible: CGFloat, rightVisible: CGFloat) {
+        // Keep the paper aligned with its side margins. Only the PDF content
+        // needs clearance when a sidebar uncovers its window controls.
+        let controlsBottom = surface.safeAreaInsets.top
+        let exposed = 1 - min(leftVisible, rightVisible)
+        let contentInset = (max(0, controlsBottom - topToWindow.constant) * exposed).rounded()
+        for constraint in contentTops where constraint.constant != contentInset {
+            constraint.constant = contentInset
+        }
+    }
+
+    private func refreshPanelColors() {
+        guard isViewLoaded else { return }
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            panel.layer?.backgroundColor = NightModeStyle.readerBackdropColor.cgColor
+            panel.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.10).cgColor
+        }
     }
 
     override func viewDidLoad() {
@@ -586,7 +646,15 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         readingFocusControlsPopover = nil
     }
 
+    func refreshLanguage() {
+        title = L10n.text("Reader Workspace", "阅读工作区")
+        hosts.values.forEach { $0.refreshLanguage() }
+        allReaderViewControllers.forEach { $0.refreshLanguage() }
+        floatingOutlineViewController.refreshLanguage()
+    }
+
     func refreshThemeAppearance() {
+        refreshPanelColors()
         allReaderViewControllers.forEach { $0.refreshThemeAppearance() }
         floatingOutlineViewController.refreshChromeColors()
         hosts.values.forEach { $0.refreshAppearance() }
@@ -917,8 +985,8 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
 
     private func applyFloatingOutlineSize() {
         guard isViewLoaded, floatingOutlineWidthConstraint != nil, floatingOutlineHeightConstraint != nil else { return }
-        let maximumWidth = max(view.bounds.width - 28, 28)
-        let maximumHeight = max(view.bounds.height - 48, 0)
+        let maximumWidth = max(contentContainer.bounds.width - 28, 28)
+        let maximumHeight = max(contentContainer.bounds.height - 48, 0)
         floatingOutlineViewController.setMaximumAvailableHeight(maximumHeight)
         let size = floatingOutlineViewController.preferredSize
         let width = min(size.width, maximumWidth)

@@ -74,7 +74,7 @@ final class WorkspaceSelectorView: NSView {
 
     override var intrinsicContentSize: NSSize {
         if style == .sidebarFooter { return NSSize(width: 120, height: 28) }
-        return NSSize(width: 26, height: 24)
+        return NSSize(width: TabChrome.toolbarButtonSize, height: TabChrome.toolbarButtonSize)
     }
     private func configureNameButton() {
         menuButton.isBordered = false
@@ -82,15 +82,14 @@ final class WorkspaceSelectorView: NSView {
         menuButton.target = self
         menuButton.action = #selector(showWorkspacePicker)
         menuButton.identifier = NSUserInterfaceItemIdentifier("workspaceMenuButton")
-        menuButton.setAccessibilityLabel(L10n.text("Space", "空间"))
         menuButton.image = NSImage(systemSymbolName: "rectangle.3.group", accessibilityDescription: nil)
         menuButton.imagePosition = .imageOnly
-        menuButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+        menuButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
         menuButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(menuButton)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 24),
-            widthAnchor.constraint(equalToConstant: 26),
+            heightAnchor.constraint(equalToConstant: TabChrome.toolbarButtonSize),
+            widthAnchor.constraint(equalToConstant: TabChrome.toolbarButtonSize),
             menuButton.leadingAnchor.constraint(equalTo: leadingAnchor),
             menuButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             menuButton.topAnchor.constraint(equalTo: topAnchor),
@@ -116,8 +115,6 @@ final class WorkspaceSelectorView: NSView {
         addButton.focusRingType = .none
         addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         addButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
-        addButton.toolTip = L10n.text("New space", "新建空间")
-        addButton.setAccessibilityLabel(addButton.toolTip)
         addButton.target = self
         addButton.action = #selector(createWorkspace)
         let content = NSStackView(views: [iconsScrollView, addButton])
@@ -137,7 +134,6 @@ final class WorkspaceSelectorView: NSView {
             addButton.heightAnchor.constraint(equalToConstant: 24),
             iconsStack.leadingAnchor.constraint(equalTo: iconsDocumentView.leadingAnchor),
             iconsStack.topAnchor.constraint(equalTo: iconsDocumentView.topAnchor),
-            iconsStack.bottomAnchor.constraint(equalTo: iconsDocumentView.bottomAnchor),
         ])
     }
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -153,6 +149,9 @@ final class WorkspaceSelectorView: NSView {
         super.viewWillMove(toWindow: newWindow)
     }
     func refresh() {
+        menuButton.setAccessibilityLabel(L10n.text("Space", "空间"))
+        addButton.toolTip = L10n.text("New space", "新建空间")
+        addButton.setAccessibilityLabel(addButton.toolTip)
         let items = documentStore.workspaces(in: windowID)
         let activeID = documentStore.activeWorkspaceID(in: windowID)
         let active = items.first { $0.id == activeID }

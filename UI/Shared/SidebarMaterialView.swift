@@ -1,5 +1,41 @@
 import AppKit
 
+extension AppConfiguration.Layout {
+    var usesGlass: Bool {
+        if #available(macOS 26.0, *) { return glassEnabled }
+        return false
+    }
+}
+
+/// One material behind the split view keeps both sidebars and the gaps around
+/// the paper continuous. The PDF and its editors retain their own solid colors.
+final class ReaderWindowMaterial: NSVisualEffectView {
+    private let tint = NSView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        material = .sidebar
+        blendingMode = .behindWindow
+        state = .followsWindowActiveState
+        tint.wantsLayer = true
+        tint.frame = bounds
+        tint.autoresizingMask = [.width, .height]
+        addSubview(tint)
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func refreshTint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            tint.layer?.backgroundColor = NightModeStyle.readerBackdropColor.withAlphaComponent(0.74).cgColor
+        }
+    }
+}
+
 private final class SidebarBackgroundView: NSView {
     var allowsWindowDrag = false
 
@@ -48,10 +84,15 @@ class SidebarMaterialView: NSView {
         applySurface()
     }
 
-    /// Paints a solid reader-matched surface so left/center/right read as one plane.
+    var usesWindowMaterial = false {
+        didSet {
+            if usesWindowMaterial != oldValue { applySurface() }
+        }
+    }
+
     func applySurface() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let surface = NightModeStyle.readerBackdropColor
+            let surface = usesWindowMaterial ? NSColor.clear : NightModeStyle.readerBackdropColor
             layer?.backgroundColor = surface.cgColor
             tintView.layer?.backgroundColor = surface.cgColor
         }

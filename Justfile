@@ -23,7 +23,7 @@ verify-update:
 
 # Run Serein in dev mode via SwiftPM.
 run:
-    swift run
+    ./Scripts/swift-app.sh run
 
 # Preview the local static product website.
 website:

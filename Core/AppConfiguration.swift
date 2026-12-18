@@ -230,6 +230,11 @@ struct AppConfiguration: Equatable, Sendable {
         static let `default` = Annotations(autoSavePolicy: .default)
     }
 
+    enum PaneStyle: String, CaseIterable, Sendable {
+        case comfortable
+        case compact
+    }
+
     struct Layout: Equatable, Sendable {
         static let minimumFloatingOutlineHeight: CGFloat = 180
         static let maximumFloatingOutlineHeight: CGFloat = 720
@@ -240,8 +245,8 @@ struct AppConfiguration: Equatable, Sendable {
         var rightSidebarWidth: CGFloat
         var rightSidebarMinWidth: CGFloat
         var rightSidebarMaxWidth: CGFloat
-        var sidebarsSwapped: Bool
-        var showRecentFilesInSidebar: Bool = true
+        var paneStyle: PaneStyle = .compact
+        var glassEnabled = false
         var floatingOutlineHeight: CGFloat = 360
 
         static let `default` = Layout(
@@ -251,8 +256,6 @@ struct AppConfiguration: Equatable, Sendable {
             rightSidebarWidth: 320,
             rightSidebarMinWidth: 120,
             rightSidebarMaxWidth: 720,
-            sidebarsSwapped: false,
-            showRecentFilesInSidebar: true,
             floatingOutlineHeight: 360
         )
     }
@@ -381,7 +384,6 @@ struct AppConfiguration: Equatable, Sendable {
             .focusPaneRight: KeyboardShortcut(key: "l", modifiers: [.control]),
             .togglePaneZoom: KeyboardShortcut(key: "t", modifiers: [.command]),
             .toggleRightSidebarMode: KeyboardShortcut(key: "l", modifiers: [.command, .shift]),
-            .swapSidebars: KeyboardShortcut(key: "x", modifiers: [.command, .shift]),
             .undoLastHighlight: KeyboardShortcut(key: "z", modifiers: [.command]),
             .redoLastHighlight: KeyboardShortcut(key: "z", modifiers: [.command, .shift]),
         ])
@@ -630,6 +632,7 @@ enum AppConfigurationError: LocalizedError {
     case invalidAnnotationSavePolicy(String)
     case invalidWidth(String)
     case invalidScrollSpeed(String)
+    case invalidPaneStyle(String)
     case invalidFloatingOutlineHeight(String)
 
     var errorDescription: String? {
@@ -666,6 +669,8 @@ enum AppConfigurationError: LocalizedError {
             L10n.text("Invalid scroll speed '\(value)'. Expected a number from 0.5 to 3.", "滚动速度 \(value) 无效，应在 0.5 到 3 之间。")
         case let .invalidWidth(value):
             L10n.text("Invalid sidebar width in config: \(value)", "配置中的侧栏宽度无效：\(value)")
+        case let .invalidPaneStyle(value):
+            L10n.text("Invalid pane style: \(value). Choose comfortable or compact.", "阅读面板样式无效：\(value)。请选择 comfortable 或 compact。")
         case let .invalidFloatingOutlineHeight(value):
             L10n.text("Invalid floating outline height in config: \(value)", "配置中的浮动目录高度无效：\(value)")
         }
@@ -703,14 +708,14 @@ reading_focus_height = 96
 auto_save = "after_10_minutes"
 
 [layout]
+pane_style = "compact"
+glass_enabled = false
 left_sidebar_width = 220
 left_sidebar_min_width = 180
 left_sidebar_max_width = 520
 right_sidebar_width = 320
 right_sidebar_min_width = 120
 right_sidebar_max_width = 720
-sidebars_swapped = false
-show_recent_files_in_sidebar = true
 floating_outline_height = 360
 
 [library]
@@ -835,7 +840,6 @@ focus_pane_up = "control+k"
 focus_pane_right = "control+l"
 toggle_pane_zoom = "command+t"
 toggle_right_sidebar_mode = "command+shift+l"
-swap_sidebars = "command+shift+x"
 undo_last_highlight = "command+z"
 redo_last_highlight = "command+shift+z"
 """
@@ -871,14 +875,14 @@ reading_focus_height = \(Int(configuration.reader.readingFocus.height.rounded())
 auto_save = "\(configuration.annotations.autoSavePolicy.rawValue)"
 
 [layout]
+pane_style = "\(configuration.layout.paneStyle.rawValue)"
+glass_enabled = \(configuration.layout.glassEnabled ? "true" : "false")
 left_sidebar_width = \(Int(configuration.layout.leftSidebarWidth.rounded()))
 left_sidebar_min_width = \(Int(configuration.layout.leftSidebarMinWidth.rounded()))
 left_sidebar_max_width = \(Int(configuration.layout.leftSidebarMaxWidth.rounded()))
 right_sidebar_width = \(Int(configuration.layout.rightSidebarWidth.rounded()))
 right_sidebar_min_width = \(Int(configuration.layout.rightSidebarMinWidth.rounded()))
 right_sidebar_max_width = \(Int(configuration.layout.rightSidebarMaxWidth.rounded()))
-sidebars_swapped = \(configuration.layout.sidebarsSwapped ? "true" : "false")
-show_recent_files_in_sidebar = \(configuration.layout.showRecentFilesInSidebar ? "true" : "false")
 floating_outline_height = \(Int(configuration.layout.floatingOutlineHeight.rounded()))
 
 [library]
@@ -994,7 +998,6 @@ focus_pane_up = "\(serializedShortcut(.focusPaneUp, configuration: configuration
 focus_pane_right = "\(serializedShortcut(.focusPaneRight, configuration: configuration))"
 toggle_pane_zoom = "\(serializedShortcut(.togglePaneZoom, configuration: configuration))"
 toggle_right_sidebar_mode = "\(serializedShortcut(.toggleRightSidebarMode, configuration: configuration))"
-swap_sidebars = "\(serializedShortcut(.swapSidebars, configuration: configuration))"
 undo_last_highlight = "\(serializedShortcut(.undoLastHighlight, configuration: configuration))"
 redo_last_highlight = "\(serializedShortcut(.redoLastHighlight, configuration: configuration))"
 """
@@ -1033,14 +1036,14 @@ redo_last_highlight = "\(serializedShortcut(.redoLastHighlight, configuration: c
         "[annotations]",
         "auto_save",
         "[layout]",
+        "pane_style",
+        "glass_enabled",
         "left_sidebar_width",
         "left_sidebar_min_width",
         "left_sidebar_max_width",
         "right_sidebar_width",
         "right_sidebar_min_width",
         "right_sidebar_max_width",
-        "sidebars_swapped",
-        "show_recent_files_in_sidebar",
         "floating_outline_height",
         "[library]",
         "folders",
@@ -1150,7 +1153,6 @@ redo_last_highlight = "\(serializedShortcut(.redoLastHighlight, configuration: c
         "focus_pane_right",
         "toggle_pane_zoom",
         "toggle_right_sidebar_mode",
-        "swap_sidebars",
         "undo_last_highlight",
         "redo_last_highlight",
     ]
@@ -1356,6 +1358,14 @@ struct AppConfigurationParser {
                 throw AppConfigurationError.invalidAnnotationSavePolicy(value)
             }
             configuration.annotations.autoSavePolicy = policy
+        case ("layout", "pane_style"):
+            let value = parseString(rawValue)
+            guard let style = AppConfiguration.PaneStyle(rawValue: value) else {
+                throw AppConfigurationError.invalidPaneStyle(value)
+            }
+            configuration.layout.paneStyle = style
+        case ("layout", "glass_enabled"):
+            configuration.layout.glassEnabled = try parseBool(rawValue)
         case ("layout", "left_sidebar_width"):
             configuration.layout.leftSidebarWidth = try parseWidth(rawValue)
         case ("layout", "left_sidebar_min_width"):
@@ -1368,10 +1378,6 @@ struct AppConfigurationParser {
             configuration.layout.rightSidebarMinWidth = try parseWidth(rawValue)
         case ("layout", "right_sidebar_max_width"):
             configuration.layout.rightSidebarMaxWidth = try parseWidth(rawValue)
-        case ("layout", "sidebars_swapped"):
-            configuration.layout.sidebarsSwapped = try parseBool(rawValue)
-        case ("layout", "show_recent_files_in_sidebar"):
-            configuration.layout.showRecentFilesInSidebar = try parseBool(rawValue)
         case ("layout", "floating_outline_height"):
             configuration.layout.floatingOutlineHeight = try parseFloatingOutlineHeight(rawValue)
         case ("library", "folders"):
@@ -1534,8 +1540,6 @@ struct AppConfigurationParser {
             try applyShortcut(rawValue, command: .togglePaneZoom, to: &configuration)
         case ("shortcuts", "toggle_right_sidebar_mode"), ("shortcuts", "toggle_left_tabs_mode"):
             try applyShortcut(rawValue, command: .toggleRightSidebarMode, to: &configuration)
-        case ("shortcuts", "swap_sidebars"):
-            try applyShortcut(rawValue, command: .swapSidebars, to: &configuration)
         case ("shortcuts", "undo_last_highlight"):
             try applyShortcut(rawValue, command: .undoLastHighlight, to: &configuration)
         case ("shortcuts", "redo_last_highlight"):

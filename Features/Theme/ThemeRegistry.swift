@@ -139,6 +139,7 @@ enum ThemeColorRole: Sendable {
     case secondaryText
     case tertiaryText
     case readerBackdrop
+    case titlebarSurface
     case splitBackground
     case paneBackground
     case chromeDivider
@@ -163,18 +164,23 @@ struct ThemeDescriptor: Equatable, Sendable {
     let pdfStyle: ThemePDFStyle
 
     func color(for role: ThemeColorRole, appearance: NSAppearance) -> NSColor {
-        let recipe = switch role {
-        case .pageBackground: pageBackground
-        case .pageForeground: pageForeground
-        case .primaryText: primaryText
-        case .secondaryText: secondaryText
-        case .tertiaryText: tertiaryText
-        case .readerBackdrop: readerBackdrop
-        case .splitBackground: splitBackground
-        case .paneBackground: paneBackground
-        case .chromeDivider: chromeDivider
-        case .selectedChromeBackground: selectedChromeBackground
-        case .chromeStroke: chromeStroke
+        let recipe: ThemeColorRecipe
+        switch role {
+        case .pageBackground: recipe = pageBackground
+        case .pageForeground: recipe = pageForeground
+        case .primaryText: recipe = primaryText
+        case .secondaryText: recipe = secondaryText
+        case .tertiaryText: recipe = tertiaryText
+        case .readerBackdrop: recipe = readerBackdrop
+        case .splitBackground: recipe = splitBackground
+        case .paneBackground: recipe = paneBackground
+        case .chromeDivider: recipe = chromeDivider
+        case .selectedChromeBackground: recipe = selectedChromeBackground
+        case .titlebarSurface:
+            let base = readerBackdrop.resolve(for: appearance).usingColorSpace(.sRGB)!
+            let ink = primaryText.resolve(for: appearance).usingColorSpace(.sRGB)!
+            return base.blended(withFraction: 0.045, of: ink.withAlphaComponent(1))!
+        case .chromeStroke: recipe = chromeStroke
         }
         return recipe.resolve(for: appearance)
     }
@@ -255,7 +261,7 @@ enum ThemeRegistry {
             primaryText: .srgb(dawnText),
             secondaryText: .srgb(dawnSubtle),
             tertiaryText: .srgb(dawnMuted),
-            readerBackdrop: .srgb(dawnBase),
+            readerBackdrop: .srgb(dawnSurface),
             splitBackground: .srgb(dawnBase),
             paneBackground: .srgb(dawnBase),
             chromeDivider: .srgb(dawnUI),
@@ -294,7 +300,7 @@ enum ThemeRegistry {
             primaryText: .srgb(moonText),
             secondaryText: .srgb(moonSubtle),
             tertiaryText: .srgb(moonMuted),
-            readerBackdrop: .srgb(moonBase),
+            readerBackdrop: .srgb(moonSurface),
             splitBackground: .srgb(moonBase),
             paneBackground: .srgb(moonBase),
             chromeDivider: .srgb(moonOverlay),

@@ -42,13 +42,11 @@ struct RightSidebarViewControllerTests {
         #expect(thumbnails.pdfView == nil)
     }
 
-    @Test(arguments: [false, true])
-    func thumbnailsDetachWhenTheirSidebarIsCollapsed(sidebarsSwapped: Bool) throws {
-        var configuration = AppConfiguration.default
-        configuration.layout.sidebarsSwapped = sidebarsSwapped
-        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
+    @Test
+    func thumbnailsDetachWhenTheirSidebarIsCollapsed() throws {
+        let store = makeIsolatedDocumentStore()
         let session = try store.open(
-            documentAt: TestPDFFixtures.makeBlankPDF(named: "pages-collapse-\(sidebarsSwapped)")
+            documentAt: TestPDFFixtures.makeBlankPDF(named: "pages-collapse")
         )
         store.setRightSidebarMode(.pages, in: store.defaultWindowID)
         let controller = RightSidebarViewController(
@@ -63,26 +61,22 @@ struct RightSidebarViewControllerTests {
             findDescendant(of: NavigationTrackingPDFThumbnailView.self, in: controller.view)
         )
         #expect(thumbnails.pdfView === pdfView)
-        let modes = try #require(findDescendant(of: NSSegmentedControl.self, in: controller.view))
-        #expect(modes.selectedSegment == RightSidebarMode.pages.rawValue)
+        let modes = try #require(findDescendant(of: SidebarModeButton.self, in: controller.view)?.superview)
+        let buttons = modes.subviews.compactMap { $0 as? SidebarModeButton }
+        #expect(buttons.filter { $0.state == .on }.map(\.tag) == [RightSidebarMode.pages.rawValue])
 
-        if sidebarsSwapped {
-            store.setRightSidebarVisible(false)
-            #expect(thumbnails.pdfView === pdfView)
-            store.setLeftSidebarVisible(false)
-        } else {
-            store.setLeftSidebarVisible(false)
-            #expect(thumbnails.pdfView === pdfView)
-            store.setRightSidebarVisible(false)
-        }
+        store.setLeftSidebarVisible(false)
+        #expect(thumbnails.pdfView === pdfView)
+        store.setRightSidebarVisible(false)
         #expect(thumbnails.pdfView == nil)
 
-        if sidebarsSwapped {
-            store.setLeftSidebarVisible(true)
-        } else {
-            store.setRightSidebarVisible(true)
-        }
+        store.setRightSidebarVisible(true)
         #expect(thumbnails.pdfView === pdfView)
+        controller.view.frame = NSRect(x: 0, y: 0, width: 210, height: 572)
+        controller.view.layoutSubtreeIfNeeded()
+        #expect(thumbnails.maximumNumberOfColumns == 2)
+        #expect(thumbnails.thumbnailSize.width.rounded() == thumbnails.thumbnailSize.width)
+        #expect(thumbnails.thumbnailSize.height.rounded() == thumbnails.thumbnailSize.height)
         controller.view.frame = NSRect(x: 0, y: 0, width: 320, height: 540)
         controller.view.layoutSubtreeIfNeeded()
         #expect(thumbnails.maximumNumberOfColumns == 3)
@@ -155,7 +149,7 @@ struct RightSidebarViewControllerTests {
 
     @Test
     func emptyWindowShowsWeakenedChrome() {
-        // M12-011: no document → segmented chrome and mode panes hide, one
+        // M12-011: no document → mode buttons and mode panes hide, one
         // shared centered empty state remains.
         let store = makeIsolatedDocumentStore()
         let controller = RightSidebarViewController(
@@ -166,7 +160,7 @@ struct RightSidebarViewControllerTests {
         controller.view.frame = NSRect(x: 0, y: 0, width: 320, height: 540)
         controller.view.layoutSubtreeIfNeeded()
         #expect(controller.testingEmptyStateVisible)
-        #expect(controller.testingSegmentedHidden)
+        #expect(controller.testingModeBarHidden)
     }
 
     @Test
@@ -180,7 +174,7 @@ struct RightSidebarViewControllerTests {
         controller.loadViewIfNeeded()
 
         #expect(controller.testingEmptyStateVisible)
-        #expect(controller.testingSegmentedHidden)
+        #expect(controller.testingModeBarHidden)
     }
 
     @Test
@@ -198,7 +192,7 @@ struct RightSidebarViewControllerTests {
         )
 
         #expect(controller.testingEmptyStateVisible == false)
-        #expect(controller.testingSegmentedHidden == false)
+        #expect(controller.testingModeBarHidden == false)
     }
 
     @Test
@@ -217,6 +211,6 @@ struct RightSidebarViewControllerTests {
         _ = store.newBlankTab(in: store.defaultWindowID)
 
         #expect(controller.testingEmptyStateVisible)
-        #expect(controller.testingSegmentedHidden)
+        #expect(controller.testingModeBarHidden)
     }
 }

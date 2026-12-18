@@ -166,7 +166,9 @@ struct ThemeCustomizationTests {
         window.setContentSize(window.contentMinSize)
         content.layoutSubtreeIfNeeded()
         let selectors = findAllDescendants(of: NSPopUpButton.self, in: content)
-        #expect(selectors.count == 7)
+        #expect(selectors.count == 8)
+        let paneStyle: NSPopUpButton = try control("paneStylePopUp", in: content)
+        #expect(paneStyle.itemArray.compactMap { $0.representedObject as? String } == ["comfortable", "compact"])
         #expect(selectors.allSatisfy { $0 is SettingsPopUpButton && !$0.isBordered })
         for selector in [light, dark] {
             selector.selectItem(at: 0)

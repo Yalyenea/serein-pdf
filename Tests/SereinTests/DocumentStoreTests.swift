@@ -818,70 +818,50 @@ final class DocumentStoreTests: XCTestCase {
     }
 
     func testSetTabPresentationModeAdjustsDocumentSidebarVisibility() {
-        for swapped in [false, true] {
-            var configuration = AppConfiguration.default
-            configuration.layout.sidebarsSwapped = swapped
-            let store = makeStore(appConfiguration: configuration)
+        let store = makeStore()
 
-            store.setTabPresentationMode(.horizontalTitlebar)
-            XCTAssertEqual(store.tabPresentationMode, .horizontalTitlebar)
-            XCTAssertFalse(swapped ? store.isRightSidebarVisible : store.isLeftSidebarVisible)
+        store.setTabPresentationMode(.horizontalTitlebar)
+        XCTAssertEqual(store.tabPresentationMode, .horizontalTitlebar)
+        XCTAssertFalse(store.isLeftSidebarVisible)
 
-            store.setTabPresentationMode(.verticalSidebar)
-            XCTAssertEqual(store.tabPresentationMode, .verticalSidebar)
-            XCTAssertTrue(swapped ? store.isRightSidebarVisible : store.isLeftSidebarVisible)
-        }
+        store.setTabPresentationMode(.verticalSidebar)
+        XCTAssertEqual(store.tabPresentationMode, .verticalSidebar)
+        XCTAssertTrue(store.isLeftSidebarVisible)
     }
 
-    func testDocumentSidebarVisibilitySwitchesTabModeOnlyInItsWindow() {
-        for swapped in [false, true] {
-            var configuration = AppConfiguration.default
-            configuration.layout.sidebarsSwapped = swapped
-            let persistence = InMemoryDocumentStorePersistence()
-            let store = makeStore(persistence: persistence, appConfiguration: configuration)
-            let windowID = store.defaultWindowID
-            let otherWindowID = store.createWindow()
+    func testDocumentSidebarVisibilityPreservesVerticalModeAndAffectsOnlyItsWindow() throws {
+        let persistence = InMemoryDocumentStorePersistence()
+        let store = makeStore(persistence: persistence)
+        let windowID = store.defaultWindowID
+        let otherWindowID = store.createWindow()
 
-            for visible in [false, true] {
-                if swapped {
-                    store.setRightSidebarVisible(visible, in: windowID)
-                } else {
-                    store.setLeftSidebarVisible(visible, in: windowID)
-                }
+        store.setLeftSidebarVisible(false, in: windowID)
+        XCTAssertEqual(store.tabPresentationMode(in: windowID), .verticalSidebar)
+        XCTAssertFalse(store.isLeftSidebarVisible(in: windowID))
+        XCTAssertTrue(store.isLeftSidebarVisible(in: otherWindowID))
+        let saved = try XCTUnwrap(persistence.state?.workspaceWindows.first { $0.id == windowID })
+        XCTAssertEqual(saved.tabPresentationMode, .verticalSidebar)
+        XCTAssertFalse(saved.isLeftSidebarVisible)
 
-                let expectedMode: TabPresentationMode = visible ? .verticalSidebar : .horizontalTitlebar
-                XCTAssertEqual(store.tabPresentationMode(in: windowID), expectedMode)
-                XCTAssertEqual(persistence.state?.workspaceWindows.first { $0.id == windowID }?.tabPresentationMode, expectedMode)
-                XCTAssertEqual(store.tabPresentationMode(in: otherWindowID), .verticalSidebar)
-                XCTAssertFalse(store.isOutlinePaneVisible(in: windowID))
-            }
-        }
+        store.setTabPresentationMode(.verticalSidebar, in: windowID)
+        XCTAssertTrue(store.isLeftSidebarVisible(in: windowID))
+        store.setTabPresentationMode(.horizontalTitlebar, in: windowID)
+        store.setLeftSidebarVisible(true, in: windowID)
+        XCTAssertFalse(store.isLeftSidebarVisible(in: windowID))
+        XCTAssertEqual(store.tabPresentationMode(in: windowID), .horizontalTitlebar)
+        XCTAssertEqual(store.tabPresentationMode(in: otherWindowID), .verticalSidebar)
     }
 
-    func testRestoringInconsistentTabModePreservesDocumentSidebarVisibility() throws {
-        for swapped in [false, true] {
-            for visible in [false, true] {
-                var configuration = AppConfiguration.default
-                configuration.layout.sidebarsSwapped = swapped
-                let persistence = InMemoryDocumentStorePersistence()
-                let oldMode: TabPresentationMode = visible ? .horizontalTitlebar : .verticalSidebar
-                let leftVisible = swapped ? false : visible
-                let rightVisible = swapped ? visible : false
-                persistence.state = PersistedDocumentStoreState(sessions: [], workspaceWindows: [
-                    WindowWorkspace(tabPresentationMode: oldMode,
-                                    isLeftSidebarVisible: leftVisible,
-                                    isRightSidebarVisible: rightVisible),
-                ])
-                let store = makeStore(persistence: persistence, appConfiguration: configuration)
-
-                try store.restorePersistedState()
-
-                let expectedMode: TabPresentationMode = visible ? .verticalSidebar : .horizontalTitlebar
-                XCTAssertEqual(store.tabPresentationMode, expectedMode)
-                XCTAssertEqual(swapped ? store.isRightSidebarVisible : store.isLeftSidebarVisible, visible)
-                XCTAssertEqual(persistence.state?.workspaceWindows.first?.tabPresentationMode, expectedMode)
-            }
-        }
+    func testRestoringTitlebarTabsAlwaysClosesTheDocumentSidebar() throws {
+        let persistence = InMemoryDocumentStorePersistence()
+        persistence.state = PersistedDocumentStoreState(sessions: [], workspaceWindows: [
+            WindowWorkspace(tabPresentationMode: .horizontalTitlebar, isLeftSidebarVisible: true),
+        ])
+        let store = makeStore(persistence: persistence)
+        try store.restorePersistedState()
+        XCTAssertEqual(store.tabPresentationMode, .horizontalTitlebar)
+        XCTAssertFalse(store.isLeftSidebarVisible)
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.isLeftSidebarVisible, false)
     }
 
     func testSidebarVisibilityUpdatesPersistedState() {
@@ -897,10 +877,10 @@ final class DocumentStoreTests: XCTestCase {
 
         XCTAssertEqual(persistence.state?.workspaceWindows.first?.isLeftSidebarVisible, false)
         XCTAssertEqual(persistence.state?.workspaceWindows.first?.isRightSidebarVisible, false)
-        XCTAssertEqual(persistence.state?.workspaceWindows.first?.tabPresentationMode, .horizontalTitlebar)
+        XCTAssertEqual(persistence.state?.workspaceWindows.first?.tabPresentationMode, .verticalSidebar)
     }
 
-    func testDocumentSidebarVisibilityChangePostsTabAndSidebarNotification() {
+    func testDocumentSidebarVisibilityChangePostsOnlySidebarNotification() {
         let store = makeStore()
         let recorder = DocumentStoreChangeRecorder()
         let observer = NotificationCenter.default.addObserver(
@@ -914,7 +894,7 @@ final class DocumentStoreTests: XCTestCase {
 
         store.setLeftSidebarVisible(false)
 
-        XCTAssertEqual(recorder.observedChange, [.tabs, .sidebarVisibility])
+        XCTAssertEqual(recorder.observedChange, .sidebarVisibility)
     }
 
     func testOutlineSidebarVisibilityChangePostsLightweightNotification() {
@@ -982,59 +962,28 @@ final class DocumentStoreTests: XCTestCase {
     }
 
     func testExplicitEmptyOutlineVisibilitySurvivesWorkspaceChangesAndRestore() throws {
-        for swapped in [false, true] {
-            for visible in [false, true] {
-                let persistence = InMemoryDocumentStorePersistence()
-                var configuration = AppConfiguration.default
-                configuration.layout.sidebarsSwapped = swapped
-                let store = makeStore(persistence: persistence, appConfiguration: configuration)
-                let windowID = store.defaultWindowID
-                let originalWorkspaceID = try XCTUnwrap(store.activeWorkspaceID(in: windowID))
-                store.setOutlinePaneVisible(visible, in: windowID)
-                _ = try XCTUnwrap(store.createWorkspace(name: "Empty", in: windowID))
-                XCTAssertEqual(store.isOutlinePaneVisible(in: windowID), visible)
-                store.activateWorkspace(originalWorkspaceID, in: windowID)
-                XCTAssertEqual(store.isOutlinePaneVisible(in: windowID), visible)
-                store.flushPersistence()
+        for visible in [false, true] {
+            let persistence = InMemoryDocumentStorePersistence()
+            let store = makeStore(persistence: persistence)
+            let windowID = store.defaultWindowID
+            let originalWorkspaceID = try XCTUnwrap(store.activeWorkspaceID(in: windowID))
+            store.setRightSidebarVisible(visible, in: windowID)
+            _ = try XCTUnwrap(store.createWorkspace(name: "Empty", in: windowID))
+            XCTAssertEqual(store.isRightSidebarVisible(in: windowID), visible)
+            store.activateWorkspace(originalWorkspaceID, in: windowID)
+            XCTAssertEqual(store.isRightSidebarVisible(in: windowID), visible)
+            store.flushPersistence()
 
-                let restored = makeStore(persistence: persistence, appConfiguration: configuration)
-                try restored.restorePersistedState()
-                XCTAssertEqual(restored.isOutlinePaneVisible(in: windowID), visible)
-                _ = try XCTUnwrap(restored.createWorkspace(name: "Another Empty", in: windowID))
-                XCTAssertEqual(restored.isOutlinePaneVisible(in: windowID), visible)
-                _ = try restored.open(documentAt: makeTemporaryPDF(named: "empty-intent-\(swapped)-\(visible)"), in: windowID)
-                XCTAssertEqual(restored.isOutlinePaneVisible(in: windowID), visible)
-                restored.closeActiveSession(in: windowID)
-                XCTAssertFalse(restored.isOutlinePaneVisible(in: windowID))
-            }
+            let restored = makeStore(persistence: persistence)
+            try restored.restorePersistedState()
+            XCTAssertEqual(restored.isRightSidebarVisible(in: windowID), visible)
+            _ = try XCTUnwrap(restored.createWorkspace(name: "Another Empty", in: windowID))
+            XCTAssertEqual(restored.isRightSidebarVisible(in: windowID), visible)
+            _ = try restored.open(documentAt: makeTemporaryPDF(named: "empty-intent-\(visible)"), in: windowID)
+            XCTAssertEqual(restored.isRightSidebarVisible(in: windowID), visible)
+            restored.closeActiveSession(in: windowID)
+            XCTAssertFalse(restored.isRightSidebarVisible(in: windowID))
         }
-    }
-
-    func testSwappedEmptyWindowCollapsesAndRestoresOutlinePane() throws {
-        var configuration = AppConfiguration.default
-        configuration.layout.sidebarsSwapped = true
-        let store = makeStore(appConfiguration: configuration)
-
-        XCTAssertFalse(store.isLeftSidebarVisible(in: store.defaultWindowID))
-        XCTAssertTrue(store.isRightSidebarVisible(in: store.defaultWindowID))
-
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "empty-policy-swapped"))
-
-        XCTAssertTrue(store.isLeftSidebarVisible(in: store.defaultWindowID))
-        XCTAssertTrue(store.isRightSidebarVisible(in: store.defaultWindowID))
-    }
-
-    func testExplicitSwappedOutlineToggleDuringEmptyWindowWins() throws {
-        var configuration = AppConfiguration.default
-        configuration.layout.sidebarsSwapped = true
-        let store = makeStore(appConfiguration: configuration)
-
-        store.setLeftSidebarVisible(true, in: store.defaultWindowID)
-        store.setLeftSidebarVisible(false, in: store.defaultWindowID)
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "empty-policy-swapped-user"))
-
-        XCTAssertFalse(store.isLeftSidebarVisible(in: store.defaultWindowID))
-        XCTAssertTrue(store.isRightSidebarVisible(in: store.defaultWindowID))
     }
 
     func testMovingLastSessionToNewWindowHidesSourceOutlinePane() throws {
@@ -1197,7 +1146,7 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertTrue(notedURLs.isEmpty)
     }
 
-    func testRestorePersistedVerticalModeWithCollapsedSidebarShowsHorizontalTabs() throws {
+    func testRestorePersistedVerticalModeWithCollapsedSidebarKeepsTabsHidden() throws {
         let url = try makeTemporaryPDF(named: "restore-vertical")
         let persistence = InMemoryDocumentStorePersistence()
         let sessionID = UUID()
@@ -1223,8 +1172,11 @@ final class DocumentStoreTests: XCTestCase {
 
         try store.restorePersistedState()
 
-        XCTAssertEqual(store.tabPresentationMode, .horizontalTitlebar)
+        XCTAssertEqual(store.tabPresentationMode, .verticalSidebar)
         XCTAssertFalse(store.isLeftSidebarVisible)
+        store.setLeftSidebarVisible(true)
+        XCTAssertTrue(store.isLeftSidebarVisible)
+        XCTAssertEqual(store.tabPresentationMode, .verticalSidebar)
     }
 
     func testOpenDocumentUsesPersistedReadingStateAndConfiguredDefaults() throws {
@@ -1384,8 +1336,7 @@ final class DocumentStoreTests: XCTestCase {
                 leftSidebarMaxWidth: 520,
                 rightSidebarWidth: 320,
                 rightSidebarMinWidth: 120,
-                rightSidebarMaxWidth: 720,
-                sidebarsSwapped: false
+                rightSidebarMaxWidth: 720
             )
         )
         let store = DocumentStore(
@@ -1849,8 +1800,7 @@ final class DocumentStoreTests: XCTestCase {
                     leftSidebarMaxWidth: 520,
                     rightSidebarWidth: 410,
                     rightSidebarMinWidth: 120,
-                    rightSidebarMaxWidth: 720,
-                    sidebarsSwapped: false
+                    rightSidebarMaxWidth: 720
                 )
             )
         )
@@ -1918,91 +1868,6 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertEqual(updated.scaleMode, .manual)
         XCTAssertEqual(updated.zoomScale, 2.3)
         XCTAssertEqual(readingStateStore.states[session.url]?.scaleMode, .manual)
-    }
-
-    func testUpdateAppConfigurationSwapsWindowSidebarWidthsAndVisibilities() throws {
-        let readingStateStore = InMemoryReadingStateStore()
-        let store = DocumentStore(
-            persistence: InMemoryDocumentStorePersistence(),
-            readingStateStore: readingStateStore,
-            recentFilesStore: InMemoryRecentFilesStore()
-        )
-
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "swap-widths"))
-        store.updateSidebarWidths(left: 40, right: 320, in: store.defaultWindowID)
-        store.setLeftSidebarVisible(true)
-        store.setRightSidebarVisible(false)
-        store.setRightSidebarMode(.outline, in: store.defaultWindowID)
-        XCTAssertFalse(store.isOutlineSidebarVisible(in: store.defaultWindowID))
-
-        // Right pane open but not Outline → outline content is not visible.
-        store.setRightSidebarVisible(true)
-        store.setRightSidebarMode(.annotations, in: store.defaultWindowID)
-        XCTAssertFalse(store.isOutlineSidebarVisible(in: store.defaultWindowID))
-        store.setRightSidebarMode(.outline, in: store.defaultWindowID)
-        XCTAssertTrue(store.isOutlineSidebarVisible(in: store.defaultWindowID))
-        store.setRightSidebarVisible(false)
-
-        var swappedConfig = store.appConfiguration
-        swappedConfig.layout.sidebarsSwapped = true
-        store.updateAppConfiguration(swappedConfig)
-
-        XCTAssertEqual(store.sidebarWidths(in: store.defaultWindowID).left, 320)
-        XCTAssertEqual(store.sidebarWidths(in: store.defaultWindowID).right, 40)
-        XCTAssertFalse(store.isLeftSidebarVisible)
-        XCTAssertTrue(store.isRightSidebarVisible)
-        XCTAssertFalse(store.isOutlineSidebarVisible(in: store.defaultWindowID))
-
-        store.setLeftSidebarVisible(true)
-        store.setRightSidebarMode(.outline, in: store.defaultWindowID)
-        XCTAssertTrue(store.isOutlineSidebarVisible(in: store.defaultWindowID))
-        store.setLeftSidebarVisible(false)
-
-        var unswappedConfig = store.appConfiguration
-        unswappedConfig.layout.sidebarsSwapped = false
-        store.updateAppConfiguration(unswappedConfig)
-
-        XCTAssertEqual(store.sidebarWidths(in: store.defaultWindowID).left, 40)
-        XCTAssertEqual(store.sidebarWidths(in: store.defaultWindowID).right, 320)
-        XCTAssertTrue(store.isLeftSidebarVisible)
-        XCTAssertFalse(store.isRightSidebarVisible)
-        XCTAssertFalse(store.isOutlineSidebarVisible(in: store.defaultWindowID))
-    }
-
-    func testSwappingConfigurationDefaultsPreservesDraggedWindowWidths() throws {
-        let persistence = InMemoryDocumentStorePersistence()
-        let store = makeStore(persistence: persistence)
-        let firstWindowID = store.defaultWindowID
-        let secondWindowID = store.createWindow()
-        store.updateSidebarWidths(left: 250, right: 350, in: firstWindowID)
-        store.updateSidebarWidths(left: 180, right: 420, in: secondWindowID)
-        var swapped = store.appConfiguration
-        swapped.layout.sidebarsSwapped = true
-        swap(&swapped.layout.leftSidebarWidth, &swapped.layout.rightSidebarWidth)
-        swap(&swapped.layout.leftSidebarMinWidth, &swapped.layout.rightSidebarMinWidth)
-        swap(&swapped.layout.leftSidebarMaxWidth, &swapped.layout.rightSidebarMaxWidth)
-        store.updateAppConfiguration(swapped)
-
-        XCTAssertEqual(store.sidebarWidths(in: firstWindowID).left, 350)
-        XCTAssertEqual(store.sidebarWidths(in: firstWindowID).right, 250)
-        XCTAssertEqual(store.sidebarWidths(in: secondWindowID).left, 420)
-        XCTAssertEqual(store.sidebarWidths(in: secondWindowID).right, 180)
-        store.flushPersistence()
-        let restored = makeStore(persistence: persistence, appConfiguration: swapped)
-        try restored.restorePersistedState()
-        XCTAssertEqual(restored.sidebarWidths(in: firstWindowID).left, 350)
-        XCTAssertEqual(restored.sidebarWidths(in: secondWindowID).right, 180)
-
-        var original = swapped
-        original.layout.sidebarsSwapped = false
-        swap(&original.layout.leftSidebarWidth, &original.layout.rightSidebarWidth)
-        swap(&original.layout.leftSidebarMinWidth, &original.layout.rightSidebarMinWidth)
-        swap(&original.layout.leftSidebarMaxWidth, &original.layout.rightSidebarMaxWidth)
-        restored.updateAppConfiguration(original)
-        XCTAssertEqual(restored.sidebarWidths(in: firstWindowID).left, 250)
-        XCTAssertEqual(restored.sidebarWidths(in: firstWindowID).right, 350)
-        XCTAssertEqual(restored.sidebarWidths(in: secondWindowID).left, 180)
-        XCTAssertEqual(restored.sidebarWidths(in: secondWindowID).right, 420)
     }
 
     func testSplitWorkspaceRoutesActiveSessionByFocusedPane() throws {

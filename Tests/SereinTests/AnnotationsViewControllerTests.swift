@@ -5,6 +5,50 @@ import XCTest
 
 @MainActor
 final class AnnotationsViewControllerTests: XCTestCase {
+    func testSidebarEditorFillsColumnWhenDividerMoves() throws {
+        _ = NSApplication.shared
+        let store = makeStore()
+        let session = try store.open(documentAt: makeTemporaryPDF(named: "annotation-resize"))
+        let document = try store.pdfDocument(for: session.id)
+        let records = try (0..<3).map { index in
+            try makeHighlightRecord(in: document, bounds: NSRect(x: 24, y: 80 + CGFloat(index * 30), width: 120, height: 18))
+        }
+        store.noteHighlightsAdded(records, for: session.id)
+        let groups = store.annotationGroups(for: session.id)
+        let comment = "先前的工作表明，只要在梯度下降方法中加入无偏噪声，就可以改善结果。"
+        for group in groups {
+            XCTAssertTrue(store.updateComment(comment, forHighlightGroup: group.groupID, in: session.id))
+        }
+        store.setTabPresentationMode(.horizontalTitlebar)
+        store.setRightSidebarVisible(true)
+        let main = MainWindowController(documentStore: store)
+        defer { main.close() }
+        main.showWindow(nil)
+        let window = try XCTUnwrap(main.window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let controller = split.rightSidebarViewController.annotationsViewController
+        store.setRightSidebarMode(.annotations, in: main.windowID)
+        window.layoutIfNeeded()
+        controller.reveal(groupID: try XCTUnwrap(groups.first).groupID, focusEditor: true)
+        let table = try XCTUnwrap(findDescendant(of: NSTableView.self, in: controller.view))
+        let editor = try inlineEditor(in: controller)
+        for width in [CGFloat(125), 275, 365, 190] {
+            split.splitView.setPosition(split.splitView.bounds.width - width, ofDividerAt: 1)
+            split.splitView.layoutSubtreeIfNeeded()
+            window.layoutIfNeeded()
+            let row = table.selectedRow
+            let cell = try XCTUnwrap(table.view(atColumn: 0, row: row, makeIfNecessary: true))
+            let scroll = try XCTUnwrap(editor.enclosingScrollView)
+            XCTAssertEqual(cell.bounds.width, table.bounds.width, accuracy: 1)
+            XCTAssertEqual(scroll.frame.width, controller.view.bounds.width - 30, accuracy: 1)
+            XCTAssertEqual(editor.frame.width, scroll.frame.width, accuracy: 1)
+            XCTAssertEqual(editor.string, comment)
+            let label = try XCTUnwrap(findTextField(matching: comment, in: table))
+            let bounds = NSRect(x: 0, y: 0, width: label.frame.width, height: 1000)
+            XCTAssertGreaterThanOrEqual(label.frame.height, try XCTUnwrap(label.cell).cellSize(forBounds: bounds).height)
+        }
+    }
+
     func testReaderContextMenuUsesOnlyItsProvider() throws {
         let custom = NSMenu(title: "Serein")
         custom.addItem(NSMenuItem(title: "Highlight Selection", action: nil, keyEquivalent: ""))
@@ -241,6 +285,27 @@ final class AnnotationsViewControllerTests: XCTestCase {
         let rebuiltEditor = try inlineEditor(in: fixture.controller)
         rebuiltEditor.keyDown(with: makeReturnKeyEvent(in: fixture.window, modifiers: [.command]))
         XCTAssertEqual(fixture.store.annotationGroups(for: fixture.session.id).first?.comment, "Unsaved draft")
+    }
+
+    func testChangingLanguageKeepsTheActiveCommentDraft() throws {
+        let fixture = try makeInlineEditorFixture(named: "language-change")
+        defer { fixture.window.close(); L10n.configure(.english) }
+        let editor = try inlineEditor(in: fixture.controller)
+        editor.string = "批注 draft"
+        editor.didChangeText()
+        let range = NSRange(location: 3, length: 5)
+        editor.setSelectedRange(range)
+        for language in [AppLanguage.chinese, .english] {
+            L10n.configure(language)
+            fixture.controller.refreshLanguage()
+            fixture.controller.refreshChromeColors()
+            XCTAssertTrue(try inlineEditor(in: fixture.controller) === editor)
+            XCTAssertEqual(editor.string, "批注 draft")
+            XCTAssertEqual(editor.selectedRange(), range)
+            let save = findAllDescendants(of: NSButton.self, in: fixture.controller.view)
+                .first { $0.title.contains("⌘↩") }
+            XCTAssertEqual(try XCTUnwrap(save).title, language == .chinese ? "保存  ⌘↩" : "Save  ⌘↩")
+        }
     }
 
     func testInlineDraftAndEditorColorsFollowEveryThemeAndCustomBackground() throws {
@@ -854,8 +919,6 @@ final class AnnotationsViewControllerTests: XCTestCase {
         let tableView = try XCTUnwrap(scrollView.documentView as? NSTableView)
         let column = try XCTUnwrap(tableView.tableColumns.first)
         XCTAssertEqual(column.width, scrollView.bounds.width, accuracy: 1.5)
-        XCTAssertEqual(column.minWidth, column.width, accuracy: 0.5)
-        XCTAssertEqual(column.maxWidth, column.width, accuracy: 0.5)
         XCTAssertEqual(tableView.frame.width, column.width, accuracy: 1.5)
     }
 

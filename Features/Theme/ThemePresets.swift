@@ -65,7 +65,7 @@ enum ThemePresets {
             primaryText: .srgb(text),
             secondaryText: .srgb(muted.mixed(with: text, fraction: 0.5)),
             tertiaryText: .srgb(muted),
-            readerBackdrop: .srgb(base),
+            readerBackdrop: .srgb(surface),
             splitBackground: .srgb(base),
             paneBackground: .srgb(base),
             chromeDivider: .srgb(overlay),

@@ -35,7 +35,7 @@ private final class SettingsSwitchHitArea: NSButton {
 }
 
 final class SettingsWindowController: NSWindowController {
-    private let settingsViewController: SettingsViewController
+    private var settingsViewController: SettingsViewController
     private let documentStore: DocumentStore?
     private weak var readerWindow: MainWindowController?
     var readerWindowID: UUID? { readerWindow?.windowID }
@@ -87,7 +87,24 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func sync(configuration: AppConfiguration) {
-        settingsViewController.apply(configuration: configuration)
+        guard settingsViewController.language != configuration.language, let window else {
+            settingsViewController.apply(configuration: configuration)
+            return
+        }
+        // Rebuild the labels and menus without replacing the window or its reader binding.
+        let frame = window.frame
+        let page = settingsViewController.selectedPage
+        let replacement = SettingsViewController(configuration: configuration)
+        replacement.onConfigurationChanged = settingsViewController.onConfigurationChanged
+        replacement.tabPlacement.onSelect = settingsViewController.tabPlacement.onSelect
+        replacement.loadViewIfNeeded()
+        settingsViewController = replacement
+        window.contentViewController = replacement
+        window.title = L10n.text("Settings", "设置")
+        window.setFrame(frame, display: true)
+        replacement.selectPage(page)
+        refreshTabPlacement()
+        refreshChromeColors()
     }
 
     func followReaderWindow(_ reader: MainWindowController?) {
@@ -106,8 +123,7 @@ final class SettingsWindowController: NSWindowController {
     private func refreshTabPlacement() {
         let workspace = readerWindowID.flatMap { documentStore?.windowWorkspace(for: $0) }
         settingsViewController.tabPlacement.update(
-            mode: workspace?.isClosed == false ? workspace?.tabPresentationMode : nil,
-            sidebarsSwapped: documentStore?.appConfiguration.layout.sidebarsSwapped == true
+            mode: workspace?.isClosed == false ? workspace?.tabPresentationMode : nil
         )
     }
 
@@ -203,6 +219,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     let tabPlacement = SettingsTabPlacementView()
 
     private var configuration: AppConfiguration
+    var language: AppLanguage { configuration.language }
+    private(set) var selectedPage: SettingsPage = .general
     private var isApplyingConfiguration = false
     private var previewedThemes: ThemeSelection?
 
@@ -273,7 +291,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let scrollSpeedSlider = NSSlider(value: 1, minValue: 0.5, maxValue: 3, target: nil, action: nil)
     private let scrollSpeedValueLabel = NSTextField(labelWithString: "1.0×")
     private let seamlessPagesSwitch = SettingsSwitch(frame: .zero)
-    private let swapSidebarsSwitch = SettingsSwitch(frame: .zero)
+    private let paneStylePopUp = SettingsPopUpButton()
+    private let glassSwitch = SettingsSwitch(frame: .zero)
     private let leftSidebarWidthField = SettingsChrome.NumberField(frame: .zero)
     private let leftSidebarWidthStepper = NSStepper()
     private let leftSidebarWidthError = NSTextField(labelWithString: "")
@@ -289,7 +308,6 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         action: nil
     )
     private let floatingOutlineHeightValueLabel = NSTextField(labelWithString: "360 pt")
-    private let showRecentInSidebarSwitch = SettingsSwitch(frame: .zero)
     private let autoCheckUpdatesSwitch = SettingsSwitch(frame: .zero)
     private let codexIntegrationSwitch = SettingsSwitch(frame: .zero)
     private var shortcutButtons: [ShortcutCommand: SettingsShortcutCaptureButton] = [:]
@@ -426,6 +444,12 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             languagePopUp.lastItem?.representedObject = language.rawValue
         }
 
+        for style in AppConfiguration.PaneStyle.allCases {
+            let title = style == .comfortable ? L10n.text("Comfortable", "舒适") : L10n.text("Compact", "紧凑")
+            paneStylePopUp.addItem(withTitle: title)
+            paneStylePopUp.lastItem?.representedObject = style.rawValue
+        }
+
         for mode in ReaderDisplayMode.allCases {
             displayModePopUp.addItem(withTitle: mode.menuTitle)
             displayModePopUp.lastItem?.representedObject = mode.rawValue
@@ -483,10 +507,11 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         scrollSpeedValueLabel.stringValue = String(format: "%.1f×", scrollSpeedSlider.doubleValue)
         applyReadingFocusControls(configuration.reader.readingFocus)
         selectItem(in: autoSavePopUp, matching: configuration.annotations.autoSavePolicy.rawValue)
-        swapSidebarsSwitch.state = configuration.layout.sidebarsSwapped ? .on : .off
+        selectItem(in: paneStylePopUp, matching: configuration.layout.paneStyle.rawValue)
+        glassSwitch.state = configuration.layout.glassEnabled ? .on : .off
+        tabPlacement.updatePreview(configuration.layout)
         applySidebarWidthControls(configuration.layout)
         applyFloatingOutlineHeightControls(configuration.layout)
-        showRecentInSidebarSwitch.state = configuration.layout.showRecentFilesInSidebar ? .on : .off
         autoCheckUpdatesSwitch.state = configuration.updates.autoCheck ? .on : .off
         codexIntegrationSwitch.state = configuration.integrations.codexEnabled ? .on : .off
         setShortcutError("")
@@ -524,6 +549,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     }
 
     func selectPage(_ page: SettingsPage) {
+        selectedPage = page
         // The full command list contains hundreds of controls. Build it on first visit.
         if page == .shortcuts, shortcutsStackView.arrangedSubviews.isEmpty {
             rebuildShortcutRows()
@@ -553,6 +579,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
               let lightTheme = LightTheme(rawValue: lightThemeRawValue),
               let darkThemeRawValue = darkThemePopUp.selectedItem?.representedObject as? String,
               let darkTheme = DarkTheme(rawValue: darkThemeRawValue),
+              let styleValue = paneStylePopUp.selectedItem?.representedObject as? String,
+              let paneStyle = AppConfiguration.PaneStyle(rawValue: styleValue),
               let displayModeRawValue = displayModePopUp.selectedItem?.representedObject as? String,
               let displayMode = ReaderDisplayMode(rawValue: displayModeRawValue),
               let focusWidthRawValue = readingFocusWidthPopUp.selectedItem?.representedObject as? String,
@@ -580,11 +608,11 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             height: normalizedReadingFocusHeight()
         )
         updatedConfiguration.annotations.autoSavePolicy = autoSavePolicy
-        updatedConfiguration.layout.sidebarsSwapped = swapSidebarsSwitch.state == .on
+        updatedConfiguration.layout.paneStyle = paneStyle
+        updatedConfiguration.layout.glassEnabled = glassSwitch.state == .on
         updatedConfiguration.layout.floatingOutlineHeight = normalizedFloatingOutlineHeight(
             from: floatingOutlineHeightSlider
         )
-        updatedConfiguration.layout.showRecentFilesInSidebar = showRecentInSidebarSwitch.state == .on
         updatedConfiguration.updates.autoCheck = autoCheckUpdatesSwitch.state == .on
         updatedConfiguration.integrations.codexEnabled = codexIntegrationSwitch.state == .on
         publishConfigurationIfChanged(updatedConfiguration)
@@ -632,11 +660,6 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         languagePopUp.setAccessibilityLabel(L10n.text("Language", "语言"))
         languagePopUp.target = self
         languagePopUp.action = #selector(handleGeneralControlChanged(_:))
-        let languageHint = NSTextField(labelWithString: L10n.text(
-            "Restart Serein to apply", "重新打开 Serein 后生效"
-        ))
-        languageHint.font = .systemFont(ofSize: 12)
-        SettingsChrome.setTextStyle(.secondary, for: languageHint)
 
         modePopUp.translatesAutoresizingMaskIntoConstraints = false
         modePopUp.identifier = .init("appearanceModePopUp")
@@ -652,6 +675,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         darkThemePopUp.identifier = NSUserInterfaceItemIdentifier("darkThemePopUp")
         darkThemePopUp.target = self
         darkThemePopUp.action = #selector(handleGeneralControlChanged(_:))
+
+        paneStylePopUp.identifier = .init("paneStylePopUp")
+        paneStylePopUp.target = self
+        paneStylePopUp.action = #selector(handleGeneralControlChanged(_:))
 
         displayModePopUp.translatesAutoresizingMaskIntoConstraints = false
         displayModePopUp.identifier = NSUserInterfaceItemIdentifier("defaultDisplayModePopUp")
@@ -743,7 +770,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
 
         pages[.general] = formPage([
             formSection(L10n.text("Application", "应用"), rows: [
-                formRow(L10n.text("Language", "语言"), languagePopUp, detail: languageHint),
+                formRow(L10n.text("Language", "语言"), languagePopUp),
                 formSwitch(L10n.text("Check for updates on launch (GitHub Releases)", "启动时检查更新（GitHub Releases）"),
                            autoCheckUpdatesSwitch),
             ]),
@@ -788,15 +815,15 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         placementSection.alignment = .leading
         placementSection.spacing = 12
         tabPlacement.widthAnchor.constraint(equalTo: placementSection.widthAnchor).isActive = true
+        var panelRows = [formRow(L10n.text("Reading pane style", "阅读面板样式"), paneStylePopUp)]
+        if #available(macOS 26.0, *) {
+            panelRows.append(formSwitch(L10n.text("Liquid Glass", "玻璃效果"), glassSwitch, identifier: "glassSwitch"))
+        }
+        panelRows.append(sidebarWidthRow(L10n.text("Left width", "左侧宽度"), leftSidebarWidthField, leftSidebarWidthStepper))
+        panelRows.append(sidebarWidthRow(L10n.text("Right width", "右侧宽度"), rightSidebarWidthField, rightSidebarWidthStepper))
         pages[.layout] = formPage([
             placementSection,
-            formSection(L10n.text("Sidebars", "侧栏"), rows: [
-                sidebarWidthRow(L10n.text("Left width", "左侧宽度"), leftSidebarWidthField, leftSidebarWidthStepper),
-                sidebarWidthRow(L10n.text("Right width", "右侧宽度"), rightSidebarWidthField, rightSidebarWidthStepper),
-                formSwitch(L10n.text("Swap left and right sidebars", "交换左右侧栏"), swapSidebarsSwitch),
-                formSwitch(L10n.text("Show recent PDFs in the document sidebar", "在文档侧栏显示最近的 PDF"),
-                           showRecentInSidebarSwitch),
-            ]),
+            formSection(L10n.text("Panels", "面板"), rows: panelRows),
             formSection(L10n.text("Floating outline", "浮动目录"), rows: [
                 formRow(L10n.text("Maximum height", "最大高度"),
                         sliderControl(floatingOutlineHeightSlider, valueLabel: floatingOutlineHeightValueLabel)),

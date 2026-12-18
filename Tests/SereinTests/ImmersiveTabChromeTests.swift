@@ -7,21 +7,21 @@ import Testing
 struct ImmersiveTabChromeTests {
     init() { SplitViewController.sidebarAnimationDuration = 0 }
 
-    @Test(arguments: [false, true])
-    func openingOutlineAfterImmersiveKeepsTitlebarTabsHidden(sidebarsSwapped: Bool) throws {
-        let (store, controller) = try makeController(sidebarsSwapped: sidebarsSwapped)
+    @Test
+    func openingOutlineAfterImmersiveKeepsTitlebarTabsHidden() throws {
+        let (store, controller) = try makeController()
         defer { controller.close() }
         let split = try #require(controller.window?.contentViewController as? SplitViewController)
         #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
 
         controller.toggleImmersiveMode()
         for _ in 0..<3 {
-            setOutlineVisible(true, store: store, swapped: sidebarsSwapped)
+            store.setRightSidebarVisible(true)
             controller.window?.layoutIfNeeded()
             #expect(controller.isImmersiveModeEnabled == false)
             #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
             #expect(split.titlebarTabsController.view.isHidden)
-            setOutlineVisible(false, store: store, swapped: sidebarsSwapped)
+            store.setRightSidebarVisible(false)
             controller.window?.layoutIfNeeded()
             #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
             #expect(split.titlebarTabsController.view.isHidden)
@@ -42,9 +42,9 @@ struct ImmersiveTabChromeTests {
         #expect(split.titlebarTabsController.view.isHidden)
         controller.toggleImmersiveMode()
         #expect(!controller.isImmersiveModeEnabled)
-        #expect(store.isLeftSidebarVisible)
-        store.setLeftSidebarVisible(false)
-        store.setRightSidebarVisible(true)
+        #expect(!store.isLeftSidebarVisible)
+        #expect(store.tabPresentationMode == .horizontalTitlebar)
+        #expect(store.isRightSidebarVisible)
         #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
         #expect(!split.titlebarTabsController.view.isHidden)
     }
@@ -139,23 +139,13 @@ struct ImmersiveTabChromeTests {
         #expect(store.isRightSidebarVisible == false)
     }
 
-    private func setOutlineVisible(_ visible: Bool, store: DocumentStore, swapped: Bool) {
-        if swapped {
-            store.setLeftSidebarVisible(visible)
-        } else {
-            store.setRightSidebarVisible(visible)
-        }
-    }
-
-    private func makeController(sidebarsSwapped: Bool = false) throws -> (DocumentStore, MainWindowController) {
+    private func makeController() throws -> (DocumentStore, MainWindowController) {
         _ = NSApplication.shared
-        var configuration = AppConfiguration.default
-        configuration.layout.sidebarsSwapped = sidebarsSwapped
-        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
+        let store = makeIsolatedDocumentStore()
         let url = try TestPDFFixtures.makeLabeledPDF(named: "immersive-tabs")
         _ = try store.open(documentAt: url)
         store.setTabPresentationMode(.horizontalTitlebar)
-        setOutlineVisible(true, store: store, swapped: sidebarsSwapped)
+        store.setRightSidebarVisible(true)
         let controller = MainWindowController(documentStore: store)
         return (store, controller)
     }

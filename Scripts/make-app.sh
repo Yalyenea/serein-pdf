@@ -30,9 +30,9 @@ case "$BUILD_MODE" in
 esac
 
 echo "==> swift build -c release ($BUILD_MODE)"
-swift build "${SWIFT_BUILD_ARGS[@]}"
+./Scripts/swift-app.sh build "${SWIFT_BUILD_ARGS[@]}"
 
-BIN_PATH="$(swift build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)"
+BIN_PATH="$(./Scripts/swift-app.sh build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)"
 EXECUTABLE="$BIN_PATH/$APP_NAME"
 
 if [[ ! -x "$EXECUTABLE" ]]; then

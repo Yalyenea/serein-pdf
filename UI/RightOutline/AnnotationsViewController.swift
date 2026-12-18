@@ -1,7 +1,7 @@
 import AppKit
 
 private enum AnnotationRow {
-    case section(String)
+    case section(Int)
     case highlight(DocumentHighlightGroup)
 }
 
@@ -105,10 +105,11 @@ private final class AnnotationCommentTextView: NSTextView {
 final class AnnotationHighlightCellView: NSTableCellView {
     private static let snippetFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
     private static let commentFont = NSFont.systemFont(ofSize: 11.5)
+    private static let measurementLabel = NSTextField(wrappingLabelWithString: "")
     static let snippetMaxLines = 4
     static let commentMaxLines = 8
     private static let colorBarLeading: CGFloat = 6
-    private static let colorBarWidth: CGFloat = 3
+    private static let colorBarWidth: CGFloat = 2
     private static let contentLeadingInset: CGFloat = 14
     private static let contentTrailingInset: CGFloat = 8
     private static let verticalPadding: CGFloat = 7
@@ -121,9 +122,7 @@ final class AnnotationHighlightCellView: NSTableCellView {
     private let commentLabel = NSTextField(wrappingLabelWithString: "")
     private let editorScrollView = NSScrollView()
     private let commentTextView = AnnotationCommentTextView()
-    private let editorFooter = NSView()
-    private let saveShortcutView = ShortcutSequenceView()
-    private let saveButton = NSButton(title: L10n.text("Save", "保存"), target: nil, action: nil)
+    private let saveButton = NSButton(title: "", target: nil, action: nil)
     private var representedGroupID: String?
     private var highlightColor: HighlightColor = .default
     private var isEditingComment = false
@@ -137,8 +136,8 @@ final class AnnotationHighlightCellView: NSTableCellView {
 
         colorBarView.wantsLayer = true
 
-        Self.styleWrappingLabel(snippetLabel, font: Self.snippetFont, color: NightModeStyle.primaryTextColor)
-        Self.styleWrappingLabel(commentLabel, font: Self.commentFont, color: NightModeStyle.secondaryTextColor)
+        Self.styleWrappingLabel(snippetLabel, font: Self.snippetFont, maximumLines: Self.snippetMaxLines)
+        Self.styleWrappingLabel(commentLabel, font: Self.commentFont, maximumLines: Self.commentMaxLines)
 
         commentTextView.isRichText = false
         commentTextView.usesFontPanel = false
@@ -151,12 +150,12 @@ final class AnnotationHighlightCellView: NSTableCellView {
         commentTextView.font = Self.commentFont
         commentTextView.backgroundColor = .clear
         commentTextView.textContainerInset = NSSize(width: 5, height: 5)
+        commentTextView.textContainer?.lineFragmentPadding = 1
         commentTextView.textContainer?.widthTracksTextView = true
         commentTextView.onCommit = { [weak self] in self?.saveComment() }
         commentTextView.onCancel = { [weak self] in self?.onCancel?() }
 
         editorScrollView.drawsBackground = true
-        editorScrollView.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.035)
         editorScrollView.borderType = .noBorder
         editorScrollView.hasHorizontalScroller = false
         editorScrollView.hasVerticalScroller = true
@@ -164,13 +163,9 @@ final class AnnotationHighlightCellView: NSTableCellView {
         editorScrollView.horizontalScrollElasticity = .none
         editorScrollView.documentView = commentTextView
         editorScrollView.wantsLayer = true
-        editorScrollView.layer?.cornerRadius = 5
-
-        saveShortcutView.configure(sequences: [
-            KeyboardShortcutSequence([KeyboardShortcut(key: "return", modifiers: [.command])])
-        ])
-        saveShortcutView.translatesAutoresizingMaskIntoConstraints = true
-        saveShortcutView.toolTip = L10n.text("Save comment (⌘↩); Esc cancels", "保存批注（⌘↩）；按 Esc 取消")
+        editorScrollView.layer?.cornerRadius = 4
+        editorScrollView.layer?.borderWidth = 1
+        editorScrollView.layer?.masksToBounds = true
 
         saveButton.bezelStyle = .recessed
         saveButton.isBordered = false
@@ -178,16 +173,12 @@ final class AnnotationHighlightCellView: NSTableCellView {
         saveButton.font = .systemFont(ofSize: 10.5, weight: .medium)
         saveButton.target = self
         saveButton.action = #selector(handleSave(_:))
-        saveButton.toolTip = L10n.text("Save comment (⌘↩); Esc cancels", "保存批注（⌘↩）；按 Esc 取消")
-
-        editorFooter.addSubview(saveShortcutView)
-        editorFooter.addSubview(saveButton)
 
         addSubview(colorBarView)
         addSubview(snippetLabel)
         addSubview(commentLabel)
         addSubview(editorScrollView)
-        addSubview(editorFooter)
+        addSubview(saveButton)
     }
 
     @available(*, unavailable)
@@ -208,19 +199,25 @@ final class AnnotationHighlightCellView: NSTableCellView {
         self.onCancel = onCancel
         isEditingComment = isEditing
         highlightColor = group.color
-        snippetLabel.stringValue = group.snippet
+        refreshLanguage(for: group)
         commentLabel.stringValue = group.normalizedComment
         commentLabel.isHidden = isEditing || group.normalizedComment.isEmpty
         editorScrollView.isHidden = isEditing == false
-        editorFooter.isHidden = isEditing == false
+        saveButton.isHidden = isEditing == false
         if isEditing {
             commentTextView.identifier = NSUserInterfaceItemIdentifier("AnnotationCommentEditor.\(group.groupID)")
             commentTextView.string = draftComment ?? group.comment
         }
         commentTextView.onChange = onChange
-        let tooltipParts = [group.snippet, group.normalizedComment].filter { $0.isEmpty == false }
-        toolTip = tooltipParts.isEmpty ? nil : tooltipParts.joined(separator: "\n\n")
         refreshChromeColors()
+        needsLayout = true
+    }
+
+    func refreshLanguage(for group: DocumentHighlightGroup) {
+        snippetLabel.stringValue = group.snippet
+        toolTip = [group.snippet, group.normalizedComment].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        saveButton.setAccessibilityLabel(L10n.text("Save comment", "保存批注"))
+        saveButton.toolTip = L10n.text("Save comment (⌘↩); Esc cancels", "保存批注（⌘↩）；按 Esc 取消")
         needsLayout = true
     }
 
@@ -231,9 +228,17 @@ final class AnnotationHighlightCellView: NSTableCellView {
             commentLabel.textColor = NightModeStyle.secondaryTextColor
             commentTextView.textColor = NightModeStyle.primaryTextColor
             commentTextView.insertionPointColor = NightModeStyle.primaryTextColor
-            editorScrollView.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.035)
-            saveShortcutView.refreshChromeColors()
-            saveButton.contentTintColor = NightModeStyle.primaryTextColor
+            editorScrollView.backgroundColor = NightModeStyle.readerBackdropColor
+            editorScrollView.layer?.borderColor = NightModeStyle.secondaryTextColor.withAlphaComponent(0.2).cgColor
+            let title = NSMutableAttributedString(string: L10n.text("Save", "保存"), attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: NightModeStyle.primaryTextColor,
+            ])
+            title.append(NSAttributedString(string: "  ⌘↩", attributes: [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: NightModeStyle.secondaryTextColor,
+            ]))
+            saveButton.attributedTitle = title
         }
     }
 
@@ -282,22 +287,9 @@ final class AnnotationHighlightCellView: NSTableCellView {
             )
 
             cursorY -= Self.stackSpacing + Self.editorFooterHeight
-            editorFooter.frame = NSRect(x: textX, y: cursorY, width: textW, height: Self.editorFooterHeight)
-            saveButton.sizeToFit()
-            let saveSize = saveButton.frame.size
-            let shortcutSize = saveShortcutView.fittingSize
-            saveShortcutView.frame = NSRect(
-                x: textW - shortcutSize.width,
-                y: (Self.editorFooterHeight - shortcutSize.height) / 2,
-                width: shortcutSize.width,
-                height: shortcutSize.height
-            )
-            saveButton.frame = NSRect(
-                x: saveShortcutView.frame.minX - 6 - saveSize.width,
-                y: (Self.editorFooterHeight - saveSize.height) / 2,
-                width: saveSize.width,
-                height: saveSize.height
-            )
+            let buttonWidth = min(textW, ceil(saveButton.intrinsicContentSize.width))
+            saveButton.frame = NSRect(x: textX + textW - buttonWidth, y: cursorY,
+                                      width: buttonWidth, height: Self.editorFooterHeight)
         } else if commentLabel.isHidden == false {
             let commentH = Self.measuredHeight(
                 for: commentLabel.stringValue,
@@ -364,14 +356,13 @@ final class AnnotationHighlightCellView: NSTableCellView {
         onSave?(commentTextView.string)
     }
 
-    private static func styleWrappingLabel(_ label: NSTextField, font: NSFont, color: NSColor) {
+    private static func styleWrappingLabel(_ label: NSTextField, font: NSFont, maximumLines: Int) {
         label.font = font
-        label.textColor = color
-        label.maximumNumberOfLines = 0
+        label.maximumNumberOfLines = maximumLines
         label.lineBreakMode = .byWordWrapping
         label.cell?.wraps = true
         label.cell?.usesSingleLineMode = false
-        label.cell?.truncatesLastVisibleLine = false
+        label.cell?.truncatesLastVisibleLine = true
         label.isEditable = false
         label.isBordered = false
         label.drawsBackground = false
@@ -385,19 +376,11 @@ final class AnnotationHighlightCellView: NSTableCellView {
         width: CGFloat,
         maximumLines: Int
     ) -> CGFloat {
-        guard text.isEmpty == false else { return lineHeight(for: font) }
-        let usableWidth = max(width, 1)
-        let rect = (text as NSString).boundingRect(
-            with: NSSize(width: usableWidth, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font]
-        )
-        let natural = max(ceil(rect.height), lineHeight(for: font))
-        return min(natural, lineHeight(for: font) * CGFloat(maximumLines))
-    }
-
-    private static func lineHeight(for font: NSFont) -> CGFloat {
-        ceil(font.ascender - font.descender + font.leading)
+        // Match NSTextField's line fragments and padding, including CJK fallback fonts.
+        styleWrappingLabel(measurementLabel, font: font, maximumLines: maximumLines)
+        measurementLabel.stringValue = text
+        let bounds = NSRect(x: 0, y: 0, width: max(width, 1), height: .greatestFiniteMagnitude)
+        return ceil(measurementLabel.cell!.cellSize(forBounds: bounds).height)
     }
 }
 
@@ -420,7 +403,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         var isDirty: Bool { comment != originalComment }
     }
 
-    private static let horizontalInset: CGFloat = 2
+    private static let horizontalInset: CGFloat = 4
     private static let textInset: CGFloat = 10
 
     let documentStore: DocumentStore
@@ -488,7 +471,8 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
 
         column.isEditable = false
         column.resizingMask = .autoresizingMask
-        column.minWidth = 60
+        tableView.style = .plain
+        tableView.autoresizingMask = [.width]
         tableView.addTableColumn(column)
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         tableView.headerView = nil
@@ -549,16 +533,31 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         view = container
     }
 
+    func refreshLanguage() {
+        guard isViewLoaded else { return }
+        // Leave the active editor, its selection, and the unsaved comment in place.
+        for (row, item) in rows.enumerated() {
+            guard case let .highlight(group) = item else { continue }
+            let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? AnnotationHighlightCellView
+            cell?.refreshLanguage(for: group)
+        }
+        updateRowHeights(IndexSet(rows.indices))
+    }
+
     func refreshChromeColors() {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             view.layer?.backgroundColor = NSColor.clear.cgColor
             tableView.backgroundColor = .clear
+            emptyStateLabel.stringValue = emptyStateText()
             emptyStateLabel.textColor = NightModeStyle.secondaryTextColor
         }
         for row in 0..<tableView.numberOfRows {
             if let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? AnnotationHighlightCellView {
                 cell.refreshChromeColors()
             } else if let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView {
+                if case .section(let pageIndex) = rows[row] {
+                    cell.textField?.stringValue = L10n.pageTitle(pageIndex)
+                }
                 cell.textField?.textColor = NightModeStyle.secondaryTextColor
             }
             tableView.rowView(atRow: row, makeIfNecessary: false)?.needsDisplay = true
@@ -630,7 +629,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         guard rows.indices.contains(row) else { return 24 }
         switch rows[row] {
         case .section:
-            return 22
+            return 26
         case let .highlight(group):
             // Must use the same single width as cell layout — never max() of several
             // candidates, or height underestimates wrap and clips to one partial line.
@@ -666,11 +665,11 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard rows.indices.contains(row) else { return nil }
         switch rows[row] {
-        case let .section(title):
+        case let .section(pageIndex):
             let identifier = NSUserInterfaceItemIdentifier("AnnotationSectionCell")
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView
                 ?? makeSectionCell(identifier: identifier)
-            cell.textField?.stringValue = title
+            cell.textField?.stringValue = L10n.pageTitle(pageIndex)
             cell.textField?.textColor = NightModeStyle.secondaryTextColor
             return cell
         case let .highlight(group):
@@ -694,29 +693,12 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
                     self?.endEditing(groupID: group.groupID)
                 }
             )
-            // Force frame layout with the live column width before first paint.
-            let w = tableContentWidth()
-            if w > 1 {
-                cell.frame.size.width = w
-                cell.needsLayout = true
-                cell.layoutSubtreeIfNeeded()
-            }
             return cell
         }
     }
 
-    /// Single source of truth for column/cell width used by height + layout.
-    /// Prefer the scroll view's own bounds (pane width), not documentView size,
-    /// which can lag and create a feedback loop with column sizing.
     private func tableContentWidth() -> CGFloat {
-        if scrollView.bounds.width > 1 {
-            return floor(scrollView.bounds.width)
-        }
-        if view.bounds.width > 1 {
-            return floor(max(view.bounds.width - Self.horizontalInset * 2, 1))
-        }
-        if column.width > 1 { return floor(column.width) }
-        return 1
+        floor(scrollView.contentSize.width)
     }
 
     private func rebuildRows() {
@@ -727,7 +709,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         let selectedRange = focusedEditor?.selectedRange()
         let previousGroupID = currentGroupID ?? selectedGroup()?.groupID
         rows = documentStore.annotationSections(in: windowID).flatMap { section in
-            [AnnotationRow.section(section.title)] + section.highlights.map { .highlight($0) }
+            [AnnotationRow.section(section.pageIndex)] + section.highlights.map { .highlight($0) }
         }
         displayedSourceFingerprint = sourceFingerprint()
         commentDrafts = commentDrafts.filter { documentStore.session(for: $0.key.sessionID) != nil }
@@ -912,11 +894,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
             reloadHighlightRow(groupID: previousKey.groupID)
         }
         guard let row = rowIndex(for: groupID) else { return }
-        tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
-        tableView.reloadData(
-            forRowIndexes: IndexSet(integer: row),
-            columnIndexes: IndexSet(integer: 0)
-        )
+        reloadHighlightRow(groupID: groupID)
         view.layoutSubtreeIfNeeded()
         tableView.layoutSubtreeIfNeeded()
         tableView.scrollRowToVisible(row)
@@ -1004,7 +982,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
 
     private func reloadHighlightRow(groupID: String) {
         guard let row = rowIndex(for: groupID) else { return }
-        tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+        updateRowHeights(IndexSet(integer: row))
         tableView.reloadData(
             forRowIndexes: IndexSet(integer: row),
             columnIndexes: IndexSet(integer: 0)
@@ -1015,19 +993,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         let targetWidth = tableContentWidth()
         guard targetWidth > 1 else { return }
 
-        column.minWidth = targetWidth
-        column.maxWidth = targetWidth
-        column.width = targetWidth
-
-        var tableFrame = tableView.frame
-        if abs(tableFrame.width - targetWidth) > 0.5 {
-            tableFrame.size.width = targetWidth
-            tableView.frame = tableFrame
-        }
-        if scrollView.contentView.bounds.origin.x != 0 {
-            scrollView.contentView.scroll(to: NSPoint(x: 0, y: scrollView.contentView.bounds.origin.y))
-        }
-
+        if column.width != targetWidth { column.width = targetWidth }
         guard abs(lastMeasuredTableWidth - targetWidth) > 0.5 else { return }
         lastMeasuredTableWidth = targetWidth
 
@@ -1040,15 +1006,15 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
                 return nil
             }
         )
-        guard highlightRows.isEmpty == false else { return }
-        tableView.noteHeightOfRows(withIndexesChanged: highlightRows)
-        tableView.enumerateAvailableRowViews { _, row in
-            guard rows.indices.contains(row), case .highlight = rows[row] else { return }
-            if let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
-                as? AnnotationHighlightCellView {
-                cell.needsLayout = true
-                cell.layoutSubtreeIfNeeded()
-            }
+        updateRowHeights(highlightRows)
+    }
+
+    private func updateRowHeights(_ indexes: IndexSet) {
+        guard !indexes.isEmpty else { return }
+        // Animated row frames lag the divider during live resizing and clip the editor.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            tableView.noteHeightOfRows(withIndexesChanged: indexes)
         }
     }
 
@@ -1089,7 +1055,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         cell.addSubview(label)
         cell.textField = label
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
             label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
             label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])

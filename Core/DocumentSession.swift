@@ -40,7 +40,11 @@ struct DocumentSession {
 
     let id: UUID
     var url: URL
-    var title: String
+    private var storedTitle: String?
+    var title: String {
+        get { storedTitle ?? L10n.text("Untitled", "未命名") }
+        set { storedTitle = isBlank && newValue.isEmpty ? nil : newValue }
+    }
     var isBlank: Bool
     /// The public tab that owns an additional reading viewport.
     var tabSessionID: UUID? = nil
@@ -90,7 +94,7 @@ struct DocumentSession {
     ) {
         self.id = id
         self.url = url
-        self.title = title ?? url.deletingPathExtension().lastPathComponent
+        self.storedTitle = isBlank ? title : (title ?? url.deletingPathExtension().lastPathComponent)
         self.isBlank = isBlank
         self.pageCount = pageCount ?? pdfDocument?.pageCount
         self.currentPageIndex = currentPageIndex
@@ -122,7 +126,7 @@ struct DocumentSession {
 
     static func blank(
         id: UUID = UUID(),
-        title: String = L10n.text("Untitled", "未命名"),
+        title: String? = nil,
         displayMode: ReaderDisplayMode,
         scaleMode: ReaderScaleMode,
         annotationSavePolicy: AnnotationSavePolicy

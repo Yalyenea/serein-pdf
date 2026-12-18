@@ -181,7 +181,6 @@ final class SpacePickerController: NSObject, NSTextFieldDelegate, NSWindowDelega
         newButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         newButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
         newButton.imagePosition = .imageLeading
-        newButton.title = "  " + L10n.text("New space", "新建空间")
         newButton.target = self
         newButton.action = #selector(createSpace)
         surface.addSubview(newButton)
@@ -207,6 +206,7 @@ final class SpacePickerController: NSObject, NSTextFieldDelegate, NSWindowDelega
         for space in spaces {
             let row = rows[space.id] ?? makeRow(id: space.id)
             rows[space.id] = row
+            row.field.setAccessibilityLabel(L10n.text("Space name", "空间名称"))
             row.nameButton.title = space.name
             row.nameButton.toolTip = space.name + "\n" + L10n.text("Double-click to rename. Delete to remove.", "双击改名，Delete 删除。")
             row.nameButton.setAccessibilityLabel(space.name)
@@ -516,7 +516,7 @@ final class SpacePickerController: NSObject, NSTextFieldDelegate, NSWindowDelega
             surface.layer?.borderColor = NightModeStyle.tertiaryTextColor.withAlphaComponent(0.25).cgColor
             divider.layer?.backgroundColor = NightModeStyle.tertiaryTextColor.withAlphaComponent(0.2).cgColor
             newButton.contentTintColor = NightModeStyle.secondaryTextColor
-            newButton.attributedTitle = NSAttributedString(string: newButton.title, attributes: [
+            newButton.attributedTitle = NSAttributedString(string: "  " + L10n.text("New space", "新建空间"), attributes: [
                 .font: NSFont.systemFont(ofSize: 13),
                 .foregroundColor: isCreating ? NightModeStyle.tertiaryTextColor : NightModeStyle.secondaryTextColor,
             ])

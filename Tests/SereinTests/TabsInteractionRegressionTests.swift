@@ -109,36 +109,23 @@ final class TabsInteractionRegressionTests: XCTestCase {
         }
     }
 
-    func testVerticalTabRenameFollowsDocumentPaneVisibilityInHorizontalMode() throws {
-        for swapped in [false, true] {
-            var configuration = AppConfiguration.default
-            configuration.layout.sidebarsSwapped = swapped
-            let store = makeIsolatedDocumentStore(appConfiguration: configuration)
-            _ = store.newBlankTab()
-            store.setTabPresentationMode(.horizontalTitlebar)
-            if swapped {
-                store.setRightSidebarVisible(true, in: store.defaultWindowID)
-            } else {
-                store.setLeftSidebarVisible(true, in: store.defaultWindowID)
-            }
-            let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-            let window = host(controller, size: NSSize(width: 240, height: 480))
-            defer { window.close() }
-            let item = try XCTUnwrap(selectedTab(in: controller.view))
-            XCTAssertTrue(window.makeFirstResponder(item))
-            XCTAssertNil(controller.testingHandleRenameKeyEvent(makeReturnKeyEvent(in: window)))
-            let field = try XCTUnwrap(findDescendant(of: NSTextField.self, in: item))
-            XCTAssertTrue(field.isEditable)
-            XCTAssertTrue(window.makeFirstResponder(item))
-            if swapped {
-                store.setRightSidebarVisible(false, in: store.defaultWindowID)
-            } else {
-                store.setLeftSidebarVisible(false, in: store.defaultWindowID)
-            }
-            XCTAssertTrue(window.makeFirstResponder(item))
-            XCTAssertNotNil(controller.testingHandleRenameKeyEvent(makeReturnKeyEvent(in: window)))
-            XCTAssertFalse(field.isEditable)
-        }
+    func testVerticalTabRenameFollowsDocumentSidebarVisibility() throws {
+        let store = makeIsolatedDocumentStore()
+        _ = store.newBlankTab()
+        store.setTabPresentationMode(.verticalSidebar)
+        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
+        let window = host(controller, size: NSSize(width: 240, height: 480))
+        defer { window.close() }
+        let item = try XCTUnwrap(selectedTab(in: controller.view))
+        XCTAssertTrue(window.makeFirstResponder(item))
+        XCTAssertNil(controller.testingHandleRenameKeyEvent(makeReturnKeyEvent(in: window)))
+        let field = try XCTUnwrap(findDescendant(of: NSTextField.self, in: item))
+        XCTAssertTrue(field.isEditable)
+        XCTAssertTrue(window.makeFirstResponder(item))
+        store.setLeftSidebarVisible(false, in: store.defaultWindowID)
+        XCTAssertTrue(window.makeFirstResponder(item))
+        XCTAssertNotNil(controller.testingHandleRenameKeyEvent(makeReturnKeyEvent(in: window)))
+        XCTAssertFalse(field.isEditable)
     }
 
     func testClickingTabRetainsTabFocusAfterActivationRebuild() throws {
@@ -177,7 +164,7 @@ final class TabsInteractionRegressionTests: XCTestCase {
         let sessions = (0..<24).map { _ in store.newBlankTab() }
         store.setTabPresentationMode(.horizontalTitlebar)
         let controller = TitlebarTabsController(documentStore: store)
-        controller.setAvailableWidth(540)
+        controller.setAvailableSize(width: 540, height: TabChrome.titlebarHeight)
         let window = host(controller, size: NSSize(width: 800, height: 480))
         defer { window.close() }
         let scroll = try XCTUnwrap(findDescendant(of: NSScrollView.self, in: controller.view))
@@ -190,11 +177,19 @@ final class TabsInteractionRegressionTests: XCTestCase {
         XCTAssertLessThanOrEqual(scroll.documentVisibleRect.minX, 6)
 
         store.activateTab(sessionID: sessions[23].id, in: store.defaultWindowID)
-        controller.setAvailableWidth(320)
+        controller.setAvailableSize(width: 320, height: TabChrome.titlebarHeight)
         window.layoutIfNeeded()
         controller.view.layoutSubtreeIfNeeded()
         XCTAssertEqual(controller.preferredContentSize.width, 320, accuracy: 0.5)
         assertSelectedTabVisible(in: controller.view, scroll: scroll)
+        let document = try XCTUnwrap(scroll.documentView)
+        let viewport = scroll.documentVisibleRect
+        let visible = tabItems(in: controller.view).map { document.convert($0.bounds, from: $0) }
+            .filter { $0.intersection(viewport).width > 1 }
+        XCTAssertEqual(visible.count, 3)
+        for frame in visible {
+            XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(frame))
+        }
     }
 
     func testManyVerticalTabsScrollWithoutIncreasingWindowHeight() throws {
@@ -215,19 +210,6 @@ final class TabsInteractionRegressionTests: XCTestCase {
         assertSelectedTabVisible(in: controller.view, scroll: scroll)
         XCTAssertEqual(scroll.documentVisibleRect.minY, 0, accuracy: 1)
         XCTAssertEqual(window.contentView?.frame.height ?? 0, 480, accuracy: 0.5)
-    }
-
-    func testRecentSidebarReordersWhenOpenFileIsReopenedInAnotherWindow() throws {
-        let store = makeIsolatedDocumentStore()
-        let firstURL = try TestPDFFixtures.makeBlankPDF(named: "tab-recent-first")
-        let secondURL = try TestPDFFixtures.makeBlankPDF(named: "tab-recent-second")
-        _ = try store.open(documentAt: firstURL)
-        _ = try store.open(documentAt: secondURL)
-        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-        controller.loadViewIfNeeded()
-        let otherWindowID = store.createWindow()
-        _ = try store.open(documentAt: firstURL, in: otherWindowID)
-        XCTAssertEqual(controller.testingRecentFileTitles, ["tab-recent-first", "tab-recent-second"])
     }
 
     func testContinuousReadingMenuCountsOnlyPDFsInBothTabPresentations() throws {
@@ -327,6 +309,11 @@ final class TabsInteractionRegressionTests: XCTestCase {
             let field = try XCTUnwrap(findDescendant(of: NSTextField.self, in: item))
             let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
             editor.insertText("Unsaved title", replacementRange: editor.selectedRange())
+            if #available(macOS 26.0, *) {
+                (controller as? VerticalTabsViewController)?.setUsesWindowMaterial(true)
+                (controller as? TitlebarTabsController)?.usesGlassSelection = true
+                XCTAssertNotNil(findDescendant(of: NSGlassEffectView.self, in: item))
+            }
 
             for light in LightTheme.allCases {
                 window.appearance = NSAppearance(named: .aqua)
@@ -472,15 +459,12 @@ final class TabsInteractionRegressionTests: XCTestCase {
         return window
     }
 
-    private func tabItems(in root: NSView) -> [NSView] {
-        findAllDescendants(of: DocumentTabItemView.self, in: root).map { $0 as NSView }
-            + findAllDescendants(of: DocumentTabItemView.self, in: root).map { $0 as NSView }
+    private func tabItems(in root: NSView) -> [DocumentTabItemView] {
+        findAllDescendants(of: DocumentTabItemView.self, in: root)
     }
 
     private func selectedTab(in root: NSView) -> NSView? {
-        tabItems(in: root).first {
-            ($0 as? DocumentTabItemView)?.isSelected == true || ($0 as? DocumentTabItemView)?.isSelected == true
-        }
+        tabItems(in: root).first(where: \.isSelected)
     }
 
     private func handleRenameEvent(_ event: NSEvent, controller: NSViewController) -> NSEvent? {

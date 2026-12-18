@@ -34,9 +34,9 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     weak var delegate: FindBarDelegate?
 
     private let queryField = FindQueryField()
-    private let scopeControl = NSSegmentedControl(labels: [L10n.text("This Document", "当前文档"), L10n.text("All Open", "所有已打开文档")], trackingMode: .selectOne, target: nil, action: nil)
+    private let scopeControl = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil)
     private let optionsControl = NSSegmentedControl(
-        labels: ["Aa", L10n.text("Word", "全词")],
+        labels: ["Aa", ""],
         trackingMode: .selectAny,
         target: nil,
         action: nil
@@ -47,6 +47,7 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     private let closeButton = NSButton(title: "×", target: nil, action: nil)
     private let divider = NSBox()
     private var selectedMatchIndex: Int?
+    private var matchCount = 0
     private var keyboardSelectionRequested = false
 
     var scope: SearchScope {
@@ -65,7 +66,6 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         wantsLayer = true
         refreshChromeColors()
 
-        queryField.placeholderString = SearchScope.currentDocument.placeholder
         queryField.focusRingType = .none
         queryField.bezelStyle = .roundedBezel
         queryField.delegate = self
@@ -93,8 +93,7 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         optionsControl.controlSize = .small
         optionsControl.target = self
         optionsControl.action = #selector(handleOptionsChanged)
-        optionsControl.setToolTip(L10n.text("Match Case", "区分大小写"), forSegment: 0)
-        optionsControl.setToolTip(L10n.text("Match Whole Word", "匹配完整单词"), forSegment: 1)
+        refreshLanguage()
         optionsControl.translatesAutoresizingMaskIntoConstraints = false
 
         statusLabel.font = .systemFont(ofSize: 11, weight: .regular)
@@ -217,7 +216,18 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         keyboardSelectionRequested = false
     }
 
+    func refreshLanguage() {
+        scopeControl.setLabel(L10n.text("This Document", "当前文档"), forSegment: 0)
+        scopeControl.setLabel(L10n.text("All Open", "所有已打开文档"), forSegment: 1)
+        optionsControl.setLabel(L10n.text("Word", "全词"), forSegment: 1)
+        optionsControl.setToolTip(L10n.text("Match Case", "区分大小写"), forSegment: 0)
+        optionsControl.setToolTip(L10n.text("Match Whole Word", "匹配完整单词"), forSegment: 1)
+        queryField.placeholderString = scope.placeholder
+        if !statusLabel.stringValue.isEmpty { setStatus(matchIndex: selectedMatchIndex, totalMatches: matchCount) }
+    }
+
     func setStatus(matchIndex: Int?, totalMatches: Int) {
+        matchCount = totalMatches
         selectedMatchIndex = totalMatches > 0 ? matchIndex : nil
         if queryField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             statusLabel.stringValue = ""

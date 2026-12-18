@@ -3,6 +3,25 @@ import XCTest
 @testable import Serein
 
 final class AppConfigurationTests: XCTestCase {
+    func testPaneStylePersistsAndValidates() throws {
+        try withTemporaryConfigRoot(self) { rootURL in
+            let store = try AppConfigurationStore(fileURL: rootURL.appendingPathComponent("config.toml"))
+            var configuration = try store.load()
+            XCTAssertEqual(configuration.layout.paneStyle, .compact)
+            XCTAssertFalse(configuration.layout.glassEnabled)
+            for style in AppConfiguration.PaneStyle.allCases {
+                configuration.layout.paneStyle = style
+                for enabled in [true, false] {
+                    configuration.layout.glassEnabled = enabled
+                    try store.save(configuration)
+                    XCTAssertEqual(try store.load(), configuration)
+                }
+            }
+        }
+        XCTAssertThrowsError(try AppConfigurationParser().parse("[layout]\npane_style = \"wide\""))
+        XCTAssertThrowsError(try AppConfigurationParser().parse("[layout]\nglass_enabled = yes"))
+    }
+
     func testAutoLockAfterFitTextWidthPersistsAndValidates() throws {
         try withTemporaryConfigRoot(self) { rootURL in
             let store = try AppConfigurationStore(fileURL: rootURL.appendingPathComponent("config.toml"))
@@ -205,7 +224,6 @@ merge_all_windows = "command+option+m"
 move_current_pdf_to_new_window = "command+option+n"
 
 [layout]
-show_recent_files_in_sidebar = false
 floating_outline_height = 480
 
 [library]
@@ -268,7 +286,6 @@ open_library_pdf = "command+option+o"
         XCTAssertEqual(configuration.shortcuts.bindings[.openShortcutSettings], KeyboardShortcut(key: "s", modifiers: [.command, .option]))
         XCTAssertEqual(configuration.shortcuts.bindings[.mergeAllWindows], KeyboardShortcut(key: "m", modifiers: [.command, .option]))
         XCTAssertEqual(configuration.shortcuts.bindings[.moveCurrentPDFToNewWindow], KeyboardShortcut(key: "n", modifiers: [.command, .option]))
-        XCTAssertFalse(configuration.layout.showRecentFilesInSidebar)
         XCTAssertEqual(configuration.layout.floatingOutlineHeight, 480, accuracy: 0.001)
         XCTAssertEqual(
             configuration.library.folderURLs.map(\.path),
@@ -602,23 +619,22 @@ root_bookmarks = ["\(entry)"]
         XCTAssertFalse(persistedContent.contains("toggle_left_tabs_mode"))
     }
 
-    func testSidebarsSwappedPersistsAndRoundTrips() throws {
-        let rootURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: rootURL) }
-        let fileURL = rootURL.appendingPathComponent("config.toml")
-        let store = try AppConfigurationStore(fileURL: fileURL)
+    func testRetiredSidebarSettingsAreIgnoredAndOmittedWhenSaving() throws {
+        let configuration = try AppConfigurationParser().parse("""
+        [layout]
+        left_sidebar_width = 240
+        right_sidebar_width = 350
+        sidebars_swapped = true
+        [shortcuts]
+        swap_sidebars = "command+shift+x"
+        """)
 
-        var configuration = try store.load()
-        XCTAssertFalse(configuration.layout.sidebarsSwapped)
-        configuration.layout.sidebarsSwapped = true
-
-        try store.save(configuration)
-        let reloadedConfiguration = try store.load()
-        let persistedContent = try String(contentsOf: fileURL, encoding: .utf8)
-
-        XCTAssertTrue(reloadedConfiguration.layout.sidebarsSwapped)
-        XCTAssertTrue(persistedContent.contains("sidebars_swapped = true"))
+        XCTAssertEqual(configuration.layout.leftSidebarWidth, 240)
+        XCTAssertEqual(configuration.layout.rightSidebarWidth, 350)
+        let saved = AppConfigurationFile.render(configuration)
+        XCTAssertFalse(saved.contains("sidebars_swapped"))
+        XCTAssertFalse(saved.contains("swap_sidebars"))
+        XCTAssertNil(ShortcutCommand(rawValue: "swap_sidebars"))
     }
 
     func testClearedShortcutPersistsAsNone() throws {

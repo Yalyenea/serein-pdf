@@ -12,15 +12,11 @@ struct TabsFingerprint: Equatable {
     var selectedSessionIDs: Set<UUID>
     var continuousSessionIDs: [UUID]
     var items: [Item]
-    var recentURLs: [URL]
-    var showRecentSection: Bool
 
     @MainActor
     static func capture(
         from store: DocumentStore,
-        windowID: UUID,
-        recentURLs: [URL] = [],
-        showRecentSection: Bool = false
+        windowID: UUID
     ) -> TabsFingerprint {
         let sessions = store.sessions(in: windowID)
         return TabsFingerprint(
@@ -29,9 +25,7 @@ struct TabsFingerprint: Equatable {
             },
             selectedSessionIDs: store.selectedSessionIDs(in: windowID),
             continuousSessionIDs: store.continuousReadingSessionIDs(in: windowID),
-            items: sessions.map { Item(id: $0.id, title: $0.title, isDirty: $0.isDirty) },
-            recentURLs: recentURLs,
-            showRecentSection: showRecentSection
+            items: sessions.map { Item(id: $0.id, title: $0.title, isDirty: $0.isDirty) }
         )
     }
 }

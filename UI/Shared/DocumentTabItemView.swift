@@ -1,7 +1,12 @@
 import AppKit
 
 enum TabChrome {
-    static let sidebarRowHeight: CGFloat = 28
+    static let titlebarHeight: CGFloat = 32
+    static let headerSpacing: CGFloat = 4
+    static let toolbarButtonSize: CGFloat = 28
+    static let sidebarRowHeight: CGFloat = 30
+    static let glassHeight: CGFloat = 26
+    static let glassRadius: CGFloat = 8
     static let ruleThickness: CGFloat = 1.5
     static let selectionOpacity: CGFloat = 0.32
     static let hoverOpacity: CGFloat = 0.16
@@ -15,7 +20,7 @@ final class DocumentTabItemView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
     private let style: Style
-    private static let minimumTitlebarWidth: CGFloat = 88
+    static let minimumTitlebarWidth: CGFloat = 88
     private static let maximumTitlebarWidth: CGFloat = 196
     let sessionID: UUID
     private let selectButton = TabDragSourceButton(title: "", target: nil, action: nil)
@@ -24,6 +29,13 @@ final class DocumentTabItemView: NSView {
     private let titleLabel = NSTextField()
     private let closeButton = NSButton(title: "", target: nil, action: nil)
     private let selectionIndicator = NSView()
+    private var glassSelection: NSView?
+    var usesGlassSelection = false {
+        didSet {
+            guard oldValue != usesGlassSelection else { return }
+            updateAppearance()
+        }
+    }
     private let contentStackView = NSStackView()
     private var isDirty: Bool
     private var isContinuousReadingMember: Bool
@@ -45,6 +57,11 @@ final class DocumentTabItemView: NSView {
     private var hoverTrackingArea: NSTrackingArea?
     private var preferredWidthConstraint: NSLayoutConstraint?
 
+    func setTitlebarWidth(_ width: CGFloat) {
+        guard preferredWidthConstraint?.constant != width else { return }
+        preferredWidthConstraint?.constant = width
+    }
+
     var isSelected: Bool = false {
         didSet { updateAppearance() }
     }
@@ -60,7 +77,7 @@ final class DocumentTabItemView: NSView {
         let dirtyWidth: CGFloat = isDirty ? 12 : 0
         let groupWidth: CGFloat = isContinuousReadingMember ? 8 : 0
         let width = titleLabel.intrinsicContentSize.width + dirtyWidth + groupWidth + 40
-        return NSSize(width: min(max(width, Self.minimumTitlebarWidth), Self.maximumTitlebarWidth), height: 26)
+        return NSSize(width: min(max(width, Self.minimumTitlebarWidth), Self.maximumTitlebarWidth), height: TabChrome.titlebarHeight)
     }
 
     init(
@@ -133,7 +150,7 @@ final class DocumentTabItemView: NSView {
         groupIndicator.isHidden = !(isContinuousReadingMember || isContinuousReadingLeader)
 
         titleLabel.stringValue = title
-        titleLabel.font = .systemFont(ofSize: 11.5)
+        titleLabel.font = .systemFont(ofSize: 13)
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.maximumNumberOfLines = 1
         titleLabel.cell?.truncatesLastVisibleLine = true
@@ -150,7 +167,7 @@ final class DocumentTabItemView: NSView {
 
         closeButton.identifier = NSUserInterfaceItemIdentifier("tabCloseButton")
         closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.text("Close Tab", "关闭标签"))
-        closeButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
+        closeButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
         closeButton.toolTip = L10n.text("Close Tab", "关闭标签")
         closeButton.isBordered = false
         closeButton.bezelStyle = .regularSquare
@@ -177,13 +194,6 @@ final class DocumentTabItemView: NSView {
         stack.alignment = .centerY
         stack.distribution = .fill
         stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(
-            top: 0,
-            left: isContinuousReadingMember ? (style == .sidebar ? 24 : 12) : 9,
-            bottom: 0,
-            right: 6
-        )
-
         addSubview(selectButton)
         if style == .sidebar {
             addSubview(groupIndicator)
@@ -200,7 +210,7 @@ final class DocumentTabItemView: NSView {
             selectButton.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: style == .titlebar ? TabChrome.headerSpacing : 0),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             dirtyIndicator.widthAnchor.constraint(equalToConstant: 6),
             dirtyIndicator.heightAnchor.constraint(equalToConstant: 6),
@@ -225,7 +235,7 @@ final class DocumentTabItemView: NSView {
         case .titlebar:
             // A flush bottom rule anchors the active document to the titlebar plane.
             let preferredWidthConstraint = widthAnchor.constraint(equalToConstant: intrinsicContentSize.width)
-            preferredWidthConstraint.priority = .defaultHigh
+            preferredWidthConstraint.priority = .init(rawValue: NSLayoutConstraint.Priority.defaultHigh.rawValue + 1)
             self.preferredWidthConstraint = preferredWidthConstraint
             constraints += [
                 preferredWidthConstraint,
@@ -233,7 +243,6 @@ final class DocumentTabItemView: NSView {
                 widthAnchor.constraint(lessThanOrEqualToConstant: Self.maximumTitlebarWidth),
                 groupIndicator.widthAnchor.constraint(equalToConstant: 2),
                 groupIndicator.heightAnchor.constraint(equalToConstant: 14),
-                heightAnchor.constraint(equalToConstant: 26),
                 selectionIndicator.leadingAnchor.constraint(equalTo: leadingAnchor),
                 selectionIndicator.trailingAnchor.constraint(equalTo: trailingAnchor),
                 selectionIndicator.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -423,6 +432,8 @@ final class DocumentTabItemView: NSView {
     }
 
     func refreshChromeColors() {
+        closeButton.toolTip = L10n.text("Close Tab", "关闭标签")
+        closeButton.setAccessibilityLabel(closeButton.toolTip)
         updateAppearance()
     }
 
@@ -437,24 +448,54 @@ final class DocumentTabItemView: NSView {
         self.isContinuousReadingLeader = isContinuousReadingLeader
         dirtyIndicator.isHidden = !isDirty
         groupIndicator.isHidden = !(isContinuousReadingMember || isContinuousReadingLeader)
-        contentStackView.edgeInsets.left = isContinuousReadingMember ? (style == .sidebar ? 24 : 12) : 9
         if style == .titlebar {
             invalidateIntrinsicContentSize()
         }
         updateAppearance()
     }
 
+    private func updateSelectionBackground() {
+        layer?.cornerRadius = usesGlassSelection ? TabChrome.glassRadius : 0
+        selectionIndicator.isHidden = !isSelected || usesGlassSelection
+        guard #available(macOS 26.0, *), usesGlassSelection, isSelected else {
+            glassSelection?.removeFromSuperview()
+            glassSelection = nil
+            return
+        }
+        if glassSelection == nil {
+            let pill = NSGlassEffectView()
+            pill.identifier = .init(style == .sidebar ? "sidebarTabGlass" : "titlebarTabGlass")
+            pill.style = .regular
+            pill.cornerRadius = TabChrome.glassRadius
+            pill.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(pill, positioned: .below, relativeTo: nil)
+            NSLayoutConstraint.activate([
+                pill.leadingAnchor.constraint(equalTo: leadingAnchor),
+                pill.trailingAnchor.constraint(equalTo: trailingAnchor),
+                pill.centerYAnchor.constraint(equalTo: contentStackView.centerYAnchor),
+                pill.heightAnchor.constraint(equalToConstant: TabChrome.glassHeight),
+            ])
+            glassSelection = pill
+        }
+        (glassSelection as? NSGlassEffectView)?.tintColor = NightModeStyle.readerBackdropColor.withAlphaComponent(0.16)
+    }
+
     private func updateAppearance() {
-        preferredWidthConstraint?.constant = intrinsicContentSize.width
         // Keep the close slot stable while hidden; its hit area belongs to selection.
         let showsCloseButton = isSelected || isHovered || isEditing
         closeButton.alphaValue = showsCloseButton ? 1 : 0
         closeButton.isEnabled = showsCloseButton
         closeButton.setAccessibilityHidden(!showsCloseButton)
-        selectionIndicator.isHidden = !isSelected
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            if isSelected {
-                layer?.backgroundColor = SplitViewController.selectedChromeBackgroundColor.withAlphaComponent(TabChrome.selectionOpacity).cgColor
+            updateSelectionBackground()
+            let leadingInset: CGFloat = isContinuousReadingMember ? (style == .sidebar ? 24 : 12) : 9
+            contentStackView.edgeInsets = NSEdgeInsets(top: 0, left: leadingInset, bottom: 0, right: 6)
+            if glassSelection != nil {
+                layer?.backgroundColor = NSColor.clear.cgColor
+            } else if isSelected {
+                layer?.backgroundColor = style == .titlebar
+                    ? NightModeStyle.readerBackdropColor.cgColor
+                    : SplitViewController.selectedChromeBackgroundColor.withAlphaComponent(TabChrome.selectionOpacity).cgColor
             } else if isTabSelected {
                 layer?.backgroundColor = SplitViewController.selectedChromeBackgroundColor
                     .withAlphaComponent(0.3)

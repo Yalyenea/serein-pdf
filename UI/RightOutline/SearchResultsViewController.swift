@@ -1,7 +1,7 @@
 import AppKit
 
 private enum SearchResultsRow {
-    case section(String)
+    case section(SearchSidebarSection.Heading)
     case match(SearchSidebarMatch)
 }
 
@@ -212,7 +212,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
             SearchSelectionKey(sessionID: $0.sessionID, matchIndex: $0.matchIndex)
         }
         rows = snapshot.sections.flatMap { section in
-            [SearchResultsRow.section(section.title)] + section.matches.map { .match($0) }
+            [SearchResultsRow.section(section.heading)] + section.matches.map { .match($0) }
         }
         tableView.reloadData()
 
@@ -330,11 +330,11 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard rows.indices.contains(row) else { return nil }
         switch rows[row] {
-        case let .section(title):
+        case let .section(heading):
             let identifier = NSUserInterfaceItemIdentifier("SearchSectionCell")
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView
                 ?? makeSectionCell(identifier: identifier)
-            cell.textField?.stringValue = title
+            cell.textField?.stringValue = heading.title
             return cell
         case let .match(match):
             let identifier = NSUserInterfaceItemIdentifier("SearchMatchCell")

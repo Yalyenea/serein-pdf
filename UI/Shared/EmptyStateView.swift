@@ -8,21 +8,25 @@ final class EmptyStateView: NSView {
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
     private let stackView = NSStackView()
 
-    init(title: String, detail: String? = nil) {
+    private let title: () -> String
+    private let detail: () -> String
+
+    init(title: @autoclosure @escaping () -> String, detail: @autoclosure @escaping () -> String) {
+        self.title = title
+        self.detail = detail
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
-        titleLabel.stringValue = title
+        titleLabel.stringValue = title()
         titleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         titleLabel.textColor = NightModeStyle.secondaryTextColor
         titleLabel.alignment = .center
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        detailLabel.stringValue = detail ?? ""
+        detailLabel.stringValue = detail()
         detailLabel.font = .systemFont(ofSize: 11)
         detailLabel.textColor = NightModeStyle.secondaryTextColor
         detailLabel.alignment = .center
-        detailLabel.isHidden = detail == nil
         detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         stackView.orientation = .vertical
@@ -48,6 +52,8 @@ final class EmptyStateView: NSView {
     }
 
     func refreshChromeColors() {
+        titleLabel.stringValue = title()
+        detailLabel.stringValue = detail()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             titleLabel.textColor = NightModeStyle.secondaryTextColor
             detailLabel.textColor = NightModeStyle.secondaryTextColor

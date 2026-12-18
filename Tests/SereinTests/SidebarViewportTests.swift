@@ -47,7 +47,7 @@ struct SidebarViewportTests {
             #expect(abs(after.midX - before.midX) < 2)
             #expect(abs(after.midY - before.midY) < 5)
             #expect(store.session(for: session.id)?.scaleMode == .manual)
-            #expect(window.toolbar == nil)
+            #expect(window.toolbarStyle == .unifiedCompact)
             #expect(split.titlebarTabsController.view.isHidden)
             if visible {
                 #expect(reader.pdfView.scaleFactor < scaleBefore - 0.05)

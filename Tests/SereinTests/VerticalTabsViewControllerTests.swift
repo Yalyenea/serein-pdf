@@ -13,61 +13,18 @@ private final class VTRecordingWindow: NSWindow {
 
 @MainActor
 final class VerticalTabsViewControllerTests: XCTestCase {
-    func testRecentFooterShowsAndOpensMostRecentURL() throws {
-        _ = NSApplication.shared
+    func testRecentFilesStayOutOfTheSidebarEvenWhenTheLastDocumentCloses() throws {
         let store = makeStore()
-        let firstURL = try makeTemporaryPDF(named: "recent-sidebar-first")
-        let secondURL = try makeTemporaryPDF(named: "recent-sidebar-second")
-        _ = try store.open(documentAt: firstURL)
-        _ = try store.open(documentAt: secondURL)
-
-        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-        var openedURL: URL?
-        controller.onOpenRecentURLRequested = { openedURL = $0 }
-        controller.loadViewIfNeeded()
-
-        XCTAssertTrue(controller.testingRecentSectionVisible)
-        XCTAssertEqual(controller.testingRecentFileTitles, ["recent-sidebar-second", "recent-sidebar-first"])
-
-        controller.testingTriggerOpenRecent(at: 0)
-        XCTAssertEqual(openedURL, secondURL)
-    }
-
-    func testRecentFooterRespectsSettingsToggle() throws {
-        _ = NSApplication.shared
-        var configuration = AppConfiguration.default
-        configuration.layout.showRecentFilesInSidebar = false
-        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "recent-sidebar-hidden"))
-
+        let url = try makeTemporaryPDF(named: "sidebar-no-recents")
+        _ = try store.open(documentAt: url)
         let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
         controller.loadViewIfNeeded()
-
-        XCTAssertFalse(controller.testingRecentSectionVisible)
-        XCTAssertTrue(controller.testingRecentFileTitles.isEmpty)
-    }
-
-    func testRecentFooterAdaptsToSidebarWidthChanges() throws {
-        _ = NSApplication.shared
-        let store = makeStore()
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "recent-sidebar-width"))
-
-        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-        controller.loadViewIfNeeded()
-        XCTAssertTrue(controller.testingRecentSectionVisible)
-
-        controller.view.frame = NSRect(x: 0, y: 0, width: 180, height: 460)
-        controller.view.layoutSubtreeIfNeeded()
-        let narrowListWidth = controller.testingRecentListWidth
-        let narrowButtonWidth = controller.testingRecentButtonWidths.first ?? 0
-
-        controller.view.frame = NSRect(x: 0, y: 0, width: 320, height: 460)
-        controller.view.layoutSubtreeIfNeeded()
-        let wideListWidth = controller.testingRecentListWidth
-        let wideButtonWidth = controller.testingRecentButtonWidths.first ?? 0
-
-        XCTAssertGreaterThan(wideListWidth, narrowListWidth)
-        XCTAssertGreaterThan(wideButtonWidth, narrowButtonWidth)
+        XCTAssertFalse(controller.testingEmptyStateVisible)
+        store.closeActiveSession()
+        XCTAssertTrue(controller.testingEmptyStateVisible)
+        XCTAssertTrue(store.recentDocumentURLs.contains(url))
+        XCTAssertNil(findTextField(matching: "Recent PDFs", in: controller.view))
+        XCTAssertFalse(findAllDescendants(of: NSButton.self, in: controller.view).contains { $0.toolTip == url.path })
     }
 
     func testEmptyWindowShowsWorkspaceSelectorAndSharedHint() throws {
@@ -91,64 +48,8 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         )
         XCTAssertEqual(selector.testingCurrentWorkspaceName, activeWorkspace.name)
         XCTAssertTrue(controller.testingEmptyStateVisible)
-        XCTAssertFalse(controller.testingRecentSectionVisible)
         XCTAssertEqual(emptyState.frame.width, 216, accuracy: 0.5)
         XCTAssertGreaterThan(emptyState.frame.height, 0)
-    }
-
-    func testEmptyWindowMovesRecentFilesUpUnderHeader() throws {
-        _ = NSApplication.shared
-        let store = makeStore()
-        let firstURL = try makeTemporaryPDF(named: "empty-recents-first")
-        let secondURL = try makeTemporaryPDF(named: "empty-recents-second")
-        let first = try store.open(documentAt: firstURL)
-        let second = try store.open(documentAt: secondURL)
-        store.close(sessionID: second.id, from: store.defaultWindowID)
-        store.close(sessionID: first.id, from: store.defaultWindowID)
-
-        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-        controller.loadViewIfNeeded()
-
-        XCTAssertTrue(store.sessions(in: store.defaultWindowID).isEmpty)
-        XCTAssertTrue(controller.testingRecentSectionVisible)
-        XCTAssertTrue(controller.testingRecentSectionTopPinned)
-        XCTAssertFalse(controller.testingEmptyStateVisible)
-        XCTAssertEqual(
-            controller.testingRecentFileTitles,
-            ["empty-recents-second", "empty-recents-first"]
-        )
-    }
-
-    func testEmptyWindowHintShowsWhenRecentsDisabled() throws {
-        _ = NSApplication.shared
-        var configuration = AppConfiguration.default
-        configuration.layout.showRecentFilesInSidebar = false
-        let store = makeIsolatedDocumentStore(appConfiguration: configuration)
-        let url = try makeTemporaryPDF(named: "empty-recents-disabled")
-        let session = try store.open(documentAt: url)
-        store.close(sessionID: session.id, from: store.defaultWindowID)
-
-        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-        controller.loadViewIfNeeded()
-
-        XCTAssertTrue(controller.testingEmptyStateVisible)
-        XCTAssertFalse(controller.testingRecentSectionVisible)
-    }
-
-    func testNonEmptyWindowKeepsWorkspaceFooterAndBottomPinnedRecents() throws {
-        _ = NSApplication.shared
-        let store = makeStore()
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "empty-count-first"))
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "empty-count-second"))
-
-        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-        controller.loadViewIfNeeded()
-
-        XCTAssertFalse(controller.testingEmptyStateVisible)
-        let footer = try XCTUnwrap(findView(identifier: "workspaceFooter", in: controller.view) as? WorkspaceSelectorView)
-        XCTAssertFalse(footer.isHiddenOrHasHiddenAncestor)
-        XCTAssertTrue(controller.testingRecentSectionVisible)
-        XCTAssertFalse(controller.testingRecentSectionTopPinned)
     }
 
     func testVerticalTabsReturnRenameStaysInOwnWindow() throws {

@@ -190,7 +190,6 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case focusPaneRight = "focus_pane_right"
     case togglePaneZoom = "toggle_pane_zoom"
     case toggleRightSidebarMode = "toggle_right_sidebar_mode"
-    case swapSidebars = "swap_sidebars"
     case undoLastHighlight = "undo_last_highlight"
     case redoLastHighlight = "redo_last_highlight"
 
@@ -387,8 +386,6 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             L10n.text("Toggle Pane Zoom", "切换阅读区放大")
         case .toggleRightSidebarMode:
             L10n.text("Toggle Outline / Pages", "切换目录／页面")
-        case .swapSidebars:
-            L10n.text("Swap Left and Right Sidebars", "交换左右侧栏")
         case .undoLastHighlight:
             L10n.text("Undo Highlight", "撤销高亮")
         case .redoLastHighlight:
@@ -466,7 +463,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
              .moveCurrentPDFToNewWindow, .toggleImmersiveMode, .toggleReaderSplit,
              .splitCurrentPDFRight, .splitCurrentPDFDown, .focusPaneLeft,
              .focusPaneDown, .focusPaneUp, .focusPaneRight, .togglePaneZoom,
-             .toggleRightSidebarMode, .swapSidebars:
+             .toggleRightSidebarMode:
             .windows
         }
     }
