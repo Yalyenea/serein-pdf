@@ -38,7 +38,7 @@ final class SettingsWindowController: NSWindowController {
         settingsViewController.onConfigurationChanged = onConfigurationChanged
         settingsViewController.tabPlacement.onSelect = { [weak self] mode in
             guard let self, let reader = self.readerWindow,
-                  self.documentStore?.windowWorkspace(for: reader.windowID)?.isClosed == false else { return }
+                  self.documentStore?.windowWorkspace(for: reader.windowID) != nil else { return }
             reader.chooseTabPresentationMode(mode)
         }
         if let documentStore {
@@ -89,9 +89,7 @@ final class SettingsWindowController: NSWindowController {
 
     private func refreshTabPlacement() {
         let workspace = readerWindowID.flatMap { documentStore?.windowWorkspace(for: $0) }
-        settingsViewController.updateTabPlacement(
-            workspace?.isClosed == false ? workspace?.tabPresentationMode : nil
-        )
+        settingsViewController.updateTabPlacement(workspace?.tabPresentationMode)
     }
 
     func refreshChromeColors() {

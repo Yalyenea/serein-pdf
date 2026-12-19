@@ -426,33 +426,6 @@ final class AnnotationsViewControllerTests: XCTestCase {
         XCTAssertEqual(fixture.store.annotationGroups(for: fixture.session.id).first?.comment, "Comparison draft")
     }
 
-    func testComparisonDraftCommitsWhenSharedPublicTabMergesIntoExistingWorkspacePDF() throws {
-        let fixture = try makeInlineEditorFixture(named: "sidebar-comparison-merge-workspace")
-        defer { fixture.window.close() }
-        let store = fixture.store
-        let group = try XCTUnwrap(fixture.groups.first)
-        let windowID = store.defaultWindowID
-        let destinationID = try XCTUnwrap(store.activeWorkspaceID(in: windowID))
-        try inlineEditor(in: fixture.controller).keyDown(with: makeReturnKeyEvent(in: fixture.window, modifiers: [.command]))
-        _ = try XCTUnwrap(store.createWorkspace(name: "Source", in: windowID))
-        let sharedTab = try store.open(documentAt: fixture.session.url, in: windowID)
-        XCTAssertNotEqual(sharedTab.id, fixture.session.id)
-        let comparisonID = try activateComparison(of: sharedTab.id, in: store)
-        fixture.controller.reveal(groupID: group.groupID, focusEditor: true)
-        let editor = try inlineEditor(in: fixture.controller)
-        editor.string = "Shared comparison draft"
-        editor.didChangeText()
-
-        XCTAssertTrue(store.moveSession(comparisonID, toWorkspace: destinationID, in: windowID))
-
-        XCTAssertNil(store.session(for: comparisonID))
-        XCTAssertNil(store.session(for: sharedTab.id))
-        XCTAssertEqual(store.annotationGroups(for: fixture.session.id).first?.comment, "Shared comparison draft")
-        store.activateWorkspace(destinationID, in: windowID)
-        fixture.controller.reveal(groupID: group.groupID, focusEditor: true)
-        XCTAssertEqual(try inlineEditor(in: fixture.controller).string, "Shared comparison draft")
-    }
-
     func testSamePDFPaneFocusAndAnnotationNotificationsKeepComparisonDraftUncommitted() throws {
         let fixture = try makeInlineEditorFixture(named: "sidebar-comparison-draft-focus")
         defer { fixture.window.close() }

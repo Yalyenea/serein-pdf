@@ -15,13 +15,13 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Reading
 - Press `B` or `Shift+B` to choose an open or recent PDF in a new pane. Press Return to compare the current PDF with itself, or Escape to keep the original layout.
-- Click a PDF tab or use `Ctrl+Tab` to focus a visible document or replace the PDF in the focused pane. Choosing a PDF from another Space while split keeps the current layout and leaves the source Space intact.
+- Click a PDF tab or use `Ctrl+Tab` to focus a visible document or replace the PDF in the focused pane.
 - Match tabs to panes using the numbers beside page counts. Both tab layouts show all panes for each PDF and emphasize the focused number. Page counts move clear of the floating outline in stacked splits.
 - Give each split pane its own rounded corners and a 4 pt gap in Comfortable mode. Compact keeps a thin divider. A short mark at the bottom identifies the focused pane without outlining it.
 - Group presentation tools in a single compact row. Hover over a tool to see its shortcut.
 - Keep the PDF at the top of the reading pane when either sidebar closes in vertical tab mode. Window buttons float over the page, and the PDF remains interactive between them. Horizontal tabs share a single 36 pt row with the window controls.
-- Align the window buttons, workspace selector and sidebar controls. The close button is centered 18 pt from both the top and left edges.
-- Release cached PDFs 30 seconds after their windows close when no open workspace uses them and they have no unsaved edits or undo history. Reopening during the grace period cancels the release.
+- Align the window buttons and sidebar controls. The close button is centered 18 pt from both the top and left edges.
+- Release unreferenced PDFs when a window closes. Keep shared documents and their annotation history available in other open windows.
 - Preserve the saved page and scroll position when switching PDF tabs in Fit Text Width mode; prevent the temporary first-page viewport during restoration from overwriting reading progress.
 - Copy embedded images from the context menu, preserving their appearance, rotation, clipping, and transparency.
 - Add Copy Area: drag a rectangle on one page and release to copy vectors, text, images, and annotations on white paper. Escape or right-click cancels; copying preserves PDF colors independently of reader zoom and themes.
@@ -41,27 +41,25 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Raise the default left sidebar minimum width from 36 to 180 points. Startup restoration and divider dragging use the configured minimum; existing configuration files retain their explicit value.
 - Hide or show vertical tabs with `⌘B` without changing tab placement. Toggle the right sidebar independently with `⌥⌘B`. Remove sidebar swapping and the recent documents list from the left sidebar.
 - Keep sidebar tools aligned while opening and closing the sidebar. Preserve the reading position during transitions and fit whole tabs into narrow windows.
-- Animate visible PDF tabs and the active Space entry directly to their final positions in 200 ms. Continue from their current positions during rapid reversals, fade unmatched Space controls, and respect Reduce Motion.
+- Animate visible PDF tabs to their final positions in 200 ms. Continue from their current positions during rapid reversals and respect Reduce Motion.
 - Make `Cmd+Ctrl+L` enter immersive reading by hiding both sidebars and tabs; press it again while immersive to open both sidebars.
 - Reserve 36 points above the PDF for horizontal tabs, including 4 points of spacing. Use a native titlebar accessory that adapts to the window width, keeps controls clear of the window buttons, and preserves native background dragging.
 
 ### Tab menus
 - Show Start Continuous Reading only when at least two real PDFs are selected, excluding blank tabs. Recheck the selection after right-clicking another tab, and show Exit Continuous Reading only for tabs in the group.
-- Move the clicked PDF to another Space or open window from either tab layout. Always offer New space and New window; preserve the reading position, switch to a newly created Space, and bring the destination window forward. Hide move actions for blank tabs and revalidate destinations before acting.
+- Move the clicked PDF to a new or existing window from either tab layout. Preserve its reading position and bring the destination window forward. Blank tabs have no move action.
 
-### Spaces
-- Rename workspace controls to Spaces and replace the switcher menu with a compact themed panel. Keep the titlebar entry as the original group icon without a name or arrow.
-- Click sidebar Space icons to switch; right-click to open the same panel as the titlebar without changing the active Space.
-- Create and rename Spaces inline. Press Enter or click outside to save a name, or Escape to cancel. Choose from 16 icons or use the name's initial; restore icon choices across relaunch.
-- Use arrow keys and Enter to switch, F2 to rename, and Delete to remove a Space. Keep the final Space and protect unsaved annotations when deleting.
-- Add a delete button to each Space row. Hide it while renaming or when only one Space remains; update its color with the current theme.
+### Windows and sessions
+- Use separate windows to organize tabs and split layouts. Removed Spaces, the Recent Windows list, and their shortcuts. Use `Shift+Cmd+Space` for recent documents or `Shift+Cmd+T` to reopen a closed tab.
+- **Session reset on upgrade.** The new window format starts with an empty window. Previous tabs, Spaces and split layouts are not imported. Recent documents and per-PDF reading positions remain available. Subsequent launches restore windows left open at quit.
+- Show only the Serein wordmark in an empty window. Restore the preferred layout when a tab opens. Hide redundant prompts in empty sidebars.
 
 ### Menus
 - Add New Window and Open… to the Dock menu, alongside the recent documents macOS lists there.
 
 ### Development
-- Remove legacy compatibility code: shortcut migrations, pre-v2 session formats, the dictionary-only reading-state format, old split-view autosave cleanup, and the unused `layout.sidebar_opacity` setting. Saved sessions now require schema version 2; reading records without `isHorizontalPanLocked` still load as unlocked.
-- Merge the sidebar and titlebar tab views into one `DocumentTabItemView`, and share one panel, row, and key-forwarding table across the five palettes. Replace `activate(ignoringOtherApps:)` and `lockFocus` in app code; keep the forced activation in one test helper because test processes cannot become frontmost cooperatively.
+- Remove legacy compatibility code: shortcut migrations, pre-v2 session formats, the dictionary-only reading-state format, old split-view autosave cleanup, and the unused `layout.sidebar_opacity` setting. Window sessions use schema version 3. Reading records without `isHorizontalPanLocked` still load as unlocked.
+- Merge the sidebar and titlebar tab views into one `DocumentTabItemView`, and share one panel, row, and key-forwarding table across the palettes. Replace `activate(ignoringOtherApps:)` and `lockFocus` in app code; keep the forced activation in one test helper because test processes cannot become frontmost cooperatively.
 - Validation (2026-11-08): `swift build` reports no warnings. XCTest ran 720 tests with one skip; `testSwitchingToSplitSpaceDuringSidebarAnimationPreservesBothDocuments` fails on floating-point equality. Swift Testing ran 254 tests; `openingOutlinePreservesManualVisibleWidthAndHiddenTabs` and `textFitTracksSidebarsAndRetainsReadingHeight` fail. All three fail identically on the previous `main`.
 - Validation (2026-11-08): targeted titlebar checks passed with 4 XCTest and 14 Swift Testing tests; targeted tab-menu checks passed with 2 XCTest and 4 Swift Testing tests. Coverage includes titlebar layout and dragging, immersive/demo visibility, continuous-reading eligibility, existing and new move destinations, reading-position preservation, and stale menus.
 - Validation (2026-11-08): two targeted XCTest regressions passed, covering three PDF tabs and two Spaces transferring to precomputed final positions without taking focus, stable endpoints after completion, and rapid sidebar reversals preserving the final state and preferred widths.
@@ -72,7 +70,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Keep Swift Testing on the physical main thread in a dedicated host and require complete passing summaries from both test frameworks before reporting success.
 - Remove unused reader search/comment wrappers, the old night-mode forwarding chain, obsolete model helpers, write-only fields, and unused test hooks. Preserve framework callbacks and references that keep observers, sharing UI, and cached PDF pages alive.
 - Check search-history restoration against the actual viewport position and zoom before leaving the document. Keep separate checks for the navigation target, persisted history, and visible search result; the last page's scroll limit can leave the previous page at the viewport top.
-- Give the four-pane workflow test enough reader space by hiding both sidebars. Cover 800 × 600 and 1480 × 940 window requests, checking pane counts and directional focus after each step while retaining workspace restoration checks.
+- Give the four-pane workflow test enough reader space by hiding both sidebars. Cover 800 × 600 and 1480 × 940 window requests, checking pane counts and directional focus after each step and verifying that closing another window preserves the layout.
 - Validation (2026-10-23): complete `just test` passed with 685 XCTest tests and 247 Swift Testing tests in 22 suites, with zero failures or skips. Supplying `SEREIN_REFERENCE_TEST_PDF` also validated 73 citation previews against the original publisher PDF.
 
 ## [0.8.0] - 2026-10-17

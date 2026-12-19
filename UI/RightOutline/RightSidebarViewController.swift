@@ -94,10 +94,6 @@ final class RightSidebarViewController: NSViewController {
     private var modeBarWidth: NSLayoutConstraint!
     private let modeContentGuide = NSLayoutGuide()
     private var modeHeaderConstraints: [NSLayoutConstraint] = []
-    private let emptyStateView = EmptyStateView(
-        title: L10n.text("No Document Open", "尚未打开文档"),
-        detail: L10n.text("Open a PDF to see its outline and notes.", "打开 PDF 以查看目录和批注。")
-    )
     private var lastAppliedDocumentPresence: Bool?
     private var lastAppliedThumbnailWidth: CGFloat = 0
     private var lastAppliedThumbnailColumns: Int = 1
@@ -201,12 +197,7 @@ final class RightSidebarViewController: NSViewController {
         thumbnailView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         thumbnailView.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        // The empty state defaults to visible: an empty window should show it
-        // even if no store notification arrived before loadView. Keep whatever
-        // applyDocumentPresence already set when it ran earlier.
-        emptyStateView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        for view in [modeBar, thumbnailView, emptyStateView] {
+        for view in [modeBar, thumbnailView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(view)
         }
@@ -217,16 +208,6 @@ final class RightSidebarViewController: NSViewController {
             modeContentGuide.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             modeContentGuide.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             modeContentGuide.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
-
-        // M12-014: the no-document state centers its copy instead of leaving a
-        // titlebar-anchored dead zone.
-        NSLayoutConstraint.activate([
-            emptyStateView.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            emptyStateView.leadingAnchor.constraint(
-                equalTo: container.leadingAnchor, constant: 16),
-            emptyStateView.trailingAnchor.constraint(
-                equalTo: container.trailingAnchor, constant: -16),
         ])
 
         addModeView(outlineViewController.view, in: container)
@@ -319,17 +300,12 @@ final class RightSidebarViewController: NSViewController {
         }
     }
 
-    /// M12-011: without a PDF document (no active session, or a blank tab) the
-    /// mode buttons and mode panes are noise — hide them and show one shared
-    /// centered empty state instead. Mode machinery stays intact underneath so
-    /// pane lazy-loading and mode memory survive the transition.
     private func applyDocumentPresence() {
         let hasDocument = activeDocument() != nil
         guard hasDocument != lastAppliedDocumentPresence else { return }
         lastAppliedDocumentPresence = hasDocument
 
         modeBar.isHidden = !hasDocument
-        emptyStateView.isHidden = hasDocument
         setModeContentHidden(!hasDocument)
         view.needsLayout = true
     }
@@ -360,7 +336,7 @@ final class RightSidebarViewController: NSViewController {
             addModeView(annotationsViewController.view, in: view)
         }
         appliedMode = mode
-        setModeContentHidden(emptyStateView.isHidden == false)
+        setModeContentHidden(lastAppliedDocumentPresence != true)
 
         view.needsLayout = true
     }
@@ -382,7 +358,6 @@ final class RightSidebarViewController: NSViewController {
             (view as? SidebarMaterialView)?.applySurface()
         }
         modeButtons.forEach { $0.refreshChromeColors() }
-        emptyStateView.refreshChromeColors()
         outlineViewController.refreshChromeColors()
         searchResultsViewController.refreshChromeColors()
         if annotationsViewController.isViewLoaded {
@@ -482,10 +457,6 @@ final class RightSidebarViewController: NSViewController {
 
 #if DEBUG
 extension RightSidebarViewController {
-    var testingEmptyStateVisible: Bool {
-        emptyStateView.isHidden == false
-    }
-
     var testingModeBarHidden: Bool {
         modeBar.isHidden
     }

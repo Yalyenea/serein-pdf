@@ -26,7 +26,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private struct TabTransfer {
-        let workspaceID: UUID?
         let targetMode: TabPresentationMode
         let panel: NSPanel
         let sources: [String: TabSnapshot]
@@ -160,7 +159,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let invalidatesTabViews = !notification.isOnlySidebarVisibilityChange
             && !notification.documentStoreChange.intersection([.content, .tabs, .annotations, .appearance]).isEmpty
         if let tabTransfer,
-           invalidatesTabViews || tabTransfer.workspaceID != documentStore.activeWorkspaceID(in: windowID)
+           invalidatesTabViews
             || tabTransfer.targetMode != documentStore.tabPresentationMode(in: windowID)
             || (tabTransfer.targetMode == .verticalSidebar && !documentStore.isLeftSidebarVisible(in: windowID)) {
             cancelTabTransfer()
@@ -218,7 +217,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func applyWindowChromeState() {
         let tabsPaneVisible = documentStore.isLeftSidebarVisible(in: windowID)
         let tabPresentationMode = documentStore.tabPresentationMode(in: windowID)
-        let hasTabs = !documentStore.sessions(in: windowID).isEmpty
+        let hasTabs = documentStore.sessionCount(in: windowID) > 0
         let changedTabPresentation = appliedWindowChromeState.map {
             $0.tabPresentationMode != tabPresentationMode
         } ?? false
@@ -226,7 +225,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             hidesTitlebarTabs = false
         }
         let layout = documentStore.appConfiguration.layout
-        let hidesChrome = isDemoModeEnabled || isImmersiveModeEnabled
+        let hidesChrome = !hasTabs || isDemoModeEnabled || isImmersiveModeEnabled
         let state = WindowChromeState(
             paneStyle: hidesChrome ? .compact : layout.paneStyle,
             usesGlass: !hidesChrome && layout.usesGlass,
@@ -243,12 +242,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         appliedWindowChromeState = state
         refreshSidebarToggles(state)
         let shouldShowTitlebarTabs =
+            state.hasTabs &&
             state.tabPresentationMode == .horizontalTitlebar &&
             !state.hidesTitlebarTabs &&
             !state.isDemoModeEnabled &&
             !state.isOverviewPresentationActive
 
-        titlebar.isHidden = state.isDemoModeEnabled
+        titlebar.isHidden = !state.hasTabs || state.isDemoModeEnabled
         splitViewController.titlebarTabsController.setTabsStripVisible(shouldShowTitlebarTabs)
         splitViewController.setReaderChrome(
             showsTitlebar: shouldShowTitlebarTabs, paneStyle: state.paneStyle, usesGlass: state.usesGlass
@@ -411,7 +411,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             cells[id] = cell
         }
         let targetMode = documentStore.tabPresentationMode(in: windowID)
-        tabTransfer = TabTransfer(workspaceID: documentStore.activeWorkspaceID(in: windowID), targetMode: targetMode,
+        tabTransfer = TabTransfer(targetMode: targetMode,
                                   panel: panel, sources: sources, cells: cells, backdrop: backdrop)
         container.alphaValue = 0
         tabContainer(for: targetMode).alphaValue = 0
@@ -626,12 +626,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         splitViewController.readerWorkspaceViewController.toggleSplit()
     }
 
-    func activateDocumentEntry(_ entry: WorkspaceDocumentEntry) throws {
+    func activateDocumentEntry(_ sessionID: UUID) {
         flushPendingReadingPositions()
         let workspace = splitViewController.readerWorkspaceViewController
-        if entry.workspaceID == documentStore.activeWorkspaceID(in: windowID),
-           workspace.chooseTabForSplit(entry.session.id) { return }
-        try documentStore.activateDocumentEntry(entry)
+        if workspace.chooseTabForSplit(sessionID) { return }
+        documentStore.activateTab(sessionID: sessionID, in: windowID)
         workspace.focusActiveReader()
     }
 
@@ -929,36 +928,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func flushPendingReadingPositions() {
         splitViewController.flushPendingReadingPositions()
-    }
-
-    @discardableResult
-    func requestDeleteWorkspace(_ workspaceID: UUID) -> Bool {
-        let workspaces = documentStore.workspaces(in: windowID)
-        guard workspaces.count > 1, let workspace = workspaces.first(where: { $0.id == workspaceID }) else { return false }
-        flushPendingReadingPositions()
-        let dirtySessions = documentStore.exclusiveDirtySessions(inWorkspace: workspaceID, in: windowID)
-        if !dirtySessions.isEmpty {
-            let titles = dirtySessions.prefix(3).map(\.title).joined(separator: "\n")
-            let suffix = dirtySessions.count > 3 ? "\n…" : ""
-            let decision = presentUnsavedChangesAlert(
-                title: L10n.text("Save changes before deleting “\(workspace.name)”?", "删除“\(workspace.name)”前保存更改？"),
-                detail: L10n.text("These PDFs have unsaved annotations:\n\(titles)\(suffix)", "以下 PDF 有未保存的批注：\n\(titles)\(suffix)")
-            )
-            do {
-                switch decision {
-                case .save:
-                    try dirtySessions.forEach { try documentStore.saveAnnotations(for: $0.id) }
-                case .discard:
-                    try dirtySessions.forEach { try documentStore.discardUnsavedAnnotations(for: $0.id) }
-                case .cancel:
-                    return false
-                }
-            } catch {
-                presentSaveError(error)
-                return false
-            }
-        }
-        return documentStore.deleteWorkspace(workspaceID, in: windowID)
     }
 
     func prepareForApplicationTermination() -> Bool {

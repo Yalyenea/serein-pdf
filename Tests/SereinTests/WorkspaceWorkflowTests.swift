@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct WorkspaceWorkflowTests {
     @Test(arguments: [NSSize(width: 800, height: 600), NSSize(width: 1480, height: 940)])
-    func menuCommandsBuildFourPanesAndRestoreWorkspace(contentSize: NSSize) async throws {
+    func menuCommandsBuildFourPanesAndPreserveLayoutAcrossWindows(contentSize: NSSize) async throws {
         _ = NSApplication.shared
         let previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.accessory)
@@ -24,7 +24,6 @@ struct WorkspaceWorkflowTests {
         let url = try fixturePath.map { URL(fileURLWithPath: $0) }
             ?? TestPDFFixtures.makeLabeledPDF(named: "workspace-workflow", pageSizes: Array(repeating: NSSize(width: 612, height: 792), count: 6))
         let source = try store.open(documentAt: url)
-        let workspaceID = try #require(store.activeWorkspaceID(in: controller.windowID))
         // AppKit can shrink this window to the current screen. Reserve its width
         // for the four readers instead of relying on a large desktop plus sidebars.
         store.setLeftSidebarVisible(false, in: controller.windowID)
@@ -101,13 +100,11 @@ struct WorkspaceWorkflowTests {
         #expect(store.zoomedPane(in: controller.windowID) == nil)
         #expect(store.readerLayout(in: controller.windowID) == savedLayout)
 
-        let otherWorkspace = try #require(store.createWorkspace(name: "Notes", in: controller.windowID))
-        store.activateWorkspace(otherWorkspace, in: controller.windowID)
-        #expect(store.sessions(in: controller.windowID).isEmpty)
-        let other = try store.open(documentAt: url, in: controller.windowID)
+        let otherWindow = store.createWindow()
+        let other = try store.open(documentAt: url, in: otherWindow)
         #expect(other.id != source.id)
         #expect(try store.pdfDocument(for: other.id) === store.pdfDocument(for: source.id))
-        store.activateWorkspace(workspaceID, in: controller.windowID)
+        store.closeWindow(id: otherWindow)
         settle(window)
         #expect(store.readerLayout(in: controller.windowID) == savedLayout)
         #expect(store.focusedPane(in: controller.windowID) == focusedPane)
@@ -131,6 +128,51 @@ struct WorkspaceWorkflowTests {
         #expect(store.readerPanes(in: controller.windowID).count == 3)
         #expect(store.sessions(in: controller.windowID).map(\.id) == [source.id])
         #expect(window.firstResponder === split.readerViewController.pdfView)
+    }
+
+    @Test
+    func windowMoveMenuListsOpenDestinationsAndMovesTheClickedTab() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let sourceID = store.defaultWindowID
+        let url = try TestPDFFixtures.makeBlankPDF(named: "window-menu-source", pageCount: 3)
+        let destinationURL = try TestPDFFixtures.makeBlankPDF(named: "window-menu-destination", pageCount: 3)
+        defer {
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+            try? FileManager.default.removeItem(at: destinationURL.deletingLastPathComponent())
+        }
+        let document = try store.open(documentAt: url, in: sourceID)
+        let position = ReadingPosition(pageIndex: 2, point: CGPoint(x: 16, y: 72))
+        store.updateReadingPosition(position, scaleFactor: 1.8, for: document.id)
+        let remainingTab = store.newBlankTab(in: sourceID)
+        let destinationID = store.createWindow(copyingFrom: sourceID)
+        let destinationDocument = try store.open(documentAt: destinationURL, in: destinationID)
+        let destinationPosition = ReadingPosition(pageIndex: 1, point: CGPoint(x: 20, y: 60))
+        store.updateReadingPosition(destinationPosition, scaleFactor: 1.3, for: destinationDocument.id)
+        let emptyID = store.createWindow(copyingFrom: sourceID)
+        let closedID = store.createWindow(copyingFrom: sourceID)
+        store.closeWindow(id: closedID)
+        let selector = TabWindowMoveMenu(owner: NSViewController(), documentStore: store, windowID: sourceID)
+        var activatedWindows: [UUID] = []
+        selector.onWindowActivationRequested = { activatedWindows.append($0) }
+        let menu = try #require(selector.moveWindowMenu(for: document.id))
+
+        #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
+            "Window 2: \(destinationDocument.title)", "Window 3: Empty Window", "New window"
+        ])
+        #expect(menu.items[2].isSeparatorItem)
+        let item = try #require(menu.items.first)
+        #expect(NSApp.sendAction(try #require(item.action), to: item.target, from: item))
+
+        #expect(store.sessions(in: sourceID).map(\.id) == [remainingTab.id])
+        #expect(store.sessions(in: destinationID).map(\.id) == [destinationDocument.id, document.id])
+        #expect(store.activeSessionID(in: destinationID) == document.id)
+        #expect(store.sessions(in: emptyID).isEmpty)
+        #expect(activatedWindows == [destinationID])
+        #expect(store.session(for: document.id)?.lastReadPosition == position)
+        #expect(store.session(for: document.id)?.zoomScale == 1.8)
+        #expect(store.session(for: destinationDocument.id)?.lastReadPosition == destinationPosition)
+        #expect(store.session(for: destinationDocument.id)?.zoomScale == 1.3)
     }
 
     private func invoke(_ command: ShortcutCommand, app: AppDelegate) throws {

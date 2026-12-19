@@ -14,7 +14,7 @@ final class DocumentStorePersistenceTests: XCTestCase {
         let priorFormat = try JSONSerialization.data(withJSONObject: object)
         let decoded = try JSONDecoder().decode(WindowWorkspace.self, from: priorFormat)
         XCTAssertNil(decoded.outlineVisibilityWhileEmpty)
-        XCTAssertEqual(decoded.workspaces, window.workspaces)
+        XCTAssertEqual(decoded.groups, window.groups)
         XCTAssertEqual(decoded.isRightSidebarVisible, window.isRightSidebarVisible)
     }
 

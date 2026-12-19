@@ -416,7 +416,6 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
     private let scrollView = NSScrollView()
     private let tableView = AnnotationTableView()
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("AnnotationColumn"))
-    private let emptyStateLabel = NSTextField(labelWithString: L10n.text("No annotations", "暂无批注"))
     private var rows: [AnnotationRow] = []
     private var currentGroupID: String?
     private var editingKey: EditKey?
@@ -509,25 +508,12 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         scrollView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         scrollView.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        emptyStateLabel.font = .systemFont(ofSize: 12)
-        emptyStateLabel.textColor = NightModeStyle.secondaryTextColor
-        emptyStateLabel.maximumNumberOfLines = 0
-        emptyStateLabel.alignment = .center
-        emptyStateLabel.translatesAutoresizingMaskIntoConstraints = false
-        emptyStateLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        emptyStateLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
         container.addSubview(scrollView)
-        container.addSubview(emptyStateLabel)
         NSLayoutConstraint.activate([
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.horizontalInset),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Self.horizontalInset),
             scrollView.topAnchor.constraint(equalTo: container.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-
-            emptyStateLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.textInset),
-            emptyStateLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Self.textInset),
-            emptyStateLabel.centerYAnchor.constraint(equalTo: container.centerYAnchor),
         ])
 
         view = container
@@ -548,8 +534,6 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             view.layer?.backgroundColor = NSColor.clear.cgColor
             tableView.backgroundColor = .clear
-            emptyStateLabel.stringValue = emptyStateText()
-            emptyStateLabel.textColor = NightModeStyle.secondaryTextColor
         }
         for row in 0..<tableView.numberOfRows {
             if let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? AnnotationHighlightCellView {
@@ -723,10 +707,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         }
         tableView.reloadData()
 
-        let isEmpty = rows.isEmpty
-        emptyStateLabel.stringValue = emptyStateText()
-        emptyStateLabel.isHidden = isEmpty == false
-        scrollView.isHidden = isEmpty
+        scrollView.isHidden = rows.isEmpty
 
         if let previousGroupID,
            let row = rowIndex(for: previousGroupID) {
@@ -755,19 +736,6 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
             fileSnapshot: session?.fileSnapshot,
             isCacheLoaded: session?.isAnnotationCacheLoaded == true
         )
-    }
-
-    private func emptyStateText() -> String {
-        let actions: [(String, ShortcutCommand)] = [
-            (L10n.text("Select text", "选择文本"), .highlightSelection),
-            (L10n.text("Comment", "批注"), .addComment),
-        ]
-        let hints = actions.compactMap { title, command in
-            documentStore.appConfiguration.shortcuts.bindings[command].map {
-                "\(title) · \($0.displayString)"
-            }
-        }
-        return ([L10n.text("No annotations", "暂无批注")] + hints).joined(separator: "\n")
     }
 
     private func moveSelection(by delta: Int) {

@@ -19,37 +19,13 @@ final class VerticalTabsViewControllerTests: XCTestCase {
         _ = try store.open(documentAt: url)
         let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
         controller.loadViewIfNeeded()
-        XCTAssertFalse(controller.testingEmptyStateVisible)
+        XCTAssertFalse(controller.testingTabListHidden)
         store.closeActiveSession()
-        XCTAssertTrue(controller.testingEmptyStateVisible)
+        XCTAssertTrue(controller.testingTabListHidden)
+        XCTAssertTrue(findAllDescendants(of: NSTextField.self, in: controller.view).isEmpty)
         XCTAssertTrue(store.recentDocumentURLs.contains(url))
         XCTAssertNil(findTextField(matching: "Recent PDFs", in: controller.view))
         XCTAssertFalse(findAllDescendants(of: NSButton.self, in: controller.view).contains { $0.toolTip == url.path })
-    }
-
-    func testEmptyWindowShowsWorkspaceSelectorAndSharedHint() throws {
-        _ = NSApplication.shared
-        let store = makeStore()
-
-        let controller = VerticalTabsViewController(documentStore: store, windowID: store.defaultWindowID)
-        controller.loadViewIfNeeded()
-        controller.view.frame = NSRect(x: 0, y: 0, width: 240, height: 360)
-        controller.view.layoutSubtreeIfNeeded()
-        let emptyState = try XCTUnwrap(
-            findDescendant(of: EmptyStateView.self, in: controller.view)
-        )
-
-        let selector = try XCTUnwrap(
-            findView(identifier: "workspaceFooter", in: controller.view) as? WorkspaceSelectorView
-        )
-        let activeWorkspaceID = try XCTUnwrap(store.activeWorkspaceID(in: store.defaultWindowID))
-        let activeWorkspace = try XCTUnwrap(
-            store.workspaces(in: store.defaultWindowID).first { $0.id == activeWorkspaceID }
-        )
-        XCTAssertEqual(selector.testingCurrentWorkspaceName, activeWorkspace.name)
-        XCTAssertTrue(controller.testingEmptyStateVisible)
-        XCTAssertEqual(emptyState.frame.width, 216, accuracy: 0.5)
-        XCTAssertGreaterThan(emptyState.frame.height, 0)
     }
 
     func testVerticalTabsReturnRenameStaysInOwnWindow() throws {

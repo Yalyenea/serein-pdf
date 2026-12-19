@@ -13,7 +13,6 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
     private let scrollView = NSScrollView()
     private let titleLabel = NSTextField(labelWithString: L10n.text("Open Tabs", "已打开标签页"))
     private let footerLabel = NSTextField(labelWithString: "")
-    private let emptyLabel = NSTextField(labelWithString: L10n.text("No open PDFs.", "没有已打开的 PDF。"))
     private var rightSplitShortcut: KeyboardShortcut? = KeyboardShortcut(key: "return", modifiers: [.option])
     private var downSplitShortcut: KeyboardShortcut? = KeyboardShortcut(key: "return", modifiers: [.option, .shift])
 
@@ -83,7 +82,6 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
             window.contentView?.layer?.backgroundColor = NightModeStyle.splitBackgroundColor.cgColor
             titleLabel.textColor = NightModeStyle.secondaryTextColor
             footerLabel.textColor = NightModeStyle.tertiaryTextColor
-            emptyLabel.textColor = NightModeStyle.secondaryTextColor
             reloadUI()
         }
     }
@@ -94,7 +92,6 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
         panel.contentView = content
         titleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         footerLabel.font = .systemFont(ofSize: 10)
-        emptyLabel.font = .systemFont(ofSize: 12)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tab"))
         column.resizingMask = .autoresizingMask
         tableView.addTableColumn(column)
@@ -115,7 +112,7 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.documentView = tableView
-        for view in [titleLabel, footerLabel, emptyLabel, scrollView] {
+        for view in [titleLabel, footerLabel, scrollView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
@@ -128,15 +125,12 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
             scrollView.bottomAnchor.constraint(equalTo: footerLabel.topAnchor, constant: -8),
             footerLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
             footerLabel.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10),
-            emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
-            emptyLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
         ])
     }
 
     private func reloadUI() {
         isApplyingSelection = true
         tableView.reloadData()
-        emptyLabel.isHidden = !state.items.isEmpty
         scrollView.isHidden = state.items.isEmpty
         applySelection()
         isApplyingSelection = false
@@ -215,9 +209,8 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let item = state.items[row]
         let view = CompactPaletteRowView()
-        let detail = [item.workspaceName, item.subtitle].compactMap { $0 }.joined(separator: "  ·  ")
         view.configure(title: item.isDirty ? "\(item.title) •" : item.title,
-                       detail: detail, trailing: item.pageText, isActive: item.isActive, tooltip: item.subtitle)
+                       detail: item.subtitle, trailing: item.pageText, isActive: item.isActive, tooltip: item.subtitle)
         return view
     }
 

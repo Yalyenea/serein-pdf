@@ -107,13 +107,13 @@ struct WindowChromeTests {
         controller.window?.layoutIfNeeded()
 
         let split = try #require(controller.window?.contentViewController as? SplitViewController)
-        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == true)
         #expect(split.titlebarTabsController.view.isHidden)
 
         store.setTabPresentationMode(.horizontalTitlebar)
         controller.window?.layoutIfNeeded()
-        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == false)
-        #expect(!split.titlebarTabsController.view.isHidden)
+        #expect(titlebarChromeView(in: controller.window)?.isHiddenOrHasHiddenAncestor == true)
+        #expect(split.titlebarTabsController.view.isHidden)
 
         _ = store.newBlankTab()
         controller.window?.layoutIfNeeded()
@@ -322,8 +322,7 @@ struct WindowChromeTests {
             let frame = tab.convert(tab.bounds, to: nil)
             #expect(abs(frame.maxY - contentFrame.maxY) <= 1)
             #expect(abs(frame.minY - pdfFrame.maxY - TabChrome.headerSpacing) <= 1)
-            let space = try #require(findView(identifier: "workspaceMenuButton", in: tabsView))
-            #expect(abs(space.convert(space.bounds, to: nil).minX - left.convert(left.bounds, to: nil).minX) < 1)
+            #expect(abs(frame.minX - left.convert(left.bounds, to: nil).minX) < 1)
         } else {
             #expect(abs(contentFrame.maxY - split.view.bounds.maxY) < 0.5)
             #expect(abs(pdfFrame.maxY - split.view.bounds.maxY) < 0.5)
@@ -1779,13 +1778,9 @@ struct WindowChromeTests {
         let window = try #require(controller.window)
         let splitController = try #require(window.contentViewController as? SplitViewController)
         let tabsView = splitController.titlebarTabsController.view
-        let selector = try #require(findView(identifier: "workspaceSelector", in: tabsView) as? WorkspaceSelectorView)
-        #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == false)
-        #expect(selector.window === window)
+        #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == true)
         #expect(window.toolbarStyle == .unifiedCompact)
         #expect((tabsView.layer?.borderWidth ?? 0) == 0)
-        #expect(!selector.isHiddenOrHasHiddenAncestor)
-        #expect(selector.testingPicker.testingNewButton.title.contains("New space"))
         #expect(findAllDescendants(of: DocumentTabItemView.self, in: tabsView).isEmpty)
 
         let session = try store.open(documentAt: makeTemporaryPDF(named: "titlebar-open"))
@@ -1798,9 +1793,7 @@ struct WindowChromeTests {
 
         store.closeActiveSession()
         controller.window?.layoutIfNeeded()
-        #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == false)
-        #expect(selector.window === window)
-        #expect(!selector.isHiddenOrHasHiddenAncestor)
+        #expect(titlebarChromeView(in: window)?.isHiddenOrHasHiddenAncestor == true)
         #expect(findAllDescendants(of: DocumentTabItemView.self, in: tabsView).isEmpty)
         #expect(splitController.readerViewController.pdfView.document == nil)
     }
@@ -4108,7 +4101,7 @@ struct WindowChromeTests {
     }
 
     @Test
-    func emptyReaderStaysBlankWhenNoDocumentIsOpen() {
+    func emptyReaderShowsOnlyWordmark() {
         _ = NSApplication.shared
         let controller = MainWindowController(documentStore: makeIsolatedDocumentStore())
         defer { controller.close() }
@@ -4120,7 +4113,10 @@ struct WindowChromeTests {
         }
 
         let reader = splitController.readerViewController
-        #expect(reader.testingEmptyStateIsVisible == false)
+        #expect(reader.testingWordmarkIsVisible)
+        #expect(!reader.testingEmptyStateIsVisible)
+        #expect(splitController.splitViewItems[0].isCollapsed)
+        #expect(splitController.splitViewItems[2].isCollapsed)
         #expect(reader.testingEmptyStateError == nil)
         #expect(reader.testingPDFViewIsHidden)
     }
@@ -4140,12 +4136,13 @@ struct WindowChromeTests {
         }
 
         let reader = splitController.readerViewController
-        #expect(reader.testingEmptyStateIsVisible == false)
+        #expect(!reader.testingWordmarkIsVisible)
+        #expect(!reader.testingEmptyStateIsVisible)
         #expect(reader.testingPDFViewIsHidden == false)
     }
 
     @Test
-    func blankTabStaysBlankWithoutErrorDetails() throws {
+    func blankTabShowsOnlyWordmark() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
@@ -4159,7 +4156,8 @@ struct WindowChromeTests {
         }
 
         let reader = splitController.readerViewController
-        #expect(reader.testingEmptyStateIsVisible == false)
+        #expect(reader.testingWordmarkIsVisible)
+        #expect(!reader.testingEmptyStateIsVisible)
         #expect(reader.testingEmptyStateError == nil)
         #expect(reader.testingPDFViewIsHidden)
     }

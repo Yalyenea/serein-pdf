@@ -49,7 +49,6 @@ final class DocumentTabItemView: NSView {
     private var onContextMenu: ((UUID) -> Void)?
     private var onRevealInFinder: ((UUID) -> Void)?
     private var onOpenWithMenu: ((UUID) -> NSMenu?)?
-    private var onMoveToWorkspaceMenu: ((UUID) -> NSMenu?)?
     private var onMoveToWindowMenu: ((UUID) -> NSMenu?)?
     private var onStartContinuousReading: ((UUID) -> Void)?
     private var onExitContinuousReading: ((UUID) -> Void)?
@@ -103,7 +102,6 @@ final class DocumentTabItemView: NSView {
         onOpenWithMenu: @escaping (UUID) -> NSMenu?,
         onStartContinuousReading: @escaping (UUID) -> Void,
         onExitContinuousReading: @escaping (UUID) -> Void,
-        onMoveToWorkspaceMenu: ((UUID) -> NSMenu?)? = nil,
         onMoveToWindowMenu: ((UUID) -> NSMenu?)? = nil
     ) {
         self.style = style
@@ -119,7 +117,6 @@ final class DocumentTabItemView: NSView {
         self.onContextMenu = onContextMenu
         self.onRevealInFinder = onRevealInFinder
         self.onOpenWithMenu = onOpenWithMenu
-        self.onMoveToWorkspaceMenu = onMoveToWorkspaceMenu
         self.onMoveToWindowMenu = onMoveToWindowMenu
         self.onStartContinuousReading = onStartContinuousReading
         self.onExitContinuousReading = onExitContinuousReading
@@ -321,11 +318,6 @@ final class DocumentTabItemView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         onContextMenu?(sessionID)
         let menu = NSMenu()
-        if let workspaces = onMoveToWorkspaceMenu?(sessionID) {
-            let moveItem = NSMenuItem(title: L10n.text("Move to Space", "移至空间"), action: nil, keyEquivalent: "")
-            moveItem.submenu = workspaces
-            menu.addItem(moveItem)
-        }
         if let windows = onMoveToWindowMenu?(sessionID) {
             let moveItem = NSMenuItem(title: L10n.text("Move to Window", "移至窗口"), action: nil, keyEquivalent: "")
             moveItem.submenu = windows

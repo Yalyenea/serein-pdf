@@ -156,7 +156,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         self.windowID = windowID
         self.floatingOutlineViewController = FloatingOutlineViewController(documentStore: documentStore, windowID: windowID)
         super.init(nibName: nil, bundle: nil)
-        title = L10n.text("Reader Workspace", "阅读工作区")
+        title = L10n.text("Reader", "阅读器")
         addChild(floatingOutlineViewController)
         floatingOutlineViewController.preferredSizeDidChange = { [weak self] _ in self?.applyFloatingOutlineSize() }
     }
@@ -165,6 +165,9 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
+        // Restored splits bind their PDFs before the window supplies its first frame.
+        let initialLayout = documentStore.readerLayout(in: windowID) ?? .pane(.primary)
+        surface.setFrameSize(ReaderPaneGeometry.minimumSize(for: initialLayout))
         panel.wantsLayer = true
         for child in [contentContainer, zoomContainer] {
             child.translatesAutoresizingMaskIntoConstraints = false
@@ -196,6 +199,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         panelTrailing = panel.trailingAnchor.constraint(equalTo: surface.trailingAnchor)
         panelBottom = panel.bottomAnchor.constraint(equalTo: surface.bottomAnchor)
         NSLayoutConstraint.activate([panelLeading, panelTrailing, panelBottom, topToWindow])
+        surface.layoutSubtreeIfNeeded()
         view = surface
     }
 
@@ -681,7 +685,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     }
 
     func refreshLanguage() {
-        title = L10n.text("Reader Workspace", "阅读工作区")
+        title = L10n.text("Reader", "阅读器")
         hosts.values.forEach { $0.refreshLanguage() }
         allReaderViewControllers.forEach { $0.refreshLanguage() }
         splitPicker?.refreshChromeColors()
@@ -747,7 +751,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         isSynchronizingFromStore = true
         defer { isSynchronizingFromStore = false }
         var layout = documentStore.readerLayout(in: windowID) ?? .pane(.primary)
-        let groupID = documentStore.windowWorkspace(for: windowID)?.activeWorkspace.activeGroup?.id
+        let groupID = documentStore.windowWorkspace(for: windowID)?.activeGroup?.id
         let paneIDs = layout.paneIDs
         // Preview only in the view tree. The stored layout and reading sessions
         // remain intact until the user chooses a document.

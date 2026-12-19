@@ -1271,7 +1271,7 @@ final class ReaderViewController: NSViewController {
     /// instead of leaving the previous scale (which looks like a sidebar overlay).
     func reflowForContainerSizeChange(completesChromeAnimation: Bool = false,
                                       anchor: PDFViewportAnchor? = nil) {
-        // Space/layout changes can request a reflow while the outer sidebar is
+        // Split changes can request a reflow while the outer sidebar is
         // still moving. Preserve its anchor until that animation settles.
         guard !isAnimatingChromeSizeChange || completesChromeAnimation else { return }
         let resizeState = chromeResizeState
@@ -1558,9 +1558,9 @@ final class ReaderViewController: NSViewController {
               position.pageIndex < document.pageCount,
               let page = document.page(at: position.pageIndex) else { return false }
 
-        if let current = historyAnchorPosition(), current == position {
-            return true
-        }
+        // A split resize can move the live clip while the saved history anchor stays unchanged.
+        let current = recordHistory ? historyAnchorPosition() : currentReadingPosition()
+        if current == position { return true }
         if recordHistory {
             recordNavigationHistoryBeforeJump()
         }
@@ -4357,6 +4357,8 @@ extension ReaderViewController {
     var testingSwitchTitleToastIsVisible: Bool {
         switchTitleToastView.isHidden == false && switchTitleToastView.alphaValue > 0
     }
+
+    var testingWordmarkIsVisible: Bool { !emptyStateWordmark.isHiddenOrHasHiddenAncestor }
 
     var testingEmptyStateIsVisible: Bool {
         emptyStateContainer.isHidden == false

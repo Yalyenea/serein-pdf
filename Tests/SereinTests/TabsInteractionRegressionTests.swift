@@ -327,8 +327,7 @@ final class TabsInteractionRegressionTests: XCTestCase {
                 modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: 1))
             let menu = try XCTUnwrap(item.menu(for: event))
-            let spaces = try XCTUnwrap(menu.item(withTitle: "Move to Space")?.submenu)
-            XCTAssertEqual(spaces.items.map(\.title), ["New space"])
+            XCTAssertNil(menu.item(withTitle: "Move to Space"))
             let windows = try XCTUnwrap(menu.item(withTitle: "Move to Window")?.submenu)
             let create = try XCTUnwrap(windows.item(withTitle: "New window"))
 
@@ -443,40 +442,6 @@ final class TabsInteractionRegressionTests: XCTestCase {
             XCTAssertEqual(store.activeSessionID, first.id)
             XCTAssertEqual(store.session(for: editedSession.id)?.title, "Saved by tab switch")
             XCTAssertFalse(field.isEditable)
-        }
-    }
-
-    func testWorkspaceSwitchCommitsTabRenameBeforeRemovingItsEditor() throws {
-        for mode in [TabPresentationMode.verticalSidebar, .horizontalTitlebar] {
-            let store = makeIsolatedDocumentStore()
-            let originalID = try XCTUnwrap(store.activeWorkspaceID(in: store.defaultWindowID))
-            let session = store.newBlankTab()
-            _ = store.createWorkspace(name: "Empty workspace", in: store.defaultWindowID)
-            store.activateWorkspace(originalID, in: store.defaultWindowID)
-            store.setTabPresentationMode(mode)
-            let controller = makeTabsController(mode: mode, store: store)
-            let window = host(controller, size: NSSize(width: 800, height: 480))
-            defer { window.close() }
-            let item = try XCTUnwrap(selectedTab(in: controller.view))
-            XCTAssertTrue(window.makeFirstResponder(item))
-            NSApp.sendEvent(makeReturnKeyEvent(in: window))
-            let field = try XCTUnwrap(findDescendant(of: NSTextField.self, in: item))
-            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-            editor.insertText("Saved across workspaces", replacementRange: editor.selectedRange())
-
-            XCTAssertTrue(store.activateAdjacentWorkspace(direction: 1, in: store.defaultWindowID))
-            // Rename callbacks run on the next main-queue turn; a fixed delay
-            // can expire before that turn on a busy CI runner.
-            let renameCommitted = expectation(description: "Deferred tab rename completed")
-            DispatchQueue.main.async { renameCommitted.fulfill() }
-            wait(for: [renameCommitted], timeout: 2)
-
-            XCTAssertEqual(store.session(for: session.id)?.title, "Saved across workspaces")
-            XCTAssertFalse(field.isEditable)
-            XCTAssertFalse(window.firstResponder === editor)
-            XCTAssertTrue(store.sessions(in: store.defaultWindowID).isEmpty)
-            store.activateWorkspace(originalID, in: store.defaultWindowID)
-            XCTAssertEqual(store.activeSession?.title, "Saved across workspaces")
         }
     }
 

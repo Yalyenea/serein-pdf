@@ -386,7 +386,7 @@ final class SplitViewController: NSSplitViewController {
                 guard self.pendingSidebarAnimations == 0 else { return }
                 self.tabsSidebarItem.minimumThickness = self.documentStore.appConfiguration.layout.leftSidebarMinWidth
                 self.outlineSidebarItem.minimumThickness = self.documentStore.appConfiguration.layout.rightSidebarMinWidth
-                // Workspace changes can also affect the desired outline visibility.
+                // Tab changes can also affect the desired outline visibility.
                 if self.collapseStateDiffersFromStore {
                     self.isApplyingChromeLayout = false
                     self.applyChromeLayout(syncRightSidebarMode: false, forceWidthReapply: true)
@@ -424,9 +424,10 @@ final class SplitViewController: NSSplitViewController {
 
     private func chromeLayoutState() -> ChromeLayoutState {
         let widths = documentStore.sidebarWidths(in: windowID)
+        let hasTabs = documentStore.sessionCount(in: windowID) > 0
         return ChromeLayoutState(
-            isLeftSidebarVisible: documentStore.isLeftSidebarVisible(in: windowID),
-            isRightSidebarVisible: documentStore.isRightSidebarVisible(in: windowID),
+            isLeftSidebarVisible: hasTabs && documentStore.isLeftSidebarVisible(in: windowID),
+            isRightSidebarVisible: hasTabs && documentStore.isRightSidebarVisible(in: windowID),
             leftSidebarWidth: widths.left,
             rightSidebarWidth: widths.right
         )
@@ -437,13 +438,15 @@ final class SplitViewController: NSSplitViewController {
     }
 
     private var collapseStateDiffersFromStore: Bool {
-        return tabsSidebarItem.isCollapsed == documentStore.isLeftSidebarVisible(in: windowID)
-            || outlineSidebarItem.isCollapsed == documentStore.isRightSidebarVisible(in: windowID)
+        let state = chromeLayoutState()
+        return tabsSidebarItem.isCollapsed == state.isLeftSidebarVisible
+            || outlineSidebarItem.isCollapsed == state.isRightSidebarVisible
     }
 
     private func applyCollapseStateFromStore(animated: Bool) {
-        let leftShouldCollapse = !documentStore.isLeftSidebarVisible(in: windowID)
-        let rightShouldCollapse = !documentStore.isRightSidebarVisible(in: windowID)
+        let state = chromeLayoutState()
+        let leftShouldCollapse = !state.isLeftSidebarVisible
+        let rightShouldCollapse = !state.isRightSidebarVisible
         if tabsSidebarItem.isCollapsed != leftShouldCollapse {
             if animated { tabsSidebarItem.animator().isCollapsed = leftShouldCollapse }
             else { tabsSidebarItem.isCollapsed = leftShouldCollapse }
@@ -480,15 +483,15 @@ final class SplitViewController: NSSplitViewController {
 
     private func targetSidebarWidths() -> (left: CGFloat?, right: CGFloat?)? {
         let layout = documentStore.appConfiguration.layout
-        let leftIsVisible = documentStore.isLeftSidebarVisible(in: windowID)
-        let rightIsVisible = documentStore.isRightSidebarVisible(in: windowID)
-        let preferredWidths = documentStore.sidebarWidths(in: windowID)
+        let state = chromeLayoutState()
+        let leftIsVisible = state.isLeftSidebarVisible
+        let rightIsVisible = state.isRightSidebarVisible
 
         let targetLeft = leftIsVisible
-            ? min(max(preferredWidths.left, layout.leftSidebarMinWidth), layout.leftSidebarMaxWidth)
+            ? min(max(state.leftSidebarWidth, layout.leftSidebarMinWidth), layout.leftSidebarMaxWidth)
             : nil
         let targetRight = rightIsVisible
-            ? min(max(preferredWidths.right, layout.rightSidebarMinWidth), layout.rightSidebarMaxWidth)
+            ? min(max(state.rightSidebarWidth, layout.rightSidebarMinWidth), layout.rightSidebarMaxWidth)
             : nil
         let total = splitView.bounds.width
         let dividerCount = CGFloat((leftIsVisible ? 1 : 0) + (rightIsVisible ? 1 : 0))
@@ -570,8 +573,8 @@ final class SplitViewController: NSSplitViewController {
     private func syncSidebarVisibilityFromSplitView() {
         // Only accept user-driven collapse (divider drag / double-click). Store-
         // driven chrome passes must not echo back through this path.
-        guard isApplyingChromeLayout == false,
-              isApplyingSidebarWidths == false else { return }
+        guard isApplyingChromeLayout == false, !isApplyingSidebarWidths,
+              documentStore.sessionCount(in: windowID) > 0 else { return }
 
         let leftIsVisible = tabsSidebarItem?.isCollapsed != true
         let rightIsVisible = outlineSidebarItem?.isCollapsed != true

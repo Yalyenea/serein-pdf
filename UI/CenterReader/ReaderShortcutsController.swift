@@ -17,7 +17,6 @@ final class ReaderShortcutsController {
         .navigateForward,
         .translateSelection,
         .quickOutline,
-        .showRecentWindows,
         .splitCurrentPDFRight,
         .splitCurrentPDFDown,
         .focusPaneLeft,

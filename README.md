@@ -18,7 +18,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 
 ## Features
 
-- **Tabs and spaces.** Organize PDFs into named spaces with custom icons and inline naming. Choose sidebar or titlebar tabs for each window in Settings → Layout. With vertical tabs, closing either sidebar keeps the PDF at the top of the window beneath the floating controls.
+- **Tabs and windows.** Group PDFs in separate windows and move tabs between them. Choose sidebar or titlebar tabs for each window in Settings → Layout. With vertical tabs, closing either sidebar keeps the PDF at the top of the window beneath the floating controls.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
 - **Split reading.** Press `B` or `⇧B` to choose a PDF for a new pane. Press Return to compare two parts of the current PDF, or Escape to cancel. Click a tab to focus its pane or replace the PDF in the focused pane. Pane numbers appear on tabs and beside page counts.
 - **Reading modes.** Single-page, two-page, and book layouts, continuous scrolling, and an all-pages overview.
@@ -51,7 +51,9 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Add a PDF to the right | `⌥` + click its tab |
 | Focus pane left / down / up / right | `⌃H` / `⌃J` / `⌃K` / `⌃L` |
 | Expand focused pane / restore layout | `⌘T` |
-| Switch document | `⌃Tab` |
+| Open recent documents | `⇧⌘Space` |
+| Reopen a closed tab | `⇧⌘T` |
+| Switch document in this window | `⌃Tab` |
 | Temporarily toggle light / dark | `I` |
 | Save annotations | `⌘S` |
 

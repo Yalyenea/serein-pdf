@@ -145,12 +145,12 @@ final class SidebarChromeRegressionTests: XCTestCase {
                                                             .layerMinXMaxYCorner, .layerMaxXMaxYCorner])
                 XCTAssertNil(window.toolbar)
                 XCTAssertEqual(area.maxY - window.contentLayoutRect.maxY, 32, accuracy: 1)
-                let leading = try XCTUnwrap(horizontal ? findView(identifier: "workspaceMenuButton", in: tabs) : documentSidebarButton(in: window))
+                let leading = horizontal ? nil : documentSidebarButton(in: window)
                 let close = try XCTUnwrap(window.standardWindowButton(.closeButton))
                 let red = close.convert(close.bounds, to: nil)
                 XCTAssertEqual(red.midX, area.maxY - red.midY, accuracy: 0.5)
                 XCTAssertEqual(red.midX, 18, accuracy: 0.5)
-                for control in [leading, tools, rightToggle] {
+                for control in [leading, tools, rightToggle].compactMap({ $0 }) {
                     XCTAssertEqual(control.convert(control.bounds, to: nil).midY, red.midY, accuracy: 0.5)
                 }
                 if horizontal {
@@ -725,7 +725,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertEqual(configurationPublications, 0)
     }
 
-    func testAllPDFsAndSpaceTransferToPrecomputedPositionsWithoutTakingFocus() throws {
+    func testAllPDFsTransferToPrecomputedPositionsWithoutTakingFocus() throws {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             throw XCTSkip("Tab transfer is disabled when Reduce Motion is enabled")
         }
@@ -733,12 +733,9 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let previousPolicy = activateForKeyWindowTests()
         defer { NSApp.setActivationPolicy(previousPolicy) }
         defer { controller.close() }
-        let spaceID = try XCTUnwrap(store.activeWorkspaceID(in: controller.windowID))
         for index in 1...2 {
             _ = try store.open(documentAt: TestPDFFixtures.makeLabeledPDF(named: "transfer-pdf-\(index)"))
         }
-        _ = store.createWorkspace(name: "Other", in: controller.windowID)
-        store.activateWorkspace(spaceID, in: controller.windowID)
         let window = try XCTUnwrap(controller.window)
         window.setContentSize(NSSize(width: 1200, height: 700))
         controller.showWindow(nil)
@@ -762,10 +759,8 @@ final class SidebarChromeRegressionTests: XCTestCase {
             let planned = controller.testingTabTransferTargetFrames
             let pdfIDs = Set(store.sessions(in: controller.windowID).map { "pdf:" + $0.id.uuidString })
             XCTAssertEqual(Set(planned.keys.filter { $0.hasPrefix("pdf:") }), pdfIDs)
-            XCTAssertNotNil(planned["space:" + spaceID.uuidString])
             let rendered = Set(overlay.contentView?.subviews.compactMap { $0.identifier?.rawValue } ?? [])
             XCTAssertTrue(pdfIDs.isSubset(of: rendered))
-            XCTAssertTrue(rendered.contains("space:" + spaceID.uuidString))
             settle(window, duration: 0.5)
 
             XCTAssertEqual(store.tabPresentationMode(in: controller.windowID), mode)
@@ -902,9 +897,9 @@ final class SidebarChromeRegressionTests: XCTestCase {
         }
     }
 
-    func testSwitchingToSplitSpaceDuringSidebarAnimationPreservesBothDocuments() throws {
+    func testSwitchingToSplitGroupDuringSidebarAnimationPreservesBothDocuments() throws {
         try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                      "Requires sidebar animation to exercise the overlapping Space transition")
+                      "Requires sidebar animation to exercise the overlapping group transition")
         let previousPolicy = activateForKeyWindowTests()
         defer { NSApp.setActivationPolicy(previousPolicy) }
         let store = makeIsolatedDocumentStore()
@@ -912,8 +907,6 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let original = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(
             named: "chrome-original-space", pageCount: 5
         ))
-        let originalSpace = try XCTUnwrap(store.activeWorkspaceID(in: windowID))
-        let splitSpace = try XCTUnwrap(store.createWorkspace(name: "Compare", in: windowID))
         let first = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(
             named: "chrome-split-first", pageCount: 5
         ), in: windowID)
@@ -933,7 +926,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
             )
         }
         let splitLayout = store.readerLayout(in: windowID)
-        store.activateWorkspace(originalSpace, in: windowID)
+        store.activate(sessionID: original.id, in: windowID)
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
         let window = try XCTUnwrap(controller.window)
@@ -950,7 +943,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertTrue(split.titlebarTabsController.view.isHidden)
         controller.flushPendingReadingPositions()
         let originalPosition = store.session(for: original.id)?.lastReadPosition
-        store.activateWorkspace(splitSpace, in: windowID)
+        store.activate(sessionID: first.id, in: windowID)
         XCTAssertTrue(waitForChromeLayout(in: window))
 
         XCTAssertEqual(store.readerLayout(in: windowID), splitLayout)
@@ -974,7 +967,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertEqual(restoredPosition.pointY, expectedPosition.pointY, accuracy: 0.001)
 
         // A second complete toggle verifies that the reused and newly created
-        // readers still accept geometry changes after the Space transition.
+        // readers still accept geometry changes after the group transition.
         button.performClick(nil)
         XCTAssertTrue(waitForChromeLayout(in: window))
         XCTAssertEqual(store.readerLayout(in: windowID), splitLayout)

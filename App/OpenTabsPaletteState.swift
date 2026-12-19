@@ -12,15 +12,9 @@ struct OpenTabsPaletteItem: Equatable, Sendable {
     let pageText: String
     let isActive: Bool
     let isDirty: Bool
-    let workspaceName: String?
 
-    init(
-        session: DocumentSession,
-        isActive: Bool,
-        workspaceName: String? = nil
-    ) {
+    init(session: DocumentSession, isActive: Bool) {
         self.sessionID = session.id
-        self.workspaceName = workspaceName
         self.title = session.title
         self.subtitle = session.isBlank ? L10n.text("Blank tab", "空白标签页") : session.url.path
         self.isActive = isActive

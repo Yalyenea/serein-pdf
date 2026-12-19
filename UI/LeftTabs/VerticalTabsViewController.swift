@@ -7,20 +7,8 @@ private final class TabsListDocumentView: NSView {
 private final class TabsListScrollView: NSScrollView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        return hit === documentView || hit === contentView ? self : hit
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func mouseDown(with event: NSEvent) {
-        guard event.clickCount == 1,
-              let window,
-              window.isMovable,
-              !window.styleMask.contains(.fullScreen) else {
-            super.mouseDown(with: event)
-            return
-        }
-        window.performDrag(with: event)
+        // Let the sidebar background handle dragging below the last tab.
+        return hit === documentView || hit === contentView ? nil : hit
     }
 }
 
@@ -75,16 +63,12 @@ final class VerticalTabsViewController: NSViewController {
     var onAlternateSessionActivationRequested: ((UUID) -> Void)?
     var onRevealInFinderRequested: ((UUID) -> Void)?
     var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
-    private lazy var workspaceFooter = WorkspaceSelectorView(documentStore: documentStore, windowID: windowID, style: .sidebarFooter)
+    private lazy var windowMenu = TabWindowMoveMenu(owner: self, documentStore: documentStore, windowID: windowID)
     var onWindowActivationRequested: ((UUID) -> Void)? {
-        get { workspaceFooter.onWindowActivationRequested }
-        set { workspaceFooter.onWindowActivationRequested = newValue }
+        get { windowMenu.onWindowActivationRequested }
+        set { windowMenu.onWindowActivationRequested = newValue }
     }
     private var usesWindowMaterial = false
-    private let emptyStateView = EmptyStateView(
-        title: L10n.text("No Documents Open", "尚未打开文档"),
-        detail: L10n.text("Press ⌘O to open a PDF", "按 ⌘O 打开 PDF")
-    )
     private let listStackView = NSStackView()
     private let listScrollView = TabsListScrollView()
     private let listDocumentView = TabsListDocumentView()
@@ -132,8 +116,6 @@ final class VerticalTabsViewController: NSViewController {
         container.allowsWindowDragFromBackground = true
         container.layer?.masksToBounds = true
 
-        emptyStateView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
         listStackView.orientation = .vertical
         listStackView.alignment = .leading
         listStackView.spacing = 0
@@ -157,21 +139,10 @@ final class VerticalTabsViewController: NSViewController {
             listStackView.topAnchor.constraint(equalTo: listDocumentView.topAnchor),
         ])
 
-        for view in [emptyStateView, listScrollView, workspaceFooter] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(view)
-        }
-
+        listScrollView.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(listScrollView)
         let pinned: [NSLayoutConstraint] = [
-            workspaceFooter.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            workspaceFooter.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            workspaceFooter.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8),
-
-            emptyStateView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            emptyStateView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            emptyStateView.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 4),
-
-            listScrollView.bottomAnchor.constraint(equalTo: workspaceFooter.topAnchor, constant: -10),
+            listScrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8),
             listScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 7),
             listScrollView.trailingAnchor.constraint(
                 equalTo: container.trailingAnchor, constant: -7),
@@ -208,10 +179,9 @@ final class VerticalTabsViewController: NSViewController {
 
     func presentationItems() -> [(id: String, view: NSView)] {
         guard isViewLoaded else { return [] }
-        let tabs = listStackView.arrangedSubviews
+        return listStackView.arrangedSubviews
             .compactMap { $0 as? DocumentTabItemView }
             .map { (id: "pdf:" + $0.sessionID.uuidString, view: $0 as NSView) }
-        return tabs + workspaceFooter.presentationItems()
     }
 
     func revealActiveTabForTransition() {
@@ -220,7 +190,6 @@ final class VerticalTabsViewController: NSViewController {
         needsRevealActiveTab = true
         view.needsLayout = true
         view.layoutSubtreeIfNeeded()
-        workspaceFooter.revealActiveIconForTransition()
     }
 
     func setUsesWindowMaterial(_ enabled: Bool) {
@@ -235,8 +204,6 @@ final class VerticalTabsViewController: NSViewController {
     func refreshChromeColors() {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             (view as? SidebarMaterialView)?.applySurface()
-            workspaceFooter.refreshChromeColors()
-            emptyStateView.refreshChromeColors()
             listStackView.arrangedSubviews
                 .compactMap { $0 as? DocumentTabItemView }
                 .forEach { $0.refreshChromeColors() }
@@ -256,15 +223,12 @@ final class VerticalTabsViewController: NSViewController {
     }
 
     private func applyEmptyState() {
-        let noSessions = documentStore.sessions(in: windowID).isEmpty
-        listScrollView.isHidden = noSessions
-        emptyStateView.isHidden = !noSessions
+        listScrollView.isHidden = documentStore.sessionCount(in: windowID) == 0
         view.needsLayout = true
     }
 
     private func rebuildList() {
         guard isViewLoaded else { return }
-        workspaceFooter.refresh()
         let fingerprint = TabsFingerprint.capture(from: documentStore, windowID: windowID)
         guard fingerprint != displayedTabsFingerprint else { return }
         let restoreTabFocus = listStackView.arrangedSubviews.contains {
@@ -339,11 +303,8 @@ final class VerticalTabsViewController: NSViewController {
                     guard let self else { return }
                     self.documentStore.stopContinuousReading(in: self.windowID)
                 },
-                onMoveToWorkspaceMenu: { [weak self] sessionID in
-                    self?.workspaceFooter.moveMenu(for: sessionID)
-                },
                 onMoveToWindowMenu: { [weak self] sessionID in
-                    self?.workspaceFooter.moveWindowMenu(for: sessionID)
+                    self?.windowMenu.moveWindowMenu(for: sessionID)
                 }
             )
             if itemView === editingItem {
@@ -470,9 +431,7 @@ final class VerticalTabsViewController: NSViewController {
 
 #if DEBUG
 extension VerticalTabsViewController {
-    var testingEmptyStateVisible: Bool {
-        emptyStateView.isHidden == false
-    }
+    var testingTabListHidden: Bool { listScrollView.isHidden }
 
     var testingIsSelectedTabEditing: Bool {
         selectedTabItemView()?.testingIsEditing == true

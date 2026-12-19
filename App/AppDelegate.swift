@@ -47,12 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var commandPaletteController: CommandPaletteController?
     private var recentFilesPaletteController: RecentFilesPaletteController?
     private var recentFilesPaletteWindowID: UUID?
-    private var recentWindowsPaletteController: RecentWindowsPaletteController?
-    private var recentWindowsPaletteWindowID: UUID?
     private var libraryPaletteController: PDFLibraryPaletteController?
     private var openTabsPaletteController: OpenTabsPaletteController?
     private var openTabsPaletteWindowID: UUID?
-    private var openTabsPaletteEntries: [WorkspaceDocumentEntry] = []
     private var sharingServicePicker: NSSharingServicePicker?
     private var temporaryShareDirectories: [URL] = []
     private var displayedRecentDocumentURLs: [URL]?
@@ -295,7 +292,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func applicationDidResignActive(_ notification: Notification) {
         commandPaletteController?.dismiss(restoreParent: false)
         recentFilesPaletteController?.close()
-        recentWindowsPaletteController?.close()
         libraryPaletteController?.close()
         closeOpenTabsPalette()
     }
@@ -490,8 +486,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .closeCurrentWindow: { [weak self] in self?.closeCurrentWindow(nil) },
             .previousTab: { [weak self] in self?.activatePreviousTab(nil) },
             .nextTab: { [weak self] in self?.activateNextTab(nil) },
-            .previousWorkspace: { [weak self] in self?.activatePreviousWorkspace(nil) },
-            .nextWorkspace: { [weak self] in self?.activateNextWorkspace(nil) },
             .showAllTabs: { [weak self] in self?.showAllTabs(nil) },
             .toggleContinuousReading: { [weak self] in self?.toggleContinuousReading(nil) },
             .fitHeight: { [weak self] in self?.fitReaderToHeight(nil) },
@@ -519,7 +513,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .findPreviousMatch: { [weak self] in self?.findPreviousMatchAction(nil) },
             .gotoPage: { [weak self] in self?.showGotoPageDialog(nil) },
             .showRecentFilesPalette: { [weak self] in self?.showRecentFilesPalette(nil) },
-            .showRecentWindows: { [weak self] in self?.showRecentWindows(nil) },
             .translateSelection: { [weak self] in self?.translateSelection(nil) },
             .quickOutline: { [weak self] in self?.showQuickOutline(nil) },
             .splitCurrentPDFRight: { [weak self] in self?.splitCurrentPDFRight(nil) },
@@ -545,10 +538,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         ]
         for command in ShortcutCommand.allCases where command.annotationMarkupType != nil {
             map[command] = { [weak self] in self?.applyAnnotationCommand(command) }
-        }
-        for command in ShortcutCommand.workspaceIndexCommands {
-            guard let index = command.workspaceIndex else { continue }
-            map[command] = { [weak self] in self?.activateWorkspace(at: index) }
         }
         cachedShortcutHandlerMap = map
         return map
@@ -980,23 +969,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func buildTabsMenuItem() -> NSMenuItem {
         let tabsMenuItem = NSMenuItem(title: L10n.text("Tabs", "标签页"), action: nil, keyEquivalent: "")
         let tabsMenu = managedMenu(title: L10n.text("Tabs", "标签页"))
-        let workspaceItem = NSMenuItem(title: L10n.text("Spaces", "空间"), action: nil, keyEquivalent: "")
-        let workspaceMenu = managedMenu(title: workspaceItem.title)
-        workspaceMenu.items = [
-            makeConfiguredMenuItem(title: ShortcutCommand.previousWorkspace.menuTitle,
-                                   command: .previousWorkspace, action: #selector(activatePreviousWorkspace(_:))),
-            makeConfiguredMenuItem(title: ShortcutCommand.nextWorkspace.menuTitle,
-                                   command: .nextWorkspace, action: #selector(activateNextWorkspace(_:))),
-            .separator(),
-        ] + ShortcutCommand.workspaceIndexCommands.map { command in
-            makeConfiguredMenuItem(title: command.menuTitle, command: command,
-                                   action: #selector(activateNumberedWorkspace(_:)))
-        }
-        workspaceItem.submenu = workspaceMenu
-
         tabsMenu.items = [
-            workspaceItem,
-            .separator(),
             makeConfiguredMenuItem(
                 title: L10n.text("Previous Tab", "上一个标签页"),
                 command: .previousTab,
@@ -1012,8 +985,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 command: .showAllTabs,
                 action: #selector(showAllTabs(_:))
             ),
-            makeConfiguredMenuItem(title: ShortcutCommand.showRecentWindows.menuTitle,
-                                   command: .showRecentWindows, action: #selector(showRecentWindows(_:))),
             makeConfiguredMenuItem(
                 title: ShortcutCommand.toggleContinuousReading.menuTitle,
                 command: .toggleContinuousReading,
@@ -1454,33 +1425,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func activatePreviousWorkspace(_ sender: Any?) {
-        guard let controller = mainWindowController else { return }
-        controller.flushPendingReadingPositions()
-        documentStore.activateAdjacentWorkspace(direction: -1, in: controller.windowID)
-    }
-
-    @objc
-    private func activateNextWorkspace(_ sender: Any?) {
-        guard let controller = mainWindowController else { return }
-        controller.flushPendingReadingPositions()
-        documentStore.activateAdjacentWorkspace(direction: 1, in: controller.windowID)
-    }
-
-    @objc
-    private func activateNumberedWorkspace(_ sender: NSMenuItem) {
-        guard let command = sender.representedObject as? ShortcutCommand,
-              let index = command.workspaceIndex else { return }
-        activateWorkspace(at: index)
-    }
-
-    private func activateWorkspace(at index: Int) {
-        guard let controller = mainWindowController else { return }
-        controller.flushPendingReadingPositions()
-        documentStore.activateWorkspace(at: index, in: controller.windowID)
-    }
-
-    @objc
     private func useSidebarTabs(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
         controller.chooseTabPresentationMode(.verticalSidebar)
@@ -1656,7 +1600,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 default:
                     command.menuTitle
                 }
-                return (command, command.workspaceIndex != nil ? item.title : title)
+                return (command, title)
             }
         }
     }
@@ -1744,17 +1688,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard let controller = mainWindowController else { return }
         let entries = documentStore.recentDocumentEntries(in: controller.windowID)
         guard entries.isEmpty == false else { return }
-        openTabsPaletteEntries = entries
         openTabsPaletteWindowID = controller.windowID
 
         if openTabsPaletteController == nil {
             openTabsPaletteController = OpenTabsPaletteController { [weak self] sessionID, layout in
-                guard let self,
-                      let windowID = self.openTabsPaletteWindowID,
-                      let entry = self.openTabsPaletteEntries.first(where: { $0.session.id == sessionID }) else { return }
+                guard let self, let windowID = self.openTabsPaletteWindowID,
+                      self.documentStore.sessions(in: windowID).contains(where: { $0.id == sessionID }) else { return }
                 guard let layout else {
-                    do { try self.mainWindowControllers[windowID]?.activateDocumentEntry(entry) }
-                    catch { NSApp.presentError(error) }
+                    self.mainWindowControllers[windowID]?.activateDocumentEntry(sessionID)
                     return
                 }
                 _ = self.mainWindowControllers[windowID]?.splitCurrentPDF(layout: layout, sessionID: sessionID)
@@ -1766,7 +1707,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         configurePaletteSplitShortcuts()
         openTabsPaletteController?.show(
             items: entries.map {
-                OpenTabsPaletteItem(session: $0.session, isActive: $0.session.id == activeID, workspaceName: $0.workspaceName)
+                OpenTabsPaletteItem(session: $0, isActive: $0.id == activeID)
             },
             activationMode: heldControl ? .heldControl(reverse: reverse) : .explicitSelection,
             relativeTo: controller.window
@@ -1776,59 +1717,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func closeOpenTabsPalette() {
         openTabsPaletteController?.close()
         openTabsPaletteWindowID = nil
-        openTabsPaletteEntries = []
-    }
-
-    @objc
-    private func showRecentWindows(_ sender: Any?) {
-        commandPaletteController?.dismiss(restoreParent: false)
-        recentWindowsPaletteWindowID = mainWindowController?.windowID
-        if recentWindowsPaletteController == nil {
-            recentWindowsPaletteController = RecentWindowsPaletteController(
-                onActivateWindow: { [weak self] windowID in
-                    guard let self else { return }
-                    self.documentStore.reopenWindow(id: windowID)
-                    self.bringWindowToFront(windowID)
-                },
-                onSplitWindow: { [weak self] sourceWindowID, layout in
-                    guard let self,
-                          let targetID = self.recentWindowsPaletteWindowID,
-                          let target = self.mainWindowControllers[targetID],
-                          let sourceSessionID = self.documentStore.activeSessionID(in: sourceWindowID) else { return }
-                    self.mainWindowControllers[sourceWindowID]?.flushPendingReadingPositions()
-                    _ = target.splitCurrentPDF(layout: layout, sessionID: sourceSessionID)
-                    self.bringWindowToFront(targetID)
-                }
-            )
-        }
-        var seen: Set<UUID> = []
-        let orderedIDs = NSApp.orderedWindows.compactMap { controller(for: $0)?.windowID }
-            + documentStore.windowIDs()
-            + documentStore.closedWindowWorkspaces().reversed().map(\.id)
-        let items = orderedIDs.filter { seen.insert($0).inserted }.compactMap { windowID -> RecentWindowsPaletteItem? in
-            guard let window = documentStore.windowWorkspace(for: windowID) else { return nil }
-            let session = documentStore.activeSession(in: windowID)
-            let workspaceName = documentStore.workspaces(in: windowID)
-                .first { $0.id == documentStore.activeWorkspaceID(in: windowID) }?.name ?? L10n.text("Space", "空间")
-            let isClosed = !documentStore.windowIDs().contains(windowID)
-            return RecentWindowsPaletteItem(
-                windowID: windowID,
-                title: session?.title ?? workspaceName,
-                documentSummary: "\(workspaceName) · " + L10n.text("\(window.sessionIDs.count) \(window.sessionIDs.count == 1 ? "tab" : "tabs")", "\(window.sessionIDs.count) 个标签页") + (isClosed ? L10n.text(" · Closed", " · 已关闭") : ""),
-                canSplit: session?.isBlank == false && recentWindowsPaletteWindowID != nil
-            )
-        }
-        configurePaletteSplitShortcuts()
-        recentWindowsPaletteController?.show(
-            with: items, currentWindowID: recentWindowsPaletteWindowID, relativeTo: mainWindowController?.window
-        )
     }
 
     private func configurePaletteSplitShortcuts() {
         let right = appConfiguration.shortcuts.bindings[.paletteSplitRight]
         let down = appConfiguration.shortcuts.bindings[.paletteSplitDown]
         recentFilesPaletteController?.configureSplitShortcuts(right: right, down: down)
-        recentWindowsPaletteController?.configureSplitShortcuts(right: right, down: down)
         openTabsPaletteController?.configureSplitShortcuts(right: right, down: down)
     }
 
@@ -2824,7 +2718,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // Palettes are created on demand and keep localized headings and placeholders.
         commandPaletteController = nil
         recentFilesPaletteController = nil
-        recentWindowsPaletteController = nil
         libraryPaletteController = nil
         openTabsPaletteController = nil
         mainWindowControllers.values.forEach { $0.refreshLanguage() }
@@ -2846,7 +2739,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         recentFilesPaletteController?.refreshChromeColors()
         libraryPaletteController?.refreshChromeColors()
         openTabsPaletteController?.refreshChromeColors()
-        recentWindowsPaletteController?.refreshChromeColors()
     }
 
     private func refreshThemeChromeIfFollowingSystem() {
@@ -2859,7 +2751,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         recentFilesPaletteController?.refreshChromeColors()
         libraryPaletteController?.refreshChromeColors()
         openTabsPaletteController?.refreshChromeColors()
-        recentWindowsPaletteController?.refreshChromeColors()
     }
 
     private func refreshMenuShortcuts() {
@@ -3181,8 +3072,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return documentStore.recentDocumentURLs.isEmpty == false
         case #selector(showAllTabs(_:)):
             return windowID.map { documentStore.recentDocumentEntries(in: $0).isEmpty == false } == true
-        case #selector(showRecentWindows(_:)):
-            return canUseReaderShortcuts && (!documentStore.windowIDs().isEmpty || !documentStore.closedWindowWorkspaces().isEmpty)
         case #selector(translateSelection(_:)):
             return canUseReaderShortcuts && controller?.selectedReaderText != nil
         case #selector(showQuickOutline(_:)), #selector(splitCurrentPDFRight(_:)), #selector(splitCurrentPDFDown(_:)):
@@ -3240,21 +3129,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return NSApp.keyWindow != nil || controller != nil
         case #selector(activatePreviousTab(_:)), #selector(activateNextTab(_:)):
             return windowID.map { documentStore.sessionCount(in: $0) > 1 } == true
-        case #selector(activatePreviousWorkspace(_:)), #selector(activateNextWorkspace(_:)):
-            return windowID.map { documentStore.workspaces(in: $0).count > 1 } == true
-        case #selector(activateNumberedWorkspace(_:)):
-            menuItem.state = .off
-            guard let windowID, let command = menuItem.representedObject as? ShortcutCommand,
-                  let index = command.workspaceIndex else { return false }
-            let workspaces = documentStore.workspaces(in: windowID)
-            guard workspaces.indices.contains(index - 1) else {
-                menuItem.title = command.menuTitle
-                return false
-            }
-            let workspace = workspaces[index - 1]
-            menuItem.title = "\(index). \(workspace.name)"
-            menuItem.state = documentStore.activeWorkspaceID(in: windowID) == workspace.id ? .on : .off
-            return true
         case #selector(fitReaderToWidth(_:)):
             menuItem.state = activePDFSession?.scaleMode == .fitWidth ? .on : .off
             return activePDFSession != nil

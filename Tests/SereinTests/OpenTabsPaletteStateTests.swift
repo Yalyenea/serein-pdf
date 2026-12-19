@@ -55,12 +55,11 @@ final class OpenTabsPaletteStateTests: XCTestCase {
     func testHeldControlUsesProvidedMRUOrderAndStartsAtPreviousDocument() {
         let sessions = (0..<3).map { makeSession(title: "PDF \($0)", path: "/tmp/\($0).pdf") }
         let items = sessions.enumerated().map {
-            OpenTabsPaletteItem(session: $0.element, isActive: $0.offset == 0, workspaceName: "Space \($0.offset)")
+            OpenTabsPaletteItem(session: $0.element, isActive: $0.offset == 0)
         }
         var state = OpenTabsPaletteState()
         state.replaceItems(items, activationMode: .heldControl(reverse: false))
         XCTAssertEqual(state.highlightedItem?.sessionID, sessions[1].id)
-        XCTAssertEqual(state.highlightedItem?.workspaceName, "Space 1")
         XCTAssertEqual(state.items, items)
         state.replaceItems(items, activationMode: .heldControl(reverse: true))
         XCTAssertEqual(state.highlightedItem?.sessionID, sessions[2].id)

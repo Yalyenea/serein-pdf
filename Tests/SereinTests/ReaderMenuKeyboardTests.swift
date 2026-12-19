@@ -139,29 +139,6 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         if let failure { throw failure }
     }
 
-    func testWorkspaceMenuShortcutsSwitchEmptyWorkspacesInBothTabModes() throws {
-        guard ProcessInfo.processInfo.environment["SEREIN_KEYBOARD_TEST_CHILD"] == "1" else {
-            try runInIsolatedApplication(testName: "testWorkspaceMenuShortcutsSwitchEmptyWorkspacesInBothTabModes")
-            return
-        }
-        _ = NSApplication.shared
-        let previousPolicy = NSApp.activationPolicy()
-        NSApp.setActivationPolicy(.accessory)
-        TestActivation.forceFrontmost()
-        defer { NSApp.setActivationPolicy(previousPolicy) }
-        var failure: Error?
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            do { try self.exerciseWorkspaceKeyboardNavigation() }
-            catch { failure = error }
-            NSApp.stop(nil)
-            NSApp.postEvent(NSEvent.otherEvent(with: .applicationDefined, location: .zero,
-                modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                subtype: 0, data1: 0, data2: 0)!, atStart: false)
-        }
-        NSApp.run()
-        if let failure { throw failure }
-    }
-
     private func runInIsolatedApplication(testName: String = "testAuxiliaryEditorsKeepControlBindingsWithSplitReaderOpen") throws {
         // NSApplication's launch and activation lifecycle cannot be reset between tests.
         let process = Process()
@@ -180,92 +157,6 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0, result)
         XCTAssertTrue(result.contains("Executed 1 test"), result)
-    }
-
-    private func exerciseWorkspaceKeyboardNavigation() throws {
-        let previousMenu = NSApp.mainMenu
-        let previousWindowsMenu = NSApp.windowsMenu
-        let store = makeIsolatedDocumentStore()
-        let controller = MainWindowController(documentStore: store)
-        let window = try XCTUnwrap(controller.window)
-        let delegate = AppDelegate()
-        defer {
-            NotificationCenter.default.removeObserver(delegate)
-            controller.close()
-            NSApp.mainMenu = previousMenu
-            NSApp.windowsMenu = previousWindowsMenu
-        }
-        window.setContentSize(NSSize(width: 1300, height: 800))
-        controller.showWindow(nil)
-        window.makeKeyAndOrderFront(nil)
-        TestActivation.forceFrontmost()
-        settle(window)
-        delegate.installMenuForTesting(documentStore: store, controllers: [controller])
-        let menu = try XCTUnwrap(NSApp.mainMenu)
-        let previousItem = try XCTUnwrap(find(.previousWorkspace, in: menu))
-        let nextItem = try XCTUnwrap(find(.nextWorkspace, in: menu))
-        let ninthItem = try XCTUnwrap(find(.workspace9, in: menu))
-        XCTAssertFalse(delegate.validateMenuItem(previousItem))
-        XCTAssertFalse(delegate.validateMenuItem(nextItem))
-        XCTAssertFalse(delegate.validateMenuItem(ninthItem))
-
-        let url = try TestPDFFixtures.makeLabeledPDF(named: "workspace-menu-keys",
-            pageSizes: Array(repeating: NSSize(width: 612, height: 792), count: 8))
-        _ = try store.open(documentAt: url, in: controller.windowID)
-        // Keep enough reader width for two panes on smaller CI displays.
-        store.setLeftSidebarVisible(false, in: controller.windowID)
-        store.setRightSidebarVisible(false, in: controller.windowID)
-        settle(window)
-        XCTAssertTrue(controller.splitCurrentPDF(layout: .sideBySide))
-        settle(window)
-        let originalID = try XCTUnwrap(store.activeWorkspaceID(in: controller.windowID))
-        let cloneID = try XCTUnwrap(store.activeSessionID(in: controller.windowID))
-        let clonePane = store.focusedPane(in: controller.windowID)
-        let layout = try XCTUnwrap(store.readerLayout(in: controller.windowID))
-        var workspaceIDs = [originalID]
-        for number in 2...9 {
-            workspaceIDs.append(try XCTUnwrap(store.createWorkspace(name: "Space \(number)", in: controller.windowID)))
-        }
-
-        for presentation in [TabPresentationMode.verticalSidebar, .horizontalTitlebar] {
-            store.setTabPresentationMode(presentation, in: controller.windowID)
-            store.activateWorkspace(originalID, in: controller.windowID)
-            settle(window)
-            XCTAssertTrue(delegate.validateMenuItem(previousItem))
-            XCTAssertTrue(delegate.validateMenuItem(nextItem))
-            XCTAssertTrue(delegate.validateMenuItem(ninthItem))
-            XCTAssertEqual(ninthItem.title, "9. Space 9")
-            XCTAssertEqual(nextItem.keyEquivalent, "\u{F703}")
-            XCTAssertEqual(nextItem.keyEquivalentModifierMask, [.command, .option])
-            XCTAssertEqual(ninthItem.keyEquivalent, "9")
-            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
-            let reader = try XCTUnwrap(split.readerWorkspaceViewController.readerViewController(for: clonePane))
-            let pendingPosition = ReadingPosition(pageIndex: 5, point: NSPoint(x: 29, y: 105))
-            reader.testingScheduleReadingPositionWriteback(pendingPosition, for: cloneID)
-            XCTAssertTrue(reader.testingHasPendingReadingPositionWriteback)
-
-            NSApp.sendEvent(makeKeyEvent(characters: "\u{F703}", keyCode: 124,
-                                        modifierFlags: [.command, .option], window: window))
-            XCTAssertEqual(store.activeWorkspaceID(in: controller.windowID), workspaceIDs[1])
-            XCTAssertTrue(store.sessions(in: controller.windowID).isEmpty)
-            XCTAssertEqual(store.session(for: cloneID)?.lastReadPosition, pendingPosition)
-            NSApp.sendEvent(makeKeyEvent(characters: "9", keyCode: 25,
-                                        modifierFlags: [.command, .option], window: window))
-            XCTAssertEqual(store.activeWorkspaceID(in: controller.windowID), workspaceIDs[8])
-            XCTAssertTrue(delegate.validateMenuItem(ninthItem))
-            XCTAssertEqual(ninthItem.state, .on)
-            NSApp.sendEvent(makeKeyEvent(characters: "\u{F703}", keyCode: 124,
-                                        modifierFlags: [.command, .option], window: window))
-            XCTAssertEqual(store.activeWorkspaceID(in: controller.windowID), originalID)
-            XCTAssertEqual(store.readerLayout(in: controller.windowID), layout)
-            XCTAssertEqual(store.focusedPane(in: controller.windowID), clonePane)
-            NSApp.sendEvent(makeKeyEvent(characters: "\u{F702}", keyCode: 123,
-                                        modifierFlags: [.command, .option], window: window))
-            XCTAssertEqual(store.activeWorkspaceID(in: controller.windowID), workspaceIDs[8])
-            NSApp.sendEvent(makeKeyEvent(characters: "1", keyCode: 18,
-                                        modifierFlags: [.command, .option], window: window))
-            XCTAssertEqual(store.activeWorkspaceID(in: controller.windowID), originalID)
-        }
     }
 
     private func exerciseAuxiliaryEditors() throws {
@@ -336,28 +227,6 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         sheet.orderOut(nil)
         readerWindow.makeKeyAndOrderFront(nil)
         XCTAssertTrue(focusItems.allSatisfy(\.isEnabled))
-
-        store.setTabPresentationMode(.horizontalTitlebar)
-        settle(readerWindow)
-        let split = try XCTUnwrap(readerWindow.contentViewController as? SplitViewController)
-        let selector = try XCTUnwrap(findView(identifier: "workspaceSelector", in: split.titlebarTabsController.view) as? WorkspaceSelectorView)
-        selector.testingShowPicker()
-        let picker = selector.testingPicker
-        let spaceID = try XCTUnwrap(store.activeWorkspaceID(in: reader.windowID))
-        picker.beginRenaming(spaceID)
-        settle(picker.testingPanel)
-        let field = try XCTUnwrap(picker.activeNameField)
-        let spaceEditor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-        try assertNativeControlEditing(spaceEditor, in: picker.testingPanel, focusItems: focusItems)
-        XCTAssertEqual(store.focusedPane(in: reader.windowID), focus)
-        NSApp.sendEvent(makeKeyEvent(characters: "\r", keyCode: 36, window: picker.testingPanel))
-        XCTAssertEqual(store.workspaces(in: reader.windowID).first?.name, "ab")
-        XCTAssertNil(picker.activeNameField)
-        picker.beginRenaming(spaceID)
-        picker.activeNameField?.stringValue = "Discard"
-        NSApp.sendEvent(makeKeyEvent(characters: "\u{1B}", keyCode: 53, window: picker.testingPanel))
-        XCTAssertEqual(store.workspaces(in: reader.windowID).first?.name, "ab")
-        picker.dismiss()
     }
 
     private func assertNativeControlEditing(_ editor: NSTextView, in window: NSWindow,

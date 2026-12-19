@@ -1,6 +1,6 @@
 # PDF Reader for macOS
 
-面向 macOS 的极简 PDF 阅读器。左侧文档 tabs(可切换到标题栏水平 tabs),右侧 Outline / Pages / Search / Annotations,中间沉浸式阅读区(支持具名工作区、嵌套分屏与多窗口)。风格:极简、扁平、紧凑。
+面向 macOS 的极简 PDF 阅读器。左侧文档 tabs(可切换到标题栏水平 tabs),右侧 Outline / Pages / Search / Annotations,中间沉浸式阅读区(支持嵌套分屏与多窗口)。风格:极简、扁平、紧凑。
 
 ## 1. 产品原则
 
@@ -17,7 +17,7 @@
 
 文档管理 / 空白标签页 / PDF 库文件夹 / 阅读(单页·双页·书籍、适应宽度、缩放、翻页、鼠标跟随聚焦)/ PDF 外部编译热重载 / 多 PDF 连续阅读 / 当前 PDF 路径复制 / 当前页复制为图片 / 选区文字、当前页图片与当前 PDF 发送到 Codex / `serein://open?file=…` 本地 PDF 深链 / Reveal in Finder / Open With 系统阅读器 / Outline / Search / 会话恢复 / 当前文档与跨打开文档搜索 / 文本高亮、下划线与删除线 / 批注评论 / 删除批注 / 手动 & 自动保存 / 批注导出(Markdown / Plain / JSON) / 系统 Share / Clean Copy 导出 / 深色主题 / 反色夜间 / 配置化快捷键 / 设置窗口 / 侧栏独立显隐 / 全览 grid / show all tabs / 历史前进后退 / 重开最近关闭 / find bar / 跳转页 / Vim 翻页 / 批注撤销(50 步) / 同窗分屏 / 多窗口恢复 / macOS 原生绿灯窗口管理。
 
-具名工作区与完整分屏恢复 / 有界多页链接预览 / Apple 选区翻译与译文注释 / 目录位置跟随与快速搜索 / 跨工作区 MRU 切换 / 最近窗口与定向分屏 / 每区页码与就地跳页。Apple 翻译要求 macOS 15+，应用最低版本仍为 macOS 14；论文页内双栏阅读模式（需求 72）暂缓。
+多窗口与完整分屏恢复 / 有界多页链接预览 / Apple 选区翻译与译文注释 / 目录位置跟随与快速搜索 / 窗口内 MRU 切换 / 定向分屏 / 每区页码与就地跳页。Apple 翻译要求 macOS 15+，应用最低版本仍为 macOS 14；论文页内双栏阅读模式（需求 72）暂缓。
 
 ### 2.2 V1 明确不做
 
@@ -62,7 +62,7 @@ flowchart LR
     G --> H
     H --> I["DocumentSession"]
     H --> J["WindowWorkspace"]
-    J --> J1["NamedWorkspace + ReaderLayoutGroup"]
+    J --> J1["ReaderLayoutGroup"]
     E1 --> K["PDFView / lazy PDFDocument"]
     E1 --> L["HighlightService + Undo"]
     E1 --> M["ThemeManager"]
@@ -76,14 +76,13 @@ flowchart LR
 | 决策 | 结论 |
 |---|---|
 | 多文档管理 | `DocumentStore` 持有多个 `DocumentSession` |
-| 多窗口管理 | 单 `DocumentStore` 持有多个 `WindowWorkspace`;每窗拥有一组具名工作区,各自保存 tab、搜索与阅读布局;关闭窗口保留工作区组,按关闭顺序排列并跨重启保留;最近窗口默认选中最近的其他窗口;支持合并窗口与跨窗移动 PDF |
-| 工作区入口 | 界面统一称为 Space，两种 tab 形态共用 `DocumentStore` 工作区模型；垂直模式底部图标单击切换、右键打开与标题栏相同的 196pt 浮层，右键不切换当前 Space，`+` 原地新建；水平模式保留三个方框组合图标入口，不显示名称或箭头；浮层内双击名称改名，Enter / 点击外部提交，Esc 取消，点击行首图标选择 16 种符号或首字，图标随工作区保存；方向键选择、Enter 切换、F2 改名、Delete 删除选中的 Space，保留最后一个；删除前对未在其他打开窗口 / 工作区共享的 dirty PDF 提示保存 / 取消 / 丢弃；tab 右键可移动 PDF 到同窗其他 Space；空工作区保留入口，浮层与编辑器随主题实时刷新 |
+| 多窗口管理 | 每个窗口独立维护标签、搜索、分屏和阅读位置，支持合并窗口与跨窗口移动 PDF。退出时保存仍打开的窗口。关闭其他窗口时释放不再使用的文档，不保存窗口历史。 |
 | tab 展示 | 每个窗口分别保存标签方向和侧栏显隐。垂直模式可隐藏左栏，水平模式只在标题栏显示标签。右栏始终独立开关。 |
 | 中栏承载 | `ReaderWorkspaceViewController` 按稳定 pane ID 管理动态 Reader,以 `NSSplitView` + `ReaderSplitHostView` 递归呈现分屏树 |
 | 目录来源 | 右栏或浮动目录需要时才从 `PDFDocument.outlineRoot` 抽取 `OutlineNode` |
 | 搜索预览 | find bar 只负责输入 / scope / 大小写 / 全词 / 导航,所有 preview 与命中列表都放右栏；搜索条仅显示时约束为阅读区宽度，隐藏时不参与阅读区最小宽度计算 |
-| 搜索范围 | `This Document` / `All Open`;`All Open` 覆盖当前工作区的公开 PDF tabs,跨文档命中点击先切 session 再跳转；结果以窗口级 `SearchSnapshot` 显式重建，读取不触发 PDF IO |
-| 多 PDF 连续阅读 | 工作区内连续组保存有序 session IDs;不合成虚拟 PDF,只在页边界切换到组内相邻 PDF |
+| 搜索范围 | `This Document` / `All Open`;`All Open` 覆盖当前窗口的公开 PDF tabs,跨文档命中点击先切 session 再跳转；结果以窗口级 `SearchSnapshot` 显式重建，读取不触发 PDF IO |
+| 多 PDF 连续阅读 | 窗口内连续组保存有序 session IDs;不合成虚拟 PDF,只在页边界切换到组内相邻 PDF |
 | PDF 热重载 | `DocumentStore` 通过文件 / 目录事件监听已打开 PDF,空闲时不轮询;原地写入只检查对应文件,原子替换及目录重建后重新绑定监听;只重载 clean sessions,优先恢复 PDFView 实时页码;dirty 批注会话保持内存状态 |
 | PDF 库 | 配置保存库文件夹路径;首次打开库时递归扫描 PDF,建立轻量 root / folder / search 索引并缓存,用轻量搜索面板打开目标文件 |
 | 批注存储 | Serein 多行 highlight / underline / strikeout 仅以 UUID `userName` 组成 group,共享评论仅写入首条批注的标准 `/Contents`,显示一个评论图标;打开旧文件时合并组内相同评论,保留不同内容及外部批注;外部 PDF 批注按 `/NM` 独立识别,避免同作者批注误合并;dirty 后 `Cmd+S` 或自动保存策略触发时写回源 PDF |
@@ -93,13 +92,13 @@ flowchart LR
 | 系统文档集成 | 成功打开真实 PDF 后同步 `NSDocumentController` recent documents;Dock 菜单提供新窗口 / 打开…入口,最近文档由系统自动追加;主窗口 `representedURL` / `representedFilename` 跟随当前 active PDF;`serein://open?file=<encoded file URL>` 仅接收单个本地可读 PDF 并复用同一打开管线 |
 | Codex 交接 | `Ctrl+Cmd+C` 按上下文发送:有选区时通过 `codex://new?prompt=…` 预填新任务,无选区时导出当前页临时 PNG;`Ctrl+Cmd+Shift+C` 使用原 PDF;文件通过 macOS 打开事件交给 `com.openai.codex`;Settings 可关闭整个集成;不传 workspace `path`,Codex 客户端可能自行把文件父目录作为 workspace |
 | 外部应用 | `Reveal in Finder` 与 `Open With` 保持独立;File 菜单和两种 tab 右键菜单按系统适配顺序动态列出已安装 PDF 应用,对 dirty PDF 先执行保存确认 |
-| 重复打开 | 普通打开复用当前工作区已有 PDF tab;同一文件可出现在其他工作区 / 窗口,阅读状态独立、底层 PDF 与批注共享;最近入口分屏保留来源窗口 |
+| 重复打开 | 同一窗口复用已有 PDF 标签。不同窗口可打开同一文件，阅读状态独立，底层 PDF 与批注共享。 |
 | 自动保存 | 默认 `10 min`,可设 `never` |
-| 分屏恢复 | 新窗口空白;工作区切换和应用重启恢复布局树、各节点方向 / 比例、焦点及各区阅读状态;临时放大不改变保存的布局 |
+| 分屏恢复 | 新窗口空白;应用重启时恢复布局树、各节点方向 / 比例、焦点及各区阅读状态;临时放大不改变保存的布局 |
 | 分屏方向 | `ReaderLayoutNode` 可递归组合左右 `sideBySide` / 上下 `stacked`,支持四宫格及更多阅读区;新增后每区至少 320 × 160 pt,不设固定屏数上限 |
 | 分屏组 | 分屏时单击 PDF 标签，已显示的文档聚焦对应窗格，其他文档替换焦点窗格。同一 PDF 占多个窗格时优先保留当前焦点。单屏时仍可通过标签恢复已有分屏组。Option 单击标签始终新增阅读区 |
-| 同 PDF 对比 | 每个 pane 使用独立阅读 session,共享源 PDF、批注与撤销,独立页码 / 缩放;内部阅读 session 随布局持久化,通过所属公开 tab 出现在 MRU 与文档切换中;从列表分屏时继承源工作区最近阅读组内该 PDF 的焦点阅读区或首个对应阅读区,显式指定的阅读区与链接位置优先 |
-| 状态持有 | 各阅读 session 保存页码 / 缩放 / Lock,同文件共享文档 owner 的 dirty / undo;搜索结果是窗口级 `SearchSnapshot`;live `PDFDocument` 由 `DocumentStore` 小容量 LRU 按需持有;窗口 chrome 在 `WindowWorkspace`,tab 与分屏组在 `NamedWorkspace` |
+| 同 PDF 对比 | 每个 pane 使用独立阅读 session,共享源 PDF、批注与撤销,独立页码 / 缩放;内部阅读 session 随布局持久化,通过所属公开 tab 出现在 MRU 与文档切换中;从列表分屏时继承源窗口最近阅读组内该 PDF 的焦点阅读区或首个对应阅读区,显式指定的阅读区与链接位置优先 |
+| 状态持有 | 各阅读 session 保存页码 / 缩放 / Lock,同文件共享文档 owner 的 dirty / undo;搜索结果是窗口级 `SearchSnapshot`;live `PDFDocument` 由 `DocumentStore` 小容量 LRU 按需持有;窗口、标签和分屏组状态保存在 `WindowWorkspace` |
 | 阅读聚焦 | `ReadingFocusOverlayView` 只绘制一个 even-odd 圆角镂空遮罩与轻量边缘阴影,不接管 PDF hit-test;默认宽高来自 config,`Option+F` 只覆盖当前窗口并同步所有 pane |
 | 选区翻译 | `T` 打开 Apple 翻译窗口,自动识别中英文并互译，支持反转方向；英文单词显示系统词典摘要，音标位于发音按钮左侧，支持带编号、前置词性与返回单词原形的词条；词性和释义共用基线且不单独滚动，长句译文可滚动;结果绑定原 PDF / 原选区,点击写入新建粉色高亮与译文评论,同一结果只写一次,保留已有批注并沿用撤销 / 保存 |
 | 目录跟随 | 侧栏与浮动目录共用 `OutlineLocationResolver`,按焦点阅读区顶部的页码与页内坐标确定章节;展开祖先并最小滚动保持可见,手动浏览 / 搜索时暂停 |
@@ -108,18 +107,15 @@ flowchart LR
 | 演示工具 | 演示模式提供指针、临时笔与激光;墨迹按 PDF 页坐标保存在当前阅读区,翻页保留并随页面定位,各窗口独立,退出演示或切换文档时清空,不写入 PDF;底部工具栏可固定或自动隐藏 |
 | 全览性能 | `OverviewGridView` 缩略图只按可视区 ± 一屏懒栅格化(离主线程、2 并发、像素长边上限 1200);`NSCache` 按字节成本回收,远端页释放位图,退出全览立即清空并取消排队任务、释放其 PDF 和结果;缩放 / resize 只重渲可视区,滚回近访页走缓存不重渲;右栏 Pages 仅在面板可见时绑定 PDFView |
 | 书籍阅读 | 新增 `book` / `bookContinuous`,与既有 `twoUp` / `twoUpContinuous` 并存;两个书籍状态复用横向 `PDFView.twoUp + displaysAsBook` 布局,封面单页,后续按左右 spread 配对;封面与末尾孤页保留空槽以稳定页面尺寸;Fit Width 按实际页面框与固定安全边距同时约束宽高,手动缩小后只要完整可见也保持双轴居中;Continuous Turn 允许持续手势逐 spread 翻页 |
-| 空窗策略 | 无 session 时右栏(outline pane)自动折叠,中栏独占窗口;首开文档自动恢复右栏,除非空窗期间用户显式切换过可见性(显式操作让位) |
-| 右栏无文档态 | 无文档(无 session 或空白 tab)时隐藏模式按钮与各模式面板,只显示居中共享空态,模式机制与懒加载保持原样 |
-| 空态组件 | 左 / 右栏空态与 placeholder 共用 `EmptyStateView`(12 semibold / 11 secondary,居中文案块),宿主决定位置;面板级上下文空文案沿用 12pt secondary |
+| 空窗策略 | 无标签时隐藏两侧栏和标题栏工具，只显示随主题变化的 Serein 字标。打开标签后恢复布局偏好。 |
+| 右栏无文档态 | 无文档或空白标签页时隐藏模式按钮与内容。无批注时列表留空。保留搜索无结果和打开失败的反馈。 |
 | 侧栏外观 | 左右侧栏与阅读区共用主题背景。可选玻璃材质覆盖窗口与侧栏，PDF 保留独立纸面色。文档侧栏空白处可拖动窗口。 |
-| 高亮撤销 | 同一 PDF 的窗口 / 工作区 / pane 共享 undo 与 redo,撤销栈上限 50 |
+| 高亮撤销 | 同一 PDF 的窗口 / pane 共享 undo 与 redo,撤销栈上限 50 |
 | 视图层订阅 | 通过 `Notification.Name.documentStoreDidChange` 与 `PDFViewPageChanged`,视图层不持业务状态 |
 
 ## 4. UI 与交互
 
 菜单栏在 File 后提供独立的 Recent（最近）菜单，展示原 File → Open Recent 的最近文件列表。移除 Edit（编辑）菜单，保留剪切、复制、粘贴与全选快捷键。
-
-Space 浮层每行提供删除按钮；改名时隐藏按钮，仅剩一个 Space 时也隐藏。按钮共用既有删除流程，保留未保存批注的保存 / 取消 / 丢弃提示，并随主题实时更新颜色。
 
 锁定提供未锁定、当前 PDF、全局三种状态。`L` 选择当前 PDF 锁定，`Shift+L` 选择全局锁定；按另一种快捷键切换范围，重复按当前范围的快捷键解锁。切换全局锁定时清除当前 PDF 的局部锁，避免解锁后仍有另一层锁定；其他 PDF 的独立锁保留。`reader.global_horizontal_pan_lock` 保存全局开关，应用于所有窗口及后续打开的 PDF；书籍模式不启用锁定。View 菜单、命令面板和快捷键设置共用这些操作。
 
@@ -131,8 +127,8 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 
 | 区域 | 职责 | 边界 |
 |---|---|---|
-| 左栏 Vertical Sidebar | 工作区选择器与当前工作区文档 tabs | 不放 outline / 不放缩略图 / 不做文件树;悬停显示完整 PDF 文件名 |
-| 标题栏 Horizontal Tabs | 当前工作区入口与文档标签 | PDF 从窗口顶部下方 36 pt 开始。隐藏文档侧栏按钮，保留右栏按钮。 |
+| 左栏 Vertical Sidebar | 当前窗口的文档标签 | 悬停显示完整 PDF 文件名，空白区域可拖动窗口。 |
+| 标题栏 Horizontal Tabs | 当前窗口的文档标签 | PDF 从窗口顶部下方 36 pt 开始。隐藏文档侧栏按钮，保留右栏按钮。 |
 | 中栏 Reader Workspace | PDF 渲染、选择、find bar、批注、全览、嵌套分屏 | pane 数量由最小可读尺寸限制;右下角常驻实际页序 / 双页范围与总页数,点击就地输入跳页;正文可打开链接预览、翻译和评论小窗;分屏时切换 PDF 标签保留布局,`Option` 激活新增阅读区;右栏未显示 Outline 且当前 PDF 有目录时,阅读区右缘显示浮动目录轨,hover 或 `O` 展开;内容超出高度上限后内部滚动,目录内滚动及边缘滑动不影响正文,拖动上下边缘调整高度不触发 PDF reflow |
 | 右栏 Sidebar | Outline / Pages / Search / Annotations（顶部图标切换） | Annotations 为全高紧凑评论流(仅页 section + 原文 / 评论,无时间戳,无横向滑动);连续阅读时 Outline 按 PDF 分组连续显示;长目录标题自动换行且 pane 保持紧凑、无水平滑动;侧栏与浮动目录共用单行搜索与折叠按钮,无顶部标题、底部页码和页脚留白;目录树支持筛选与一键折叠 / 展开;搜索预览与命中列表放在右栏,链接 / 翻译 / 批注使用阅读区小窗,非 Outline 态可展开浮动目录 |
 
@@ -145,11 +141,10 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - 每个阅读区的右下角状态栏将锁放在页码左侧，用细线分隔。轮廓锁表示当前 PDF 锁定，实心锁表示全局锁定。隐藏页码时仍可单独显示锁。图标随主题刷新，保留无障碍标签，不显示悬停提示。
 - 常规侧栏平铺嵌入，最多保留一条淡分割线。浮动目录收起时只显示章节短线，背景透明、无边框。展开后与侧栏共用目录行和 13 pt 下划线式搜索框。开启 Liquid Glass 时仅展开面板使用玻璃材质，关闭时使用主题窗口底色和细描边。
 - 按钮 / tab 视觉重量轻,突出选中态
-- 原生标题栏附件高 32 pt，内容间距 4 pt。窗口模式下红灯中心距左侧与顶部各 18 pt，左右侧栏按钮、工作区入口和右侧工具与红绿灯居中对齐。演示模式隐藏附件。
+- 原生标题栏附件高 32 pt，内容间距 4 pt。窗口模式下红灯中心距左侧与顶部各 18 pt，左右侧栏按钮和右侧工具与红绿灯居中对齐。演示模式隐藏附件。
 - 垂直标签模式下，收起任一侧栏或两侧栏时，窗口控件悬浮在 PDF 上方。阅读区保持贴顶或舒适模式的 4 pt 留白，控件之间的空白处仍可操作 PDF。横向标签与窗口控件共用一行。
 - 垂直标签行高 30 pt，标签字号 13 pt。水平标签按标题宽度排列，空间不足时按整项分配宽度并支持滚动。当前、悬停或编辑中的标签显示关闭按钮。
-- 切换标签方向时，可见标签和工作区入口移至新位置。开合侧栏时保持阅读位置，动画结束后重新计算缩放。支持反向切换和系统减少动态效果设置。
-- 垂直模式不重复显示工作区顶部标题；底部工作区图标支持横向滚动并显示当前工作区。标题栏工作区入口只显示图标，完整名称放在悬停提示；菜单统一左对齐、13pt 常规字体，用轻底色标记当前工作区，新建与重命名文案不加省略号。
+- 切换标签方向时，可见标签移至新位置。开合侧栏时保持阅读位置，动画结束后重新计算缩放。支持反向切换和系统减少动态效果设置。
 - 外观配置拆为 `Mode` + `Light Theme` + `Dark Theme`,默认 `system + normal + rose_pine_moon`
 - `system` 跟随 macOS 明暗切换，阅读区、PDF 页边与侧栏背景按各视图的有效外观自动刷新，包含自定义纸面 / 窗口颜色；保留当前页码与缩放，无需手动刷新或重新打开文档。
 - 亮色 17 套、暗色 28 套，包含 Normal 与 Rosewash 对应变体；保留 `rose_pine_dawn` / `rose_pine_moon` 既有 ID，其余采用主题家族 ID
@@ -165,8 +160,7 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - 评论预览卡与右栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),右栏行内不重复 section 的 Page 文案
 - 切换 PDF 后在阅读区顶部短暂显示当前文件名,帮助快速定位但不常驻占位
 - 阅读聚焦使用单一圆角矩形镂空与统一外围压暗,禁止多方向渐变拼接;轻描边 / 阴影只强化焦点边界,不得污染框内文字
-- 空窗 / 空白 tab 时中栏显示淡色 Baskerville 衬线斜体 `Serein`，按阅读区宽度 82% 缩放并受高度 65% 限制，居中略偏上、随主题换色；打开 PDF 或加载错误时隐藏。空工作区仍可通过文档侧栏或标题栏选择器切换工作区
-- 空窗时左栏保留工作区选择器并上移 Recent 快捷入口(无 recents 或关闭时显示共享提示文案);右栏无文档态只保留居中空态文案,不显示 segmented 等"已就绪"chrome
+- 空窗 / 空白 tab 时中栏显示淡色 Baskerville 衬线斜体 `Serein`，按阅读区宽度 82% 缩放并受高度 65% 限制，居中略偏上、随主题换色；打开 PDF 或加载错误时隐藏。
 - 默认高亮色:偏轻、低饱和但清晰的粉色
 
 Settings → General → Language 支持 Automatic / English / 中文。`appearance.language` 保存 `automatic`、`en` 或 `zh`。菜单、设置和阅读窗口随语言选择即时更新。
@@ -245,13 +239,10 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+K` → `Cmd+N`:把当前 PDF 移到新窗口
 - `Window > Move Current PDF to Window`:移到指定已有窗口;垂直 / 标题栏 tab 也可直接跨窗拖拽
 - `Cmd+Shift+Space`:最近文件启动器;普通打开支持多选,分屏要求单选;阅读器抢回焦点后 `Esc` 仍先关闭面板
-- `W`:最近窗口列表,可激活打开的窗口或恢复已关闭窗口组
-- 最近文件 / 最近窗口 / 打开标签列表中,`Option+Enter` 向右新增分屏,`Option+Shift+Enter` 向下新增分屏;通过 `palette_split_right` / `palette_split_down` 自定义;跨窗分屏保留来源阅读位置
-- `Ctrl+Tab`:当前窗口全部工作区的 MRU 紧凑列表;按住 Ctrl 连按 Tab / Shift+Tab 循环,也可方向键选择,松 Ctrl 确认，Esc 取消。单屏时切换到文档所属工作区。分屏时留在当前工作区，按标签点击规则聚焦或替换窗格，跨 Space 选择时复用或打开本地标签，保留来源布局。手势期间冻结列表顺序
-- `Cmd+Option+←` / `Cmd+Option+→`:切换同窗上一 / 下一工作区，首尾循环；工作区入口上的水平触控板手势也可切换，每次手势仅切换一次，惯性不触发切换。
-- `Cmd+Option+1…9`:按同窗保存顺序切换第 1–9 个工作区；切换前保存各阅读区尚未写回的阅读位置。这些工作区快捷键可在 Settings 中修改。
+- 最近文件 / 打开标签列表中,`Option+Enter` 向右新增分屏,`Option+Shift+Enter` 向下新增分屏;通过 `palette_split_right` / `palette_split_down` 自定义
+- `Ctrl+Tab` 在当前窗口按最近使用顺序切换 PDF。按住 Ctrl 连按 Tab / Shift+Tab 循环，也可用方向键选择。松开 Ctrl 确认，Esc 取消。分屏时聚焦已显示的文档或替换焦点窗格。
 - 多 PDF 连续阅读:批量打开会预选本批 PDF，也可 `Cmd` / `Shift` 点击多选。tab 右键菜单仅在选中至少两个真实 PDF 时显示“开始连续阅读”，空白 tab 不计入；右键未选中的 tab 后按新选择重新判断。仅连续组内 tab 显示“退出连续阅读”。
-- 两种 tab 右键菜单均提供“移至空间”与“移至窗口”：列出同窗其他 Space 或其他打开窗口，并始终提供“新建空间” / “新建窗口”。操作移动右键所点的 PDF，保留阅读位置；新建 Space 后切换至该 Space，移入窗口后呈现并前置目标窗口。空白 tab 不显示移动入口，菜单执行时重新检查来源与目标是否仍有效。
+- 两种标签的右键菜单都可将指定 PDF 移至其他打开窗口或新窗口，保留阅读位置并前置目标窗口。空白标签不显示移动入口。
 - `Cmd+Shift+[` / `Cmd+Shift+]`:上一 / 下一 tab
 - 连续模式切换 PDF 时保存并恢复阅读区顶部的页内位置，包括顶部仍显示上一页、当前页已进入下一页的跨页状态。
 - 物理左 `Cmd+1` / `Cmd+2` / `Cmd+3`:激活当前窗口第 1 / 2 / 3 个 tab
@@ -261,7 +252,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+B` 仅切换垂直标签的显隐。`Cmd+Option+B` 独立切换右栏。两者均保持标签方向和阅读锚点。
 - `Cmd+Shift+1` / `Cmd+Shift+2`:垂直 sidebar tabs / 水平 titlebar tabs
 - `Cmd+Shift+L`:右栏 Outline / Pages 切换
-- `B` / `Shift+B`:向右 / 向下预览新窗格，可搜索当前 Space 已打开的 PDF 和最近文件，方向键选择，Enter 确认，或直接单击文档行或 PDF 标签。默认选择当前 PDF，保留页内位置。确认后才保存分屏，Esc 或 Cmd+W 取消选择。空间不足时停止新增。
+- `B` / `Shift+B`:向右 / 向下预览新窗格，可搜索当前窗口已打开的 PDF 和最近文件，方向键选择，Enter 确认，或直接单击文档行或 PDF 标签。默认选择当前 PDF，保留页内位置。确认后才保存分屏，Esc 或 Cmd+W 取消选择。空间不足时停止新增。
 - `Ctrl+H/J/K/L`:按左 / 下 / 上 / 右移动 pane 焦点,编辑文本时保留原生输入快捷键
 - `Cmd+T`:焦点 pane 临时占满主阅读空间,再次按恢复布局、位置与比例
 - `Cmd+Ctrl+\`:打开带 PDF 候选的空对照区,或将当前分屏组折叠为焦点文档单屏;View 菜单提供向右 / 向下新增分屏
@@ -313,13 +304,13 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 - 管理 sessions(open / close / activate / reorder / 跨窗口 move)
 - 维护多个 `WindowWorkspace`,驱动多窗口 / 分屏 / 焦点 pane / 右栏模式 / 搜索 scope
-- 每个 `WindowWorkspace` 管理自己的 `NamedWorkspace` 集合,open/close 作用于当前工作区;同文件跨工作区共享批注文档
+- 每个 `WindowWorkspace` 直接保存该窗口的标签、搜索和分屏组。同文件跨窗共享批注与撤销记录。
 - 维护公开 tab 与内部阅读 session 的关系,按 `ReaderLayoutGroup` 恢复分屏布局和焦点
 - 按需创建 `PDFDocument`,用小容量 LRU 保留当前 pane / 分屏 pane / 最近文档;干净后台文档可释放
-- 仅由已关闭窗口引用的 PDF 若无未保存批注和撤销、重做记录，保留缓存 30 秒以便快速重开。重开取消计时，再次关闭重新计时。缓存超限或系统内存紧张时可提前回收。
+- 窗口关闭后释放不再被引用的会话和缓存，其他窗口仍在使用的共享 PDF 和批注历史继续保留。
 - 监听已打开 PDF 的外部改写;clean session 清理缓存并触发 UI 重读,Reader 在替换 document 前捕获实时阅读位并恢复;dirty session 不自动刷新
-- 持久化每个阅读 session 的独立状态、具名工作区、布局树与已关闭窗口组;工作区最近关闭 tab 栈上限 10
-- `DocumentStoreChange` 区分 chrome / content / `readingPosition`;翻页与缩放写回不触发 tab / search / annotations 列表全量重建;工作区快照含各 session 阅读状态,磁盘写入串行去重并 debounce
+- 窗口会话以版本 3 写入 `Serein.WindowState`，只恢复退出时打开的窗口。旧版 Space 会话不迁移。最近文档和单个 PDF 的阅读进度独立保存。每个窗口保留最多 10 个最近关闭的标签。
+- `DocumentStoreChange` 区分 chrome / content / `readingPosition`;翻页与缩放写回不触发 tab / search / annotations 列表全量重建;窗口快照含各 session 阅读状态,磁盘写入串行去重并 debounce
 - Reader 在缩放命令与新增高亮通知前完成待写回阅读状态,避免刷新时恢复旧位置或旧缩放
 - `searchSnapshot(in:)` 纯读；query / scope / options、pane 焦点、tab 与热重载边界显式调用 `rebuildSearchIfNeeded(in:)`
 - `ReadingStateStore` 每文档阅读位:上限 500(LRU)、磁盘写入 debounce、退出时 flush;失败走 `os.Logger`
@@ -330,18 +321,16 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 | 字段 | 说明 |
 |---|---|
 | `id: UUID` | window 唯一标识 |
-| `workspaces: [NamedWorkspace]` | 当前窗口的具名工作区集合 |
-| `activeWorkspaceID` | 当前工作区 |
-| `isClosed` | 已关闭但保留、可恢复的窗口组 |
-| `documentMRU` | 当前窗口跨工作区的文档最近使用顺序 |
-| `sessionIDs` / `selectedSessionIDs` | 当前工作区公开 tab 顺序与多选集合的计算入口 |
-| `continuousReadingState` | 当前工作区的有序多 PDF 连续阅读组 |
+| `groups` / `activeGroupID` | 当前窗口的分屏组与活动组 |
+| `documentMRU` | 当前窗口的文档最近使用顺序 |
+| `sessionIDs` / `selectedSessionIDs` | 当前窗口公开 tab 顺序与多选集合的计算入口 |
+| `continuousReadingState` | 当前窗口的有序多 PDF 连续阅读组 |
 | `tabPresentationMode` | 当前窗口 tabs 形态 |
 | `rightSidebarMode` | `outline` / `pages` / `search` / `annotations` |
-| `searchQuery` / `searchScope` | 当前工作区搜索上下文 |
+| `searchQuery` / `searchScope` | 当前窗口搜索上下文 |
 | `readerLayout` / `focusedPane` | 当前分屏组的布局树与焦点计算入口 |
 | `isSplitEnabled` | 当前布局是否包含多个 pane |
-| `recentlyClosedURLs` | 当前工作区最近关闭 tab 栈 |
+| `recentlyClosedURLs` | 当前窗口最近关闭 tab 栈 |
 | `leftSidebarWidth` / `rightSidebarWidth` | 窗口级侧栏宽度,新窗口由配置初始化,随窗口恢复 |
 
 左侧栏默认宽度为 220 pt，默认最小宽度为 180 pt。`layout.left_sidebar_min_width` 同时约束启动恢复与拖动；恢复的窗口宽度过小时，显示宽度按下限调整。
@@ -354,7 +343,6 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 | `OutlineNode` | 目录树节点 |
 | `ReadingPosition` | 页码 + 页内定位 |
 | `TabPresentationMode` | `verticalSidebar` / `horizontalTitlebar` |
-| `NamedWorkspace` | 名称、公开 tabs、分屏组、当前组、搜索与最近关闭记录 |
 | `ReaderLayoutGroup` | 布局树、pane → session 映射、焦点与临时放大 pane |
 | `ReaderLayoutNode` / `ReaderPane` | 递归方向 / 比例节点与稳定叶子 ID |
 | `OutlineLocationResolver` | 侧栏与浮动目录共用的页内章节定位 |
@@ -385,9 +373,8 @@ App/                                      # AppKit 入口、窗口与设置/启�
   ShortcutSequenceView.swift              # 单段 / 二段快捷键的符号芯片视图
   RecentFilesPaletteController.swift      # 最近文件启动器的窗口与交互控制器
   RecentFilesPaletteState.swift           # 最近文件启动器的查询匹配与多选状态(纯模型)
-  RecentWindowsPaletteController.swift    # 最近窗口激活 / 恢复与定向分屏
   PDFLibraryPaletteController.swift       # PDF Library 二级浏览面板:库 tab / 文件夹 / PDF 列表 / 搜索
-  OpenTabsPaletteController.swift         # 当前窗口跨工作区 MRU 列表与 Ctrl 松键确认
+  OpenTabsPaletteController.swift         # 当前窗口文档切换与 Ctrl 松键确认
   OpenTabsPaletteState.swift              # MRU 列表冻结顺序与选中状态(纯模型)
   SereinOpenURLResolver.swift             # `serein://open?file=` URL 解析与本地 PDF 校验
 
@@ -400,15 +387,15 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   CleanPDFService.swift                   # 生成保留 Link / Widget、移除可见用户批注的 PDF 副本
   PDFPageImageService.swift               # 当前页与框选区域栅格化、原生剪贴板写入
   PDFEmbeddedImageService.swift           # 按页解析嵌入图片、变换与裁剪，按需生成复制图像
-  DocumentStore.swift                     # 多文档 + 多窗口中枢:sessions / workspaces / 命令入口
-  DocumentStorePersistence.swift          # UserDefaults 编解码独立阅读状态 / 工作区 / 完整布局与窗口组
+  DocumentStore.swift                     # 多文档 + 多窗口中枢:sessions / windows / 命令入口
+  DocumentStorePersistence.swift          # UserDefaults 编解码窗口、阅读状态与完整分屏布局
   DocumentSession.swift                   # 单文档会话:页码、缩放、显示模式、dirty、undo 栈等
   PDFFileMonitor.swift                    # 已打开 PDF 的外部改写监听与文件快照
   DocumentAnnotations.swift               # 高亮分组 / 缓存 / 导出 相关数据模型
   DocumentSearch.swift                    # PDF 全文匹配与 preview snippet 构造(DocumentSearchService)
   OpenDocumentSelectionResolver.swift     # 多文档批量打开时的落位与选中决策
-  WindowWorkspace.swift                   # 窗口级工作区集合、chrome、关闭状态与跨工作区 MRU
-  ReaderLayout.swift                      # 具名工作区、分屏组、递归布局树与稳定 pane ID
+  WindowWorkspace.swift                   # 窗口标签、布局组、搜索、侧栏状态与文档 MRU
+  ReaderLayout.swift                      # 分屏组、递归布局树与稳定 pane ID
   OutlineLocationResolver.swift          # 根据阅读区顶部页内坐标定位当前章节
   OutlineExtractor.swift                  # PDFDocument.outlineRoot → [OutlineNode] 转换
   OutlineNode.swift                       # Outline 树节点数据结构
@@ -421,7 +408,7 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   PDFTextSanitizer.swift                  # PDF 文本清洗(去控制字符、折叠空白)
 
 UI/LeftTabs/                              # 左侧垂直 tabs
-  VerticalTabsViewController.swift        # 左侧 tabs 列表视图控制器,含可选最近文件 footer
+  VerticalTabsViewController.swift        # 左侧文档标签与拖放
 
 UI/TitlebarTabs/                          # 标题栏水平 tabs
   TitlebarTabsController.swift            # 标题栏 tabs 控制器,挂在 NSToolbarItem 上
@@ -460,9 +447,7 @@ UI/Shared/                                # 跨栏复用视图
   CompactPalette.swift                    # 紧凑启动器共用的 panel、行视图与键盘转发 table
   SidebarMaterialView.swift               # 侧栏主题表面
   WorkspacePanelView.swift                # 阅读区和设置共用的面板与玻璃选中背景
-  EmptyStateView.swift                    # 侧栏与面板共用的居中文案空态
-  WorkspaceSelectorView.swift             # Space 入口、底部图标条及 tab 移动菜单
-  SpacePickerController.swift             # 共用浮层、原地命名、图标选择与键盘操作
+  TabWindowMoveMenu.swift                 # 标签右键菜单的跨窗口移动操作
   TabDragPayload.swift                    # tab 拖拽载荷与拖源按钮
   TabsFingerprint.swift                   # tab 列表重建的差异指纹
   ThemedSearchFieldCell.swift             # 主题适配的搜索框 cell
@@ -540,7 +525,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
   RecentFilesPaletteControllerTests.swift # 启动器控制器交互
   OpenTabsPaletteStateTests.swift         # MRU 初选 / 循环 / 冻结顺序
   OpenTabsPaletteControllerTests.swift    # 列表键盘 / 松键确认 / 取消与分屏
-  WorkspaceLayoutStateTests.swift         # 工作区、嵌套布局、共享文档与持久化
+  WorkspaceLayoutStateTests.swift         # 窗口、嵌套布局、共享文档与持久化
   WorkspaceWorkflowTests.swift            # 真实 PDF 四区阅读、切换与放大还原
   SelectionTranslationTests.swift         # 翻译结果绑定、取消、重复写入与批注保存
   WindowChromeTests.swift                 # 窗口 chrome / 工具栏 / titlebar tabs 行为
@@ -552,7 +537,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 文本宽度适配下切换 PDF 时，恢复目标位置前的临时首页视口不能写回阅读状态。`4390745` 已覆盖连续布局中顶部页与当前页不同的情况，`1373849` 已处理标签移至标题栏时的阅读中心；本次入口为 `fitTextWidth` 模式下重新绑定文档，修复 `applyFitTextWidth` 提前覆盖保存位置的问题。`ReaderTabPositionTests.textFitTabSwitchPreservesStoredAndVisibleReadingPosition` 使用完整窗口，覆盖两种标签布局、页间距开关、三次往返切换，同时检查会话与独立阅读状态中的页码，以及后续状态通知后的视口坐标。
 
-四区工作流测试收起左右侧栏，覆盖 800 × 600 与 1480 × 940 两种窗口请求尺寸。AppKit 可能按当前屏幕缩小窗口，因此操作前检查实际可用分屏空间，再逐步验证阅读区数量与焦点，最后验证工作区恢复和关闭行为。生产界面继续使用每区至少 320 × 160 pt 的限制。
+四区工作流测试收起左右侧栏，覆盖 800 × 600 与 1480 × 940 两种窗口请求尺寸。AppKit 可能按当前屏幕缩小窗口，因此操作前检查实际可用分屏空间，再逐步验证阅读区数量与焦点，最后验证多窗口切换和关闭行为。生产界面继续使用每区至少 320 × 160 pt 的限制。
 
 窄屏回归覆盖两种 tab 形态、795 / 560 pt 窗口宽度，以及空窗、PDF、搜索条开关和空白 tab。隐藏搜索条后，阅读区的适配尺寸应允许原有 320 pt 下限；搜索条显示时仍铺满阅读区。
 
@@ -599,7 +584,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 ### 8.2 M12 空窗体验收尾 ✅
 
-- `M12-010`–`M12-014` 已完成:空窗右栏自动折叠(首开恢复,显式操作让位)、右栏无文档 chrome 弱化、左栏 `Documents` 标题 + Recent 上移、共享 `EmptyStateView`、空态留白校准。
+- `M12-010`–`M12-014` 已完成。当前空窗仅显示 Serein 字标，打开文档后恢复侧栏和标题栏布局。
 - 暂缓项(`M12-D002`–`D006`)见 TASKS,有明确触发条件再开
 
 ### 8.3 Milestone 13.1 网站后续

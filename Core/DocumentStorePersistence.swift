@@ -40,22 +40,17 @@ struct PersistedDocumentStoreState: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        guard try container.decode(Int.self, forKey: .schemaVersion) == 2 else {
-            throw DecodingError.dataCorruptedError(forKey: .schemaVersion, in: container, debugDescription: "Unsupported workspace schema version")
+        guard try container.decode(Int.self, forKey: .schemaVersion) == 3 else {
+            throw DecodingError.dataCorruptedError(forKey: .schemaVersion, in: container, debugDescription: "Unsupported window state version")
         }
         let sessions = try container.decode([SessionReference].self, forKey: .sessions)
         let windows = try container.decode([WindowWorkspace].self, forKey: .workspaceWindows)
-        guard windows.allSatisfy({ window in
-            !window.workspaces.isEmpty && window.workspaces.contains { $0.id == window.activeWorkspaceID }
-        }) else {
-            throw DecodingError.dataCorruptedError(forKey: .workspaceWindows, in: container, debugDescription: "Invalid active workspace")
-        }
         self.init(sessions: sessions, workspaceWindows: windows)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(2, forKey: .schemaVersion)
+        try container.encode(3, forKey: .schemaVersion)
         try container.encode(sessions, forKey: .sessions)
         try container.encode(workspaceWindows, forKey: .workspaceWindows)
     }
@@ -68,7 +63,7 @@ protocol DocumentStorePersistence {
 }
 
 final class UserDefaultsDocumentStorePersistence: DocumentStorePersistence, @unchecked Sendable {
-    static let stateKey = "Serein.DocumentStoreState"
+    static let stateKey = "Serein.WindowState"
     static let debounceInterval: TimeInterval = 0.25
 
     private static let logger = Logger(subsystem: "local.yfff.Serein", category: "DocumentStorePersistence")

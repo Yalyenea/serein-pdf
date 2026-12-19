@@ -130,17 +130,6 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case closeCurrentWindow = "close_current_window"
     case previousTab = "previous_tab"
     case nextTab = "next_tab"
-    case previousWorkspace = "previous_workspace"
-    case nextWorkspace = "next_workspace"
-    case workspace1 = "workspace_1"
-    case workspace2 = "workspace_2"
-    case workspace3 = "workspace_3"
-    case workspace4 = "workspace_4"
-    case workspace5 = "workspace_5"
-    case workspace6 = "workspace_6"
-    case workspace7 = "workspace_7"
-    case workspace8 = "workspace_8"
-    case workspace9 = "workspace_9"
     case showAllTabs = "show_all_tabs"
     case toggleContinuousReading = "toggle_continuous_reading"
     case fitHeight = "fit_height"
@@ -169,7 +158,6 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case gotoPage = "goto_page"
     case quickOutline = "quick_outline"
     case showRecentFilesPalette = "show_recent_files_palette"
-    case showRecentWindows = "show_recent_windows"
     case paletteSplitRight = "palette_split_right"
     case paletteSplitDown = "palette_split_down"
     case openContainingFolder = "open_containing_folder"
@@ -194,14 +182,6 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case redoLastHighlight = "redo_last_highlight"
 
     static let commandPaletteShortcut = KeyboardShortcut(key: "k", modifiers: [.command])
-    static let workspaceIndexCommands: [ShortcutCommand] = [
-        .workspace1, .workspace2, .workspace3, .workspace4, .workspace5,
-        .workspace6, .workspace7, .workspace8, .workspace9,
-    ]
-
-    var workspaceIndex: Int? {
-        Self.workspaceIndexCommands.firstIndex(of: self).map { $0 + 1 }
-    }
 
     var menuTitle: String {
         switch self {
@@ -281,13 +261,6 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             L10n.text("Previous Tab", "上一个标签页")
         case .nextTab:
             L10n.text("Next Tab", "下一个标签页")
-        case .previousWorkspace:
-            L10n.text("Previous Space", "上一个空间")
-        case .nextWorkspace:
-            L10n.text("Next Space", "下一个空间")
-        case .workspace1, .workspace2, .workspace3, .workspace4, .workspace5,
-             .workspace6, .workspace7, .workspace8, .workspace9:
-            L10n.text("Go to Space \(workspaceIndex!)", "切换至空间 \(workspaceIndex!)")
         case .showAllTabs:
             L10n.text("Show All Tabs", "显示所有标签页")
         case .toggleContinuousReading:
@@ -344,8 +317,6 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             L10n.text("Toggle Outline", "切换目录")
         case .showRecentFilesPalette:
             L10n.text("Open Recent Quickly…", "快速打开最近文件…")
-        case .showRecentWindows:
-            L10n.text("Recent Windows…", "最近窗口…")
         case .paletteSplitRight:
             L10n.text("Open List Selection in Right Split", "在右侧分屏打开列表选中项")
         case .paletteSplitDown:
@@ -456,9 +427,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             .documents
         case .toggleLeftSidebar, .toggleRightSidebar, .useSidebarTabs,
              .useTitlebarTabs, .closeCurrentTab, .closeCurrentWindow, .previousTab,
-             .nextTab, .showAllTabs, .showRecentWindows, .paletteSplitRight, .paletteSplitDown,
-             .previousWorkspace, .nextWorkspace, .workspace1, .workspace2,
-             .workspace3, .workspace4, .workspace5, .workspace6, .workspace7, .workspace8, .workspace9,
+             .nextTab, .showAllTabs, .paletteSplitRight, .paletteSplitDown,
              .newWindow, .mergeAllWindows,
              .moveCurrentPDFToNewWindow, .toggleImmersiveMode, .toggleReaderSplit,
              .splitCurrentPDFRight, .splitCurrentPDFDown, .focusPaneLeft,

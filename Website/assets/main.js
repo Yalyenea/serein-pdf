@@ -18,7 +18,7 @@
       "feature.mark.title": "Make it yours.",
       "feature.mark.body": "Highlight a line. Add a thought beside it. Keep annotations in the PDF and export your notes as Markdown.",
       "feature.connect.title": "Read things together.",
-      "feature.connect.body": "Keep related PDFs in spaces. Split your view to compare pages, each with its own position and zoom.",
+      "feature.connect.body": "Open PDFs in separate windows or split a window to compare pages. Each pane keeps its own position and zoom.",
       "annotations.eyebrow": "A note in the margin",
       "annotations.title": "Keep what clicks.",
       "annotations.body": "A useful sentence. A question for later. Mark the passage and leave a comment right beside it.",
@@ -80,7 +80,7 @@
       "feature.mark.title": "把想法留在页边。",
       "feature.mark.body": "高亮一句话，写下当时的想法。批注保存在 PDF 中，也能导出为 Markdown 笔记。",
       "feature.connect.title": "放在一起，读得更明白。",
-      "feature.connect.body": "用工作区收好相关文档，分屏对照不同页面。每个阅读区各自保留位置和缩放。",
+      "feature.connect.body": "在不同窗口打开 PDF，或在同一窗口分屏对照。每个阅读区独立保留阅读位置和缩放。",
       "annotations.eyebrow": "读到有感触的地方",
       "annotations.title": "记下来，接着读。",
       "annotations.body": "一句有用的话，一个留待解答的问题。标记原文，在旁边写下评论。",
@@ -122,7 +122,7 @@
       "theme.light": "切换到浅色主题",
       "theme.dark": "切换到深色主题",
       "meta.title": "Serein · Mac 上的 PDF 阅读器",
-      "meta.description": "专心读下去。Mac 原生 PDF 阅读器，支持批注、工作区、分屏和明暗主题。免费开源。",
+      "meta.description": "专心读下去。Mac 原生 PDF 阅读器，支持批注、多窗口、分屏和明暗主题。免费开源。",
     },
   };
   const root = document.documentElement;

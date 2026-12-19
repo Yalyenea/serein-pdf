@@ -149,8 +149,6 @@ struct RightSidebarViewControllerTests {
 
     @Test
     func emptyWindowShowsWeakenedChrome() {
-        // M12-011: no document → mode buttons and mode panes hide, one
-        // shared centered empty state remains.
         let store = makeIsolatedDocumentStore()
         let controller = RightSidebarViewController(
             documentStore: store,
@@ -159,8 +157,8 @@ struct RightSidebarViewControllerTests {
         controller.loadViewIfNeeded()
         controller.view.frame = NSRect(x: 0, y: 0, width: 320, height: 540)
         controller.view.layoutSubtreeIfNeeded()
-        #expect(controller.testingEmptyStateVisible)
         #expect(controller.testingModeBarHidden)
+        #expect(controller.outlineViewController.view.isHidden)
     }
 
     @Test
@@ -173,8 +171,8 @@ struct RightSidebarViewControllerTests {
         )
         controller.loadViewIfNeeded()
 
-        #expect(controller.testingEmptyStateVisible)
         #expect(controller.testingModeBarHidden)
+        #expect(controller.outlineViewController.view.isHidden)
     }
 
     @Test
@@ -185,13 +183,11 @@ struct RightSidebarViewControllerTests {
             windowID: store.defaultWindowID
         )
         controller.loadViewIfNeeded()
-        #expect(controller.testingEmptyStateVisible)
 
         _ = try store.open(
             documentAt: TestPDFFixtures.makeBlankPDF(named: "right-chrome-restore")
         )
 
-        #expect(controller.testingEmptyStateVisible == false)
         #expect(controller.testingModeBarHidden == false)
     }
 
@@ -206,11 +202,10 @@ struct RightSidebarViewControllerTests {
         _ = try store.open(
             documentAt: TestPDFFixtures.makeBlankPDF(named: "right-chrome-blank-return")
         )
-        #expect(controller.testingEmptyStateVisible == false)
 
         _ = store.newBlankTab(in: store.defaultWindowID)
 
-        #expect(controller.testingEmptyStateVisible)
         #expect(controller.testingModeBarHidden)
+        #expect(controller.outlineViewController.view.isHidden)
     }
 }

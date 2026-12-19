@@ -144,7 +144,7 @@ final class OpenTabsPaletteControllerTests: XCTestCase {
         _ = NSApplication.shared
         let sessions = try (0..<3).map { try makeSession(title: "PDF \($0)", path: "/tmp/\($0).pdf") }
         let items = sessions.enumerated().map {
-            OpenTabsPaletteItem(session: $0.element, isActive: $0.offset == 0, workspaceName: "Workspace \($0.offset)")
+            OpenTabsPaletteItem(session: $0.element, isActive: $0.offset == 0)
         }
         var activatedIDs: [UUID] = []
         let controller = OpenTabsPaletteController(modifierFlags: { [.control] }) { sessionID, _ in activatedIDs.append(sessionID) }

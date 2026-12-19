@@ -58,17 +58,23 @@ struct ReaderSplitPair: Equatable, Sendable {
 
 struct WindowWorkspace: Equatable, Codable, Sendable {
     let id: UUID
-    var workspaces: [NamedWorkspace]
-    var activeWorkspaceID: UUID
-    var isClosed = false
-    var documentMRU: [WorkspaceDocumentReference] = []
+    var sessionIDs: [UUID] = []
+    var selectedSessionIDs: Set<UUID> = []
+    var continuousReadingState = ContinuousReadingState()
+    var groups: [ReaderLayoutGroup] = []
+    var activeGroupID: UUID?
+    var recentlyClosedURLs: [URL] = []
+    var searchQuery = ""
+    var searchScope: SearchScope = .currentDocument
+
+    var documentMRU: [UUID] = []
     var tabPresentationMode: TabPresentationMode
     var isLeftSidebarVisible: Bool
     var isRightSidebarVisible: Bool
     var rightSidebarMode: RightSidebarMode
     var leftSidebarWidth: CGFloat?
     var rightSidebarWidth: CGFloat?
-    /// An explicit outline visibility choice stays in effect across empty workspaces.
+    /// Preserve an explicit sidebar choice made before the first document opens.
     var outlineVisibilityWhileEmpty: Bool?
 
     init(
@@ -92,13 +98,18 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
         rightSidebarWidth: CGFloat? = nil
     ) {
         self.id = id
-        var workspace = NamedWorkspace()
-        workspace.sessionIDs = sessionIDs
-        workspace.selectedSessionIDs = selectedSessionIDs
-        workspace.continuousReadingState = continuousReadingState
-        workspace.searchQuery = searchQuery
-        workspace.searchScope = searchScope
-        workspace.recentlyClosedURLs = recentlyClosedURLs
+        self.sessionIDs = sessionIDs
+        self.selectedSessionIDs = selectedSessionIDs
+        self.continuousReadingState = continuousReadingState
+        self.searchQuery = searchQuery
+        self.searchScope = searchScope
+        self.recentlyClosedURLs = recentlyClosedURLs
+        self.tabPresentationMode = tabPresentationMode
+        self.isLeftSidebarVisible = isLeftSidebarVisible
+        self.isRightSidebarVisible = isRightSidebarVisible
+        self.rightSidebarMode = rightSidebarMode
+        self.leftSidebarWidth = leftSidebarWidth
+        self.rightSidebarWidth = rightSidebarWidth
         if let primarySessionID {
             var group = ReaderLayoutGroup(sessionID: primarySessionID)
             if isSplitEnabled {
@@ -107,59 +118,38 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
                 group.sessionIDsByPane[.secondary] = secondarySessionID
                 group.focusedPane = focusedPane
             }
-            workspace.activeGroup = group
+            self.activeGroup = group
         }
-        workspaces = [workspace]
-        activeWorkspaceID = workspace.id
-        self.tabPresentationMode = tabPresentationMode
-        self.isLeftSidebarVisible = isLeftSidebarVisible
-        self.isRightSidebarVisible = isRightSidebarVisible
-        self.rightSidebarMode = rightSidebarMode
-        self.leftSidebarWidth = leftSidebarWidth
-        self.rightSidebarWidth = rightSidebarWidth
     }
 
-    var activeWorkspace: NamedWorkspace {
-        get { workspaces[workspaces.firstIndex { $0.id == activeWorkspaceID }!] }
-        set { workspaces[workspaces.firstIndex { $0.id == activeWorkspaceID }!] = newValue }
+    var activeGroup: ReaderLayoutGroup? {
+        get { groups.first { $0.id == activeGroupID } }
+        set {
+            guard let newValue else { activeGroupID = nil; return }
+            if let index = groups.firstIndex(where: { $0.id == newValue.id }) {
+                groups.remove(at: index)
+            }
+            groups.append(newValue)
+            activeGroupID = newValue.id
+        }
     }
 
-    var sessionIDs: [UUID] {
-        get { activeWorkspace.sessionIDs }
-        set { activeWorkspace.sessionIDs = newValue }
+    var referencedSessionIDs: Set<UUID> {
+        Set(sessionIDs + groups.flatMap(\.sessionIDs))
     }
-    var selectedSessionIDs: Set<UUID> {
-        get { activeWorkspace.selectedSessionIDs }
-        set { activeWorkspace.selectedSessionIDs = newValue }
-    }
-    var continuousReadingState: ContinuousReadingState {
-        get { activeWorkspace.continuousReadingState }
-        set { activeWorkspace.continuousReadingState = newValue }
-    }
-    var searchQuery: String {
-        get { activeWorkspace.searchQuery }
-        set { activeWorkspace.searchQuery = newValue }
-    }
-    var searchScope: SearchScope {
-        get { activeWorkspace.searchScope }
-        set { activeWorkspace.searchScope = newValue }
-    }
-    var recentlyClosedURLs: [URL] {
-        get { activeWorkspace.recentlyClosedURLs }
-        set { activeWorkspace.recentlyClosedURLs = newValue }
-    }
-    var readerLayout: ReaderLayoutNode? { activeWorkspace.activeGroup?.root }
+
+    var readerLayout: ReaderLayoutNode? { activeGroup?.root }
     var paneIDs: [ReaderPane] { readerLayout?.paneIDs ?? [] }
-    var activeSessionID: UUID? { activeWorkspace.activeGroup?.sessionIDsByPane[focusedPane] }
+    var activeSessionID: UUID? { activeGroup?.sessionIDsByPane[focusedPane] }
     var focusedPane: ReaderPane {
-        get { activeWorkspace.activeGroup?.focusedPane ?? .primary }
-        set { activeWorkspace.activeGroup?.focusedPane = newValue }
+        get { activeGroup?.focusedPane ?? .primary }
+        set { activeGroup?.focusedPane = newValue }
     }
     var isSplitEnabled: Bool {
         get { paneIDs.count > 1 }
         set {
             guard newValue != isSplitEnabled else { return }
-            guard var group = activeWorkspace.activeGroup else { return }
+            guard var group = activeGroup else { return }
             if newValue {
                 let addedPane: ReaderPane = group.root.paneIDs.contains(.secondary) ? ReaderPane() : .secondary
                 group.root = .split(id: UUID(), layout: .sideBySide, ratio: 0.5,
@@ -171,7 +161,7 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
                 group.focusedPane = .primary
                 group.zoomedPane = nil
             }
-            activeWorkspace.activeGroup = group
+            activeGroup = group
         }
     }
     var splitLayout: ReaderSplitLayout {
@@ -180,36 +170,36 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
             return .sideBySide
         }
         set {
-            guard var group = activeWorkspace.activeGroup,
+            guard var group = activeGroup,
                   case let .split(id, _, ratio, first, second) = group.root else { return }
             group.root = .split(id: id, layout: newValue, ratio: ratio, first: first, second: second)
-            activeWorkspace.activeGroup = group
+            activeGroup = group
         }
     }
     var primarySessionID: UUID? {
-        get { paneIDs.first.flatMap { activeWorkspace.activeGroup?.sessionIDsByPane[$0] } }
+        get { paneIDs.first.flatMap { activeGroup?.sessionIDsByPane[$0] } }
         set {
-            if activeWorkspace.activeGroup == nil, let newValue {
-                activeWorkspace.activeGroup = ReaderLayoutGroup(sessionID: newValue)
+            if activeGroup == nil, let newValue {
+                activeGroup = ReaderLayoutGroup(sessionID: newValue)
             } else if let first = paneIDs.first {
-                activeWorkspace.activeGroup?.sessionIDsByPane[first] = newValue
+                activeGroup?.sessionIDsByPane[first] = newValue
             }
         }
     }
     var secondarySessionID: UUID? {
         get {
             guard paneIDs.count > 1 else { return nil }
-            return activeWorkspace.activeGroup?.sessionIDsByPane[paneIDs[1]]
+            return activeGroup?.sessionIDsByPane[paneIDs[1]]
         }
         set {
             guard paneIDs.count > 1 else { return }
             let second = paneIDs[1]
-            activeWorkspace.activeGroup?.sessionIDsByPane[second] = newValue
+            activeGroup?.sessionIDsByPane[second] = newValue
         }
     }
     var splitPair: ReaderSplitPair? {
         get {
-            guard let group = activeWorkspace.groups.first(where: { $0.root.paneIDs.count > 1 }),
+            guard let group = groups.first(where: { $0.root.paneIDs.count > 1 }),
                   group.sessionIDs.count >= 2 else { return nil }
             return ReaderSplitPair(primarySessionID: group.sessionIDs[0], secondarySessionID: group.sessionIDs[1])
         }

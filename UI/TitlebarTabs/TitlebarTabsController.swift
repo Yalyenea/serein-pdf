@@ -58,14 +58,13 @@ final class TitlebarTabsController: NSViewController {
     var onAlternateSessionActivationRequested: ((UUID) -> Void)?
     var onRevealInFinderRequested: ((UUID) -> Void)?
     var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
-    private lazy var workspaceSelector = WorkspaceSelectorView(documentStore: documentStore, windowID: windowID)
+    private lazy var windowMenu = TabWindowMoveMenu(owner: self, documentStore: documentStore, windowID: windowID)
     var onWindowActivationRequested: ((UUID) -> Void)? {
-        get { workspaceSelector.onWindowActivationRequested }
-        set { workspaceSelector.onWindowActivationRequested = newValue }
+        get { windowMenu.onWindowActivationRequested }
+        set { windowMenu.onWindowActivationRequested = newValue }
     }
     private let scrollView = TitlebarTabsScrollView()
     private let stackView = NSStackView()
-    private let workspaceSpacing: CGFloat = 8
     var usesGlassSelection = false {
         didSet {
             guard oldValue != usesGlassSelection else { return }
@@ -145,14 +144,7 @@ final class TitlebarTabsController: NSViewController {
         scrollView.onLayout = { [weak self] in self?.revealActiveTabAfterViewportLayout() }
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
-        workspaceSelector.translatesAutoresizingMaskIntoConstraints = false
-        workspaceSelector.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        let stripStack = NSStackView(views: [workspaceSelector, scrollView])
-        stripStack.orientation = .horizontal
-        stripStack.spacing = workspaceSpacing
-        stripStack.alignment = .bottom
-        stripStack.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(stripStack)
+        container.addSubview(scrollView)
 
         let stripWidthConstraint = container.widthAnchor.constraint(equalToConstant: Self.defaultStripSize.width)
         self.stripWidthConstraint = stripWidthConstraint
@@ -160,12 +152,10 @@ final class TitlebarTabsController: NSViewController {
         self.stripHeightConstraint = stripHeightConstraint
 
         NSLayoutConstraint.activate([
-            stripStack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            stripStack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            stripStack.topAnchor.constraint(equalTo: container.topAnchor),
-            stripStack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            workspaceSelector.widthAnchor.constraint(lessThanOrEqualToConstant: 160),
-            scrollView.heightAnchor.constraint(equalTo: container.heightAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: container.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             stripWidthConstraint,
             stripHeightConstraint,
             stackView.leadingAnchor.constraint(equalTo: documentContainerView.leadingAnchor),
@@ -181,7 +171,6 @@ final class TitlebarTabsController: NSViewController {
     func refreshChromeColors() {
         guard isViewLoaded else { return }
         applyChromeColors()
-        workspaceSelector.refreshChromeColors()
         stackView.arrangedSubviews
             .compactMap { $0 as? DocumentTabItemView }
             .forEach { $0.refreshChromeColors() }
@@ -199,10 +188,9 @@ final class TitlebarTabsController: NSViewController {
 
     func presentationItems() -> [(id: String, view: NSView)] {
         guard isViewLoaded else { return [] }
-        let tabs = stackView.arrangedSubviews
+        return stackView.arrangedSubviews
             .compactMap { $0 as? DocumentTabItemView }
             .map { (id: "pdf:" + $0.sessionID.uuidString, view: $0 as NSView) }
-        return tabs + workspaceSelector.presentationItems()
     }
 
     func revealActiveTabForTransition() {
@@ -243,7 +231,6 @@ final class TitlebarTabsController: NSViewController {
 
     private func rebuildTabs() {
         guard isViewLoaded else { return }
-        workspaceSelector.refresh()
 
         let fingerprint = TabsFingerprint.capture(from: documentStore, windowID: windowID)
         guard fingerprint != displayedTabsFingerprint else {
@@ -322,11 +309,8 @@ final class TitlebarTabsController: NSViewController {
                     guard let self else { return }
                     self.documentStore.stopContinuousReading(in: self.windowID)
                 },
-                onMoveToWorkspaceMenu: { [weak self] sessionID in
-                    self?.workspaceSelector.moveMenu(for: sessionID)
-                },
                 onMoveToWindowMenu: { [weak self] sessionID in
-                    self?.workspaceSelector.moveWindowMenu(for: sessionID)
+                    self?.windowMenu.moveWindowMenu(for: sessionID)
                 }
             )
             if itemView === editingItem {
@@ -407,9 +391,8 @@ final class TitlebarTabsController: NSViewController {
     private func refreshPreferredStripSize() {
         let size: NSSize
         if isTabsStripVisible {
-            let reserved = workspaceSelector.intrinsicContentSize.width + workspaceSpacing
-            fitTabs(to: availableSize.width - reserved)
-            let fittingWidth = stackView.fittingSize.width + reserved
+            fitTabs(to: availableSize.width)
+            let fittingWidth = stackView.fittingSize.width
             let width = min(max(fittingWidth, Self.hiddenStripSize.width), availableSize.width)
             size = NSSize(width: width, height: availableSize.height)
         } else {
@@ -448,7 +431,6 @@ final class TitlebarTabsController: NSViewController {
 
     private func applyVisibilityState() {
         view.isHidden = !isTabsStripVisible
-        workspaceSelector.isHidden = !isTabsStripVisible
         scrollView.isHidden = !isTabsStripVisible
         view.frame.size = preferredContentSize
     }

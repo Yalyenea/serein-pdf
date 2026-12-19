@@ -107,15 +107,13 @@ final class DocumentStore {
     private(set) var recentDocumentURLs: [URL] = []
     private(set) var windowWorkspaces: [WindowWorkspace]
     private var sharedDocumentSources: [UUID: UUID] = [:]
-    private var selectionAnchorIDsByWorkspace: [UUID: UUID] = [:]
+    private var selectionAnchorIDsByWindow: [UUID: UUID] = [:]
     /// Windows whose outline pane the empty-window policy auto-collapsed.
     /// Cleared when the user explicitly touches visibility while empty, or when
     /// the first session opens (which restores the pane).
     private var outlineAutoHiddenWindowIDs: Set<UUID> = []
     private var pdfDocumentCache: [UUID: PDFDocument] = [:]
     private var pdfDocumentRecency: [UUID] = []
-    private var pendingDocumentReleases: [UUID: DispatchWorkItem] = [:]
-    private let scheduleDocumentRelease: (TimeInterval, DispatchWorkItem) -> Void
     private var searchSnapshots: [UUID: SearchSnapshot] = [:]
     private var searchOperations: [UUID: DocumentSearchOperation] = [:]
     private var outlineSnapshots: [UUID: [OutlineNode]] = [:]
@@ -132,24 +130,18 @@ final class DocumentStore {
         persistence: DocumentStorePersistence = UserDefaultsDocumentStorePersistence(),
         readingStateStore: ReadingStateStore = UserDefaultsReadingStateStore(),
         recentFilesStore: RecentFilesStore = UserDefaultsRecentFilesStore(),
-        appConfiguration: AppConfiguration = .default,
-        scheduleDocumentRelease: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-        }
+        appConfiguration: AppConfiguration = .default
     ) {
         self.persistence = persistence
         self.readingStateStore = readingStateStore
         self.recentFilesStore = recentFilesStore
         self.appConfiguration = appConfiguration
-        self.scheduleDocumentRelease = scheduleDocumentRelease
         self.windowWorkspaces = [
             WindowWorkspace(
                 leftSidebarWidth: appConfiguration.layout.leftSidebarWidth,
                 rightSidebarWidth: appConfiguration.layout.rightSidebarWidth
             ),
         ]
-        // M12-010: a fresh empty window starts with the outline pane collapsed so
-        // the reader owns the window; the tabs pane stays (it hosts recents).
         applyEmptyWindowSidebarPolicy(&windowWorkspaces[0])
         recentDocumentURLs = (try? recentFilesStore.loadRecentFiles()) ?? []
         fileMonitor.onChange = { [weak self] url in
@@ -167,7 +159,7 @@ final class DocumentStore {
     }
 
     var defaultWindowID: UUID {
-        if let window = windowWorkspaces.first(where: { !$0.isClosed }) { return window.id }
+        if let window = windowWorkspaces.first { return window.id }
         return createWindow()
     }
 
@@ -230,7 +222,7 @@ final class DocumentStore {
     }
 
     func windowIDs() -> [UUID] {
-        windowWorkspaces.filter { !$0.isClosed }.map(\.id)
+        windowWorkspaces.map(\.id)
     }
 
     func windowWorkspace(for windowID: UUID) -> WindowWorkspace? {
@@ -249,40 +241,13 @@ final class DocumentStore {
     func exclusiveDirtySessions(in windowID: UUID) -> [DocumentSession] {
         guard let window = windowWorkspace(for: windowID) else { return [] }
         let ownersInWindow = documentOwners(in: [window])
-        let ownersElsewhere = documentOwners(in: windowWorkspaces.filter { $0.id != windowID && !$0.isClosed })
+        let ownersElsewhere = documentOwners(in: windowWorkspaces.filter { $0.id != windowID })
         return sessions.filter { $0.isDirty && ownersInWindow.contains($0.id) && !ownersElsewhere.contains($0.id) }
     }
 
     private func documentOwners(in windows: [WindowWorkspace]) -> Set<UUID> {
-        Set(windows.flatMap { $0.workspaces.flatMap { $0.referencedSessionIDs } }
+        Set(windows.flatMap(\.referencedSessionIDs)
             .map { documentSessionID(for: $0) })
-    }
-
-    private func updateClosedDocumentReleases() {
-        guard !pdfDocumentCache.isEmpty,
-              !pendingDocumentReleases.isEmpty || windowWorkspaces.contains(where: \.isClosed) else { return }
-        let openOwners = documentOwners(in: windowWorkspaces.filter { !$0.isClosed })
-        for owner in pdfDocumentCache.keys {
-            if openOwners.contains(owner) {
-                pendingDocumentReleases.removeValue(forKey: owner)?.cancel()
-            } else if pendingDocumentReleases[owner] == nil, canReleaseClosedDocument(owner) {
-                let work = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    self.pendingDocumentReleases.removeValue(forKey: owner)
-                    let openOwners = self.documentOwners(in: self.windowWorkspaces.filter { !$0.isClosed })
-                    guard !openOwners.contains(owner), self.canReleaseClosedDocument(owner) else { return }
-                    self.discardPDFDocumentCache(for: owner)
-                }
-                pendingDocumentReleases[owner] = work
-                scheduleDocumentRelease(30, work)
-            }
-        }
-    }
-
-    private func canReleaseClosedDocument(_ owner: UUID) -> Bool {
-        // Even after saving, undo and redo can reference this exact PDFKit instance.
-        guard let session = session(for: owner) else { return false }
-        return !session.isDirty && session.undoStack.isEmpty && session.redoStack.isEmpty
     }
 
     func createWindow(copyingFrom sourceWindowID: UUID? = nil) -> UUID {
@@ -312,11 +277,11 @@ final class DocumentStore {
     }
 
     func closeWindow(id windowID: UUID) {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              !windowWorkspaces[index].isClosed else { return }
-        var window = windowWorkspaces.remove(at: index)
-        window.isClosed = true
-        windowWorkspaces.append(window)
+        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
+        windowWorkspaces.remove(at: index)
+        selectionAnchorIDsByWindow.removeValue(forKey: windowID)
+        outlineAutoHiddenWindowIDs.remove(windowID)
+        removeUnreferencedSessions()
         cancelSearchOperation(in: windowID)
         searchSnapshots.removeValue(forKey: windowID)
         searchOptionsByWindowID.removeValue(forKey: windowID)
@@ -326,24 +291,17 @@ final class DocumentStore {
 
     func mergeAllWindows(into targetWindowID: UUID) {
         guard let targetIndex = windowWorkspaces.firstIndex(where: { $0.id == targetWindowID }) else { return }
-        let sources = windowWorkspaces.filter { $0.id != targetWindowID && !$0.isClosed }
+        let sources = windowWorkspaces.filter { $0.id != targetWindowID }
         guard !sources.isEmpty else { return }
         var target = windowWorkspaces[targetIndex]
         for source in sources {
-            for workspace in source.workspaces {
-                if workspace.id == source.activeWorkspaceID {
-                    target.sessionIDs.append(contentsOf: workspace.sessionIDs.filter { !target.sessionIDs.contains($0) })
-                    target.activeWorkspace.groups.append(contentsOf: workspace.groups)
-                    if target.activeWorkspace.activeGroupID == nil {
-                        target.activeWorkspace.activeGroupID = workspace.activeGroupID
-                    }
-                    target.recentlyClosedURLs.append(contentsOf: workspace.recentlyClosedURLs)
-                } else { target.workspaces.append(workspace) }
-            }
-            target.documentMRU.append(contentsOf: source.documentMRU.map {
-                WorkspaceDocumentReference(workspaceID: $0.workspaceID == source.activeWorkspaceID ? target.activeWorkspaceID : $0.workspaceID,
-                                           sessionID: $0.sessionID)
-            })
+            target.sessionIDs.append(contentsOf: source.sessionIDs.filter { !target.sessionIDs.contains($0) })
+            target.groups.append(contentsOf: source.groups)
+            if target.activeGroupID == nil { target.activeGroupID = source.activeGroupID }
+            target.recentlyClosedURLs.append(contentsOf: source.recentlyClosedURLs)
+            target.documentMRU.append(contentsOf: source.documentMRU)
+            selectionAnchorIDsByWindow.removeValue(forKey: source.id)
+            outlineAutoHiddenWindowIDs.remove(source.id)
             cancelSearchOperation(in: source.id)
             searchSnapshots.removeValue(forKey: source.id)
             searchOptionsByWindowID.removeValue(forKey: source.id)
@@ -434,7 +392,7 @@ final class DocumentStore {
     }
 
     func displayedSessionID(for pane: ReaderPane, in windowID: UUID) -> UUID? {
-        windowWorkspace(for: windowID)?.activeWorkspace.activeGroup?.sessionIDsByPane[pane]
+        windowWorkspace(for: windowID)?.activeGroup?.sessionIDsByPane[pane]
     }
 
     func publicSessionID(forDisplayedSessionID sessionID: UUID, in windowID: UUID) -> UUID? {
@@ -510,7 +468,7 @@ final class DocumentStore {
 
     @discardableResult
     func open(documentsAt urls: [URL], in windowID: UUID, targetPane: ReaderPane? = nil) throws -> [DocumentSession] {
-        // Validate the batch before changing workspace membership.
+        // Validate the batch before adding tabs to the window.
         for url in urls where !FileManager.default.isReadableFile(atPath: url.path) {
             throw DocumentStoreError.unreadableDocument(url)
         }
@@ -631,7 +589,7 @@ final class DocumentStore {
 
         var workspace = windowWorkspaces[workspaceIndex]
         workspace.selectedSessionIDs = [sessionID]
-        selectionAnchorIDsByWorkspace[workspace.activeWorkspaceID] = sessionID
+        selectionAnchorIDsByWindow[workspace.id] = sessionID
         workspace.searchQuery = ""
         if workspace.rightSidebarMode == .search {
             workspace.rightSidebarMode = .outline
@@ -643,7 +601,7 @@ final class DocumentStore {
                 in: &workspace
             )
         } else if workspace.isSplitEnabled, session(for: sessionID)?.isBlank == false,
-                  var group = workspace.activeWorkspace.activeGroup {
+                  var group = workspace.activeGroup {
             let matching = group.root.paneIDs.filter {
                 publicSessionID(for: group.sessionIDsByPane[$0], in: workspace) == sessionID
             }
@@ -662,7 +620,7 @@ final class DocumentStore {
                 }
                 group.sessionIDsByPane[pane] = sessionID
             }
-            workspace.activeWorkspace.activeGroup = group
+            workspace.activeGroup = group
         } else {
             activateSessionForTabNavigation(sessionID: sessionID, in: &workspace)
         }
@@ -746,7 +704,7 @@ final class DocumentStore {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
         let validIDs = Set(windowWorkspaces[index].sessionIDs)
         let selected = Set(sessionIDs.filter { validIDs.contains($0) })
-        selectionAnchorIDsByWorkspace[windowWorkspaces[index].activeWorkspaceID] =
+        selectionAnchorIDsByWindow[windowWorkspaces[index].id] =
             sessionIDs.first { validIDs.contains($0) }
         guard windowWorkspaces[index].selectedSessionIDs != selected else { return }
         windowWorkspaces[index].selectedSessionIDs = selected
@@ -765,7 +723,7 @@ final class DocumentStore {
             selected.insert(sessionID)
         }
         windowWorkspaces[index].selectedSessionIDs = selected
-        selectionAnchorIDsByWorkspace[windowWorkspaces[index].activeWorkspaceID] =
+        selectionAnchorIDsByWindow[windowWorkspaces[index].id] =
             selected.contains(sessionID) ? sessionID : windowWorkspaces[index].sessionIDs.first { selected.contains($0) }
         notifyChange(.tabs, windowIDs: [windowID], persistState: false)
     }
@@ -775,7 +733,7 @@ final class DocumentStore {
               let targetIndex = windowWorkspaces[index].sessionIDs.firstIndex(of: sessionID) else { return }
         let workspace = windowWorkspaces[index]
         let activeTabID = publicSessionID(for: workspace.activeSessionID, in: workspace)
-        let anchorID = selectionAnchorIDsByWorkspace[workspace.activeWorkspaceID]
+        let anchorID = selectionAnchorIDsByWindow[workspace.id]
             ?? activeTabID.flatMap { workspace.selectedSessionIDs.contains($0) ? $0 : nil }
             ?? workspace.sessionIDs.first { workspace.selectedSessionIDs.contains($0) }
             ?? activeTabID
@@ -783,7 +741,7 @@ final class DocumentStore {
         guard let anchorID,
               let anchorIndex = workspace.sessionIDs.firstIndex(of: anchorID) else { return }
         let bounds = min(anchorIndex, targetIndex)...max(anchorIndex, targetIndex)
-        selectionAnchorIDsByWorkspace[workspace.activeWorkspaceID] = anchorID
+        selectionAnchorIDsByWindow[workspace.id] = anchorID
         windowWorkspaces[index].selectedSessionIDs = Set(workspace.sessionIDs[bounds])
         notifyChange(.tabs, windowIDs: [windowID], persistState: false)
     }
@@ -813,8 +771,8 @@ final class DocumentStore {
         windowWorkspaces[index].continuousReadingState = ContinuousReadingState(orderedSessionIDs: orderedSelection)
         windowWorkspaces[index].selectedSessionIDs = Set(orderedSelection)
         let activeTabID = publicSessionID(for: workspace.activeSessionID, in: workspace)
-        if selectionAnchorIDsByWorkspace[workspace.activeWorkspaceID].map({ orderedSelection.contains($0) }) != true {
-            selectionAnchorIDsByWorkspace[workspace.activeWorkspaceID] =
+        if selectionAnchorIDsByWindow[workspace.id].map({ orderedSelection.contains($0) }) != true {
+            selectionAnchorIDsByWindow[workspace.id] =
                 activeTabID.flatMap { orderedSelection.contains($0) ? $0 : nil } ?? orderedSelection.first
         }
         if activeTabID.map({ orderedSelection.contains($0) }) != true,
@@ -884,7 +842,7 @@ final class DocumentStore {
         }
         normalizeWorkspace(&workspace)
 
-        let resolvedSessionID = targetPane.flatMap { workspace.activeWorkspace.activeGroup?.sessionIDsByPane[$0] }
+        let resolvedSessionID = targetPane.flatMap { workspace.activeGroup?.sessionIDsByPane[$0] }
             ?? workspace.activeSessionID
         guard let resolvedSessionID,
               let sessionIndex = sessions.firstIndex(where: { $0.id == resolvedSessionID }) else {
@@ -922,13 +880,13 @@ final class DocumentStore {
         } else {
             guard let focusedID = windowWorkspaces[index].activeSessionID,
                   let publicID = publicSessionID(for: focusedID, in: windowWorkspaces[index]),
-                  var group = windowWorkspaces[index].activeWorkspace.activeGroup else { return }
+                  var group = windowWorkspaces[index].activeGroup else { return }
             if focusedID != publicID, let focused = session(for: focusedID) { copyReadingState(from: focused, to: publicID) }
             group.root = .pane(.primary)
             group.sessionIDsByPane = [.primary: publicID]
             group.focusedPane = .primary
             group.zoomedPane = nil
-            windowWorkspaces[index].activeWorkspace.activeGroup = group
+            windowWorkspaces[index].activeGroup = group
         }
         removeUnreferencedSessions()
         rebuildSearchIfNeeded(in: windowID)
@@ -1730,8 +1688,6 @@ final class DocumentStore {
         for operation in searchOperations.values { operation.cancel() }
         searchOperations.removeAll()
         sessions = []
-        pendingDocumentReleases.values.forEach { $0.cancel() }
-        pendingDocumentReleases.removeAll()
         pdfDocumentCache.removeAll()
         pdfDocumentRecency.removeAll()
         searchSnapshots.removeAll()
@@ -1773,26 +1729,18 @@ final class DocumentStore {
                 sharedDocumentSources[reference.id] = source
             } else { sourceByURL[url] = reference.id }
         }
-        for window in state.workspaceWindows {
-            guard !window.workspaces.isEmpty,
-                  window.workspaces.contains(where: { $0.id == window.activeWorkspaceID }) else {
-                throw DocumentStoreError.invalidPersistedState(L10n.text("Invalid active workspace", "当前工作区无效"))
-            }
-        }
         windowWorkspaces = state.workspaceWindows
         if windowWorkspaces.isEmpty { windowWorkspaces = [WindowWorkspace()] }
         for index in windowWorkspaces.indices {
             if windowWorkspaces[index].tabPresentationMode == .horizontalTitlebar {
                 windowWorkspaces[index].isLeftSidebarVisible = false
             }
-            for workspaceIndex in windowWorkspaces[index].workspaces.indices {
-                for groupIndex in windowWorkspaces[index].workspaces[workspaceIndex].groups.indices {
-                    windowWorkspaces[index].workspaces[workspaceIndex].groups[groupIndex].zoomedPane = nil
-                }
+            for groupIndex in windowWorkspaces[index].groups.indices {
+                windowWorkspaces[index].groups[groupIndex].zoomedPane = nil
             }
         }
         outlineAutoHiddenWindowIDs.removeAll()
-        selectionAnchorIDsByWorkspace.removeAll()
+        selectionAnchorIDsByWindow.removeAll()
         normalizeAllWorkspaces()
         syncPDFFileMonitor()
         notifyChange()
@@ -1807,8 +1755,8 @@ final class DocumentStore {
             if hasSeparatePublicCopies { return group.sessionIDs.contains(sessionID) }
             return group.sessionIDs.contains { self.documentSessionID(for: $0) == sourceID }
         }
-        let current = workspace.activeWorkspace.activeGroup.flatMap { containsDocument($0) ? $0 : nil }
-        if var group = current ?? workspace.activeWorkspace.groups.last(where: containsDocument) {
+        let current = workspace.activeGroup.flatMap { containsDocument($0) ? $0 : nil }
+        if var group = current ?? workspace.groups.last(where: containsDocument) {
             let focusedMatches = group.sessionIDsByPane[group.focusedPane].map {
                 hasSeparatePublicCopies ? $0 == sessionID : documentSessionID(for: $0) == sourceID
             } == true
@@ -1817,9 +1765,9 @@ final class DocumentStore {
                     hasSeparatePublicCopies ? $0 == sessionID : documentSessionID(for: $0) == sourceID
                 } == true
             }) { group.focusedPane = pane }
-            workspace.activeWorkspace.activeGroup = group
+            workspace.activeGroup = group
         } else {
-            workspace.activeWorkspace.activeGroup = ReaderLayoutGroup(sessionID: sessionID)
+            workspace.activeGroup = ReaderLayoutGroup(sessionID: sessionID)
         }
     }
 
@@ -1832,8 +1780,8 @@ final class DocumentStore {
             activateSessionForTabNavigation(sessionID: sessionID, in: &workspace)
             return nil
         }
-        guard var group = workspace.activeWorkspace.activeGroup else {
-            workspace.activeWorkspace.activeGroup = ReaderLayoutGroup(sessionID: sessionID)
+        guard var group = workspace.activeGroup else {
+            workspace.activeGroup = ReaderLayoutGroup(sessionID: sessionID)
             return nil
         }
         if !group.root.paneIDs.contains(targetPane) {
@@ -1858,7 +1806,7 @@ final class DocumentStore {
         group.sessionIDsByPane[targetPane] = targetID
         group.focusedPane = targetPane
         group.zoomedPane = nil
-        workspace.activeWorkspace.activeGroup = group
+        workspace.activeGroup = group
         return occupied ? targetID : nil
     }
 
@@ -1913,7 +1861,7 @@ final class DocumentStore {
 
         destination.sessionIDs.append(sessionID)
         destination.selectedSessionIDs = [sessionID]
-        selectionAnchorIDsByWorkspace[destination.activeWorkspaceID] = sessionID
+        selectionAnchorIDsByWindow[destination.id] = sessionID
         activateSessionForTabNavigation(sessionID: sessionID, in: &destination)
 
         normalizeWorkspace(&source, preferredSessionID: preferredSourceSessionID)
@@ -1935,18 +1883,18 @@ final class DocumentStore {
 
 
     private func isSessionReferencedInSplit(_ sessionID: UUID, workspace: WindowWorkspace) -> Bool {
-        workspace.activeWorkspace.groups.contains { $0.sessionIDs.contains(sessionID) }
+        workspace.groups.contains { $0.sessionIDs.contains(sessionID) }
     }
 
     private func clearSplitReferences(to sessionID: UUID, in workspace: inout WindowWorkspace) {
-        let relatedIDs = Set(workspace.activeWorkspace.groups.flatMap(\.sessionIDs).filter {
+        let relatedIDs = Set(workspace.groups.flatMap(\.sessionIDs).filter {
             $0 == sessionID || session(for: $0)?.tabSessionID == sessionID
         }).union([sessionID])
-        removeLayoutSessions(relatedIDs, from: &workspace.activeWorkspace)
+        removeLayoutSessions(relatedIDs, from: &workspace)
     }
 
     private func removeUnreferencedSessions() {
-        let references = Set(windowWorkspaces.flatMap { $0.workspaces.flatMap { Array($0.referencedSessionIDs) } })
+        let references = Set(windowWorkspaces.flatMap(\.referencedSessionIDs))
         let retained = references.union(references.map { documentSessionID(for: $0) })
         let removedIDs = sessions.filter { !retained.contains($0.id) }.map(\.id)
         sessions.removeAll { !retained.contains($0.id) }
@@ -1986,35 +1934,30 @@ final class DocumentStore {
 
     private func normalizeWorkspace(_ workspace: inout WindowWorkspace, preferredSessionID: UUID? = nil) {
         let validIDs = Set(sessions.map(\.id))
-        for index in workspace.workspaces.indices {
-            var named = workspace.workspaces[index]
-            var seen = Set<UUID>()
-            named.sessionIDs = named.sessionIDs.filter { validIDs.contains($0) && seen.insert($0).inserted }
-            named.selectedSessionIDs.formIntersection(named.sessionIDs)
-            if let anchorID = selectionAnchorIDsByWorkspace[named.id], !named.sessionIDs.contains(anchorID) {
-                selectionAnchorIDsByWorkspace.removeValue(forKey: named.id)
-            }
-            named.continuousReadingState.orderedSessionIDs.removeAll {
-                !named.sessionIDs.contains($0) || session(for: $0)?.isBlank != false
-            }
-            if named.continuousReadingState.orderedSessionIDs.count < 2 { named.continuousReadingState = ContinuousReadingState() }
-            let invalid = named.referencedSessionIDs.subtracting(validIDs)
-            removeLayoutSessions(invalid, from: &named)
-            for groupIndex in named.groups.indices {
-                let paneIDs = named.groups[groupIndex].root.paneIDs
-                if !paneIDs.contains(named.groups[groupIndex].focusedPane) {
-                    named.groups[groupIndex].focusedPane = paneIDs[0]
-                }
-            }
-            if named.activeGroup == nil, let sessionID = preferredSessionID.flatMap({ named.sessionIDs.contains($0) ? $0 : nil }) ?? named.sessionIDs.first {
-                named.activeGroup = ReaderLayoutGroup(sessionID: sessionID)
-            }
-            if named.sessionIDs.isEmpty { named.groups = []; named.activeGroupID = nil }
-            workspace.workspaces[index] = named
+        var seen = Set<UUID>()
+        workspace.sessionIDs = workspace.sessionIDs.filter { validIDs.contains($0) && seen.insert($0).inserted }
+        workspace.selectedSessionIDs.formIntersection(workspace.sessionIDs)
+        if let anchorID = selectionAnchorIDsByWindow[workspace.id], !workspace.sessionIDs.contains(anchorID) {
+            selectionAnchorIDsByWindow.removeValue(forKey: workspace.id)
         }
-        workspace.documentMRU.removeAll { reference in
-            !workspace.workspaces.contains { $0.id == reference.workspaceID && $0.sessionIDs.contains(reference.sessionID) }
+        workspace.continuousReadingState.orderedSessionIDs.removeAll {
+            !workspace.sessionIDs.contains($0) || session(for: $0)?.isBlank != false
         }
+        if workspace.continuousReadingState.orderedSessionIDs.count < 2 { workspace.continuousReadingState = ContinuousReadingState() }
+        let invalid = workspace.referencedSessionIDs.subtracting(validIDs)
+        removeLayoutSessions(invalid, from: &workspace)
+        for groupIndex in workspace.groups.indices {
+            let paneIDs = workspace.groups[groupIndex].root.paneIDs
+            if !paneIDs.contains(workspace.groups[groupIndex].focusedPane) {
+                workspace.groups[groupIndex].focusedPane = paneIDs[0]
+            }
+        }
+        if workspace.activeGroup == nil, let sessionID = preferredSessionID.flatMap({ workspace.sessionIDs.contains($0) ? $0 : nil }) ?? workspace.sessionIDs.first {
+            workspace.activeGroup = ReaderLayoutGroup(sessionID: sessionID)
+        }
+        if workspace.sessionIDs.isEmpty { workspace.groups = []; workspace.activeGroupID = nil }
+        let tabs = Set(workspace.sessionIDs)
+        workspace.documentMRU.removeAll { !tabs.contains($0) }
         applyEmptyWindowSidebarPolicy(&workspace)
     }
 
@@ -2119,7 +2062,6 @@ final class DocumentStore {
     }
 
     private func discardPDFDocumentCache(for sessionID: UUID) {
-        pendingDocumentReleases.removeValue(forKey: sessionID)?.cancel()
         pdfDocumentCache.removeValue(forKey: sessionID)
         pdfDocumentRecency.removeAll { $0 == sessionID }
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
@@ -2133,8 +2075,8 @@ final class DocumentStore {
 
     private func pinnedPDFDocumentIDs() -> Set<UUID> {
         var pinned = Set(sessions.filter(\.isDirty).map(\.id))
-        for window in windowWorkspaces where !window.isClosed {
-            for sessionID in window.activeWorkspace.activeGroup?.sessionIDs ?? [] {
+        for window in windowWorkspaces {
+            for sessionID in window.activeGroup?.sessionIDs ?? [] {
                 pinned.insert(documentSessionID(for: sessionID))
             }
         }
@@ -2279,9 +2221,6 @@ final class DocumentStore {
         sessionIDs: Set<UUID>? = nil,
         persistState: Bool? = nil
     ) {
-        if !change.intersection([.content, .tabs, .annotations]).isEmpty {
-            updateClosedDocumentReleases()
-        }
         if change.contains(.content) || change.contains(.tabs) {
             if let windowIDs {
                 for windowID in windowIDs {
@@ -2320,20 +2259,18 @@ final class DocumentStore {
         var windows = windowWorkspaces
         for windowIndex in windows.indices {
             windows[windowIndex].isRightSidebarVisible = preferredOutlineVisibility(in: windows[windowIndex])
-            for workspaceIndex in windows[windowIndex].workspaces.indices {
-                windows[windowIndex].workspaces[workspaceIndex].sessionIDs.removeAll { blankIDs.contains($0) }
-                windows[windowIndex].workspaces[workspaceIndex].selectedSessionIDs.subtract(blankIDs)
-                removeLayoutSessions(blankIDs, from: &windows[windowIndex].workspaces[workspaceIndex])
-                if windows[windowIndex].workspaces[workspaceIndex].activeGroup == nil {
-                    if let last = windows[windowIndex].workspaces[workspaceIndex].groups.last {
-                        windows[windowIndex].workspaces[workspaceIndex].activeGroupID = last.id
-                    } else if let firstID = windows[windowIndex].workspaces[workspaceIndex].sessionIDs.first {
-                        windows[windowIndex].workspaces[workspaceIndex].activeGroup = ReaderLayoutGroup(sessionID: firstID)
-                    }
+            windows[windowIndex].sessionIDs.removeAll { blankIDs.contains($0) }
+            windows[windowIndex].selectedSessionIDs.subtract(blankIDs)
+            removeLayoutSessions(blankIDs, from: &windows[windowIndex])
+            if windows[windowIndex].activeGroup == nil {
+                if let last = windows[windowIndex].groups.last {
+                    windows[windowIndex].activeGroupID = last.id
+                } else if let firstID = windows[windowIndex].sessionIDs.first {
+                    windows[windowIndex].activeGroup = ReaderLayoutGroup(sessionID: firstID)
                 }
-                for groupIndex in windows[windowIndex].workspaces[workspaceIndex].groups.indices {
-                    windows[windowIndex].workspaces[workspaceIndex].groups[groupIndex].zoomedPane = nil
-                }
+            }
+            for groupIndex in windows[windowIndex].groups.indices {
+                windows[windowIndex].groups[groupIndex].zoomedPane = nil
             }
         }
         let references = persistedSessions.map { session in
@@ -2488,11 +2425,9 @@ final class DocumentStore {
         noteRecentDocumentURL?(newURL)
 
         for windowIndex in windowWorkspaces.indices {
-            for workspaceIndex in windowWorkspaces[windowIndex].workspaces.indices {
-                for closedIndex in windowWorkspaces[windowIndex].workspaces[workspaceIndex].recentlyClosedURLs.indices
-                where windowWorkspaces[windowIndex].workspaces[workspaceIndex].recentlyClosedURLs[closedIndex] == oldURL {
-                    windowWorkspaces[windowIndex].workspaces[workspaceIndex].recentlyClosedURLs[closedIndex] = newURL
-                }
+            for closedIndex in windowWorkspaces[windowIndex].recentlyClosedURLs.indices
+            where windowWorkspaces[windowIndex].recentlyClosedURLs[closedIndex] == oldURL {
+                windowWorkspaces[windowIndex].recentlyClosedURLs[closedIndex] = newURL
             }
         }
 
@@ -2520,182 +2455,13 @@ final class DocumentStore {
 }
 
 extension DocumentStore {
-    func workspaces(in windowID: UUID) -> [NamedWorkspace] {
-        windowWorkspace(for: windowID)?.workspaces ?? []
-    }
-
-    func activeWorkspaceID(in windowID: UUID) -> UUID? {
-        windowWorkspace(for: windowID)?.activeWorkspaceID
-    }
-
-    @discardableResult
-    func activateAdjacentWorkspace(direction: Int, in windowID: UUID) -> Bool {
-        guard direction == -1 || direction == 1,
-              let window = windowWorkspace(for: windowID), window.workspaces.count > 1,
-              let currentIndex = window.workspaces.firstIndex(where: { $0.id == window.activeWorkspaceID }) else { return false }
-        let targetIndex = (currentIndex + direction + window.workspaces.count) % window.workspaces.count
-        activateWorkspace(window.workspaces[targetIndex].id, in: windowID)
-        return true
-    }
-
-    /// Workspace numbers are one-based and follow the saved order within the window.
-    @discardableResult
-    func activateWorkspace(at index: Int, in windowID: UUID) -> Bool {
-        guard index > 0,
-              let window = windowWorkspace(for: windowID), window.workspaces.indices.contains(index - 1),
-              window.workspaces[index - 1].id != window.activeWorkspaceID else { return false }
-        activateWorkspace(window.workspaces[index - 1].id, in: windowID)
-        return true
-    }
-
-    @discardableResult
-    func createWorkspace(name: String, icon: SpaceIcon? = nil, in windowID: UUID) -> UUID? {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return nil }
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return nil }
-        var workspace = NamedWorkspace(name: name)
-        workspace.icon = icon
-        windowWorkspaces[index].workspaces.append(workspace)
-        activateWorkspace(workspace.id, in: windowID)
-        return workspace.id
-    }
-
-    func renameWorkspace(_ workspaceID: UUID, name: String, in windowID: UUID) {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty,
-              let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              let workspaceIndex = windowWorkspaces[index].workspaces.firstIndex(where: { $0.id == workspaceID }) else { return }
-        windowWorkspaces[index].workspaces[workspaceIndex].name = name
-        notifyChange(.tabs, windowIDs: [windowID])
-    }
-
-    func setWorkspaceIcon(_ icon: SpaceIcon?, for workspaceID: UUID, in windowID: UUID) {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              let spaceIndex = windowWorkspaces[index].workspaces.firstIndex(where: { $0.id == workspaceID }),
-              windowWorkspaces[index].workspaces[spaceIndex].icon != icon else { return }
-        windowWorkspaces[index].workspaces[spaceIndex].icon = icon
-        notifyChange(.tabs, windowIDs: [windowID])
-    }
-
-    func exclusiveDirtySessions(inWorkspace workspaceID: UUID, in windowID: UUID) -> [DocumentSession] {
-        guard let workspace = workspaces(in: windowID).first(where: { $0.id == workspaceID }) else { return [] }
-        let owners = Set(workspace.referencedSessionIDs.map { documentSessionID(for: $0) })
-        // Closed windows retain layouts, but cannot keep unsaved annotations alive on screen.
-        let ownersElsewhere = Set(windowWorkspaces.filter { !$0.isClosed }.flatMap { window in
-            window.workspaces.filter { window.id != windowID || $0.id != workspaceID }
-                .flatMap { Array($0.referencedSessionIDs) }
-        }.map { documentSessionID(for: $0) })
-        return sessions.filter { $0.isDirty && owners.contains($0.id) && !ownersElsewhere.contains($0.id) }
-    }
-
-    @discardableResult
-    func deleteWorkspace(_ workspaceID: UUID, in windowID: UUID) -> Bool {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              windowWorkspaces[index].workspaces.count > 1,
-              let workspaceIndex = windowWorkspaces[index].workspaces.firstIndex(where: { $0.id == workspaceID }) else { return false }
-        let wasActive = windowWorkspaces[index].activeWorkspaceID == workspaceID
-        if wasActive {
-            cancelSearchOperation(in: windowID)
-            searchSnapshots.removeValue(forKey: windowID)
-        }
-        windowWorkspaces[index].workspaces.remove(at: workspaceIndex)
-        if wasActive {
-            let adjacentIndex = min(workspaceIndex, windowWorkspaces[index].workspaces.count - 1)
-            windowWorkspaces[index].activeWorkspaceID = windowWorkspaces[index].workspaces[adjacentIndex].id
-        }
-        selectionAnchorIDsByWorkspace.removeValue(forKey: workspaceID)
-        normalizeWorkspace(&windowWorkspaces[index])
-        removeUnreferencedSessions()
-        if wasActive { recordActiveDocument(in: windowID) }
-        rebuildSearchIfNeeded(in: windowID)
-        prunePDFDocumentCache()
-        notifyChange([.content, .tabs], windowIDs: [windowID])
-        return true
-    }
-
-    func activateWorkspace(_ workspaceID: UUID, in windowID: UUID) {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              windowWorkspaces[index].workspaces.contains(where: { $0.id == workspaceID }),
-              windowWorkspaces[index].activeWorkspaceID != workspaceID else { return }
-        cancelSearchOperation(in: windowID)
-        searchSnapshots.removeValue(forKey: windowID)
-        windowWorkspaces[index].activeWorkspaceID = workspaceID
-        normalizeWorkspace(&windowWorkspaces[index])
-        recordActiveDocument(in: windowID)
-        rebuildSearchIfNeeded(in: windowID)
-        prunePDFDocumentCache()
-        notifyChange(.content, windowIDs: [windowID])
-    }
-
-    @discardableResult
-    func moveSession(_ sessionID: UUID, toWorkspace workspaceID: UUID, in windowID: UUID) -> Bool {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              let targetIndex = windowWorkspaces[index].workspaces.firstIndex(where: { $0.id == workspaceID }),
-              workspaceID != windowWorkspaces[index].activeWorkspaceID,
-              let publicID = publicSessionID(for: sessionID, in: windowWorkspaces[index]),
-              let session = session(for: publicID), !session.isBlank else { return false }
-        var window = windowWorkspaces[index]
-        let existing = window.workspaces[targetIndex].sessionIDs.first {
-            self.session(for: $0).map { Self.normalizedDocumentURL($0.url) == Self.normalizedDocumentURL(session.url) } == true
-        }
-        let readingSourceID = sessionID == publicID ? readingSessionID(forTab: publicID) : sessionID
-        if existing == nil, readingSourceID != publicID, let readingSource = self.session(for: readingSourceID) {
-            copyReadingState(from: readingSource, to: publicID)
-        }
-        let movingIDs = Set(window.activeWorkspace.groups.flatMap(\.sessionIDs).filter {
-            $0 == publicID || self.session(for: $0)?.tabSessionID == publicID
-        }).union([publicID])
-        window.sessionIDs.removeAll { $0 == publicID }
-        window.selectedSessionIDs.remove(publicID)
-        window.continuousReadingState.orderedSessionIDs.removeAll { $0 == publicID }
-        removeLayoutSessions(movingIDs, from: &window.activeWorkspace)
-        if existing == nil { window.workspaces[targetIndex].sessionIDs.append(publicID) }
-        window.documentMRU.removeAll { $0.sessionID == publicID }
-        normalizeWorkspace(&window)
-        windowWorkspaces[index] = window
-        removeUnreferencedSessions()
-        if existing == nil, readingSourceID != publicID, let moved = self.session(for: publicID) {
-            persistReadingState(for: moved)
-        }
-        rebuildSearchIfNeeded(in: windowID)
-        notifyChange(.content, windowIDs: [windowID])
-        return true
-    }
-
-    func recentDocumentEntries(in windowID: UUID) -> [WorkspaceDocumentEntry] {
+    func recentDocumentEntries(in windowID: UUID) -> [DocumentSession] {
         guard let window = windowWorkspace(for: windowID) else { return [] }
-        let allReferences = window.workspaces.flatMap { workspace in
-            workspace.sessionIDs.map { WorkspaceDocumentReference(workspaceID: workspace.id, sessionID: $0) }
-        }
         var seen = Set<UUID>()
-        return (window.documentMRU + allReferences).compactMap { reference in
-            guard seen.insert(reference.sessionID).inserted,
-                  let workspace = window.workspaces.first(where: { $0.id == reference.workspaceID }),
-                  workspace.sessionIDs.contains(reference.sessionID),
-                  let session = session(for: reference.sessionID), !session.isBlank else { return nil }
-            return WorkspaceDocumentEntry(windowID: windowID, workspaceID: workspace.id,
-                                          workspaceName: workspace.name, session: session)
+        return (window.documentMRU + window.sessionIDs).compactMap { id in
+            guard seen.insert(id).inserted, let document = session(for: id), !document.isBlank else { return nil }
+            return document
         }
-    }
-
-    func activateDocumentEntry(_ entry: WorkspaceDocumentEntry) throws {
-        let windowID = entry.windowID
-        if isSplitEnabled(in: windowID), activeWorkspaceID(in: windowID) != entry.workspaceID {
-            let source = session(for: readingSessionID(forTab: entry.session.id))
-            let local = try ensurePublicSession(documentAt: entry.session.url, seed: source, in: windowID)
-            activateTab(sessionID: local.id, in: windowID)
-        } else {
-            activateWorkspace(entry.workspaceID, in: windowID)
-            activateTab(sessionID: entry.session.id, in: windowID)
-        }
-    }
-
-    func closedWindowWorkspaces() -> [WindowWorkspace] { windowWorkspaces.filter(\.isClosed) }
-
-    func reopenWindow(id: UUID) {
-        guard let index = windowWorkspaces.firstIndex(where: { $0.id == id }), windowWorkspaces[index].isClosed else { return }
-        windowWorkspaces[index].isClosed = false
-        notifyChange(.content, windowIDs: [id])
     }
 
     func readerLayout(in windowID: UUID) -> ReaderLayoutNode? {
@@ -2703,12 +2469,12 @@ extension DocumentStore {
     }
 
     func readerPanes(in windowID: UUID) -> [ReaderPaneState] {
-        guard let group = windowWorkspace(for: windowID)?.activeWorkspace.activeGroup else { return [] }
+        guard let group = windowWorkspace(for: windowID)?.activeGroup else { return [] }
         return group.root.paneIDs.map { ReaderPaneState(id: $0, sessionID: group.sessionIDsByPane[$0]) }
     }
 
     func zoomedPane(in windowID: UUID) -> ReaderPane? {
-        windowWorkspace(for: windowID)?.activeWorkspace.activeGroup?.zoomedPane
+        windowWorkspace(for: windowID)?.activeGroup?.zoomedPane
     }
 
     @discardableResult
@@ -2716,7 +2482,7 @@ extension DocumentStore {
                    sessionID: UUID? = nil, readingPosition: ReadingPosition? = nil,
                    in windowID: UUID) -> ReaderPane? {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              var group = windowWorkspaces[index].activeWorkspace.activeGroup,
+              var group = windowWorkspaces[index].activeGroup,
               group.root.paneIDs.contains(pane),
               let requestedID = sessionID ?? group.sessionIDsByPane[pane] else { return nil }
         let sourceID = sessionID != nil && readingPosition == nil
@@ -2724,7 +2490,7 @@ extension DocumentStore {
         guard let source = session(for: sourceID), !source.isBlank else { return nil }
         do {
             let publicSession = try ensurePublicSession(documentAt: source.url, seed: source, in: windowID)
-            let alreadyHasReader = windowWorkspaces[index].activeWorkspace.groups.contains {
+            let alreadyHasReader = windowWorkspaces[index].groups.contains {
                 $0.sessionIDs.contains { $0 == publicSession.id || session(for: $0)?.tabSessionID == publicSession.id }
             }
             let readingSessionID: UUID
@@ -2746,7 +2512,7 @@ extension DocumentStore {
             group.sessionIDsByPane[newPane] = readingSessionID
             group.focusedPane = newPane
             group.zoomedPane = nil
-            windowWorkspaces[index].activeWorkspace.activeGroup = group
+            windowWorkspaces[index].activeGroup = group
             syncSplitTabSelection(in: windowID)
             recordActiveDocument(in: windowID)
             syncPDFFileMonitor()
@@ -2769,7 +2535,7 @@ extension DocumentStore {
 
     /// A tab can remain open after its original reader has been replaced by a comparison pane.
     private func readingSessionID(forTab sessionID: UUID) -> UUID {
-        guard let workspace = windowWorkspaces.lazy.flatMap(\.workspaces)
+        guard let workspace = windowWorkspaces
             .first(where: { $0.sessionIDs.contains(sessionID) }) else { return sessionID }
         for group in workspace.groups.reversed() {
             let matches: (UUID) -> Bool = { id in
@@ -2784,10 +2550,10 @@ extension DocumentStore {
     @discardableResult
     func closePane(_ pane: ReaderPane, in windowID: UUID) -> Bool {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              var group = windowWorkspaces[index].activeWorkspace.activeGroup,
+              var group = windowWorkspaces[index].activeGroup,
               group.root.paneIDs.count > 1, group.root.paneIDs.contains(pane) else { return false }
         group.removePane(pane)
-        windowWorkspaces[index].activeWorkspace.activeGroup = group
+        windowWorkspaces[index].activeGroup = group
         removeUnreferencedSessions()
         syncSplitTabSelection(in: windowID)
         recordActiveDocument(in: windowID)
@@ -2799,20 +2565,20 @@ extension DocumentStore {
     func updateSplitRatio(_ ratio: Double, splitID: UUID, in windowID: UUID) {
         guard ratio.isFinite, ratio > 0, ratio < 1,
               let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              var group = windowWorkspaces[index].activeWorkspace.activeGroup else { return }
+              var group = windowWorkspaces[index].activeGroup else { return }
         let root = group.root.updatingRatio(ratio, splitID: splitID)
         guard root != group.root else { return }
         group.root = root
-        windowWorkspaces[index].activeWorkspace.activeGroup = group
+        windowWorkspaces[index].activeGroup = group
         persistDocumentStoreState()
     }
 
     func togglePaneZoom(in windowID: UUID) {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
-              var group = windowWorkspaces[index].activeWorkspace.activeGroup,
+              var group = windowWorkspaces[index].activeGroup,
               group.root.paneIDs.count > 1 else { return }
         group.zoomedPane = group.zoomedPane == nil ? group.focusedPane : nil
-        windowWorkspaces[index].activeWorkspace.activeGroup = group
+        windowWorkspaces[index].activeGroup = group
         notifyChange(.tabs, windowIDs: [windowID], persistState: false)
     }
 
@@ -2863,10 +2629,8 @@ extension DocumentStore {
               let sessionID = publicSessionID(for: windowWorkspaces[index].activeSessionID,
                                               in: windowWorkspaces[index]),
               session(for: sessionID)?.isBlank == false else { return }
-        let reference = WorkspaceDocumentReference(workspaceID: windowWorkspaces[index].activeWorkspaceID,
-                                                   sessionID: sessionID)
-        windowWorkspaces[index].documentMRU.removeAll { $0 == reference }
-        windowWorkspaces[index].documentMRU.insert(reference, at: 0)
+        windowWorkspaces[index].documentMRU.removeAll { $0 == sessionID }
+        windowWorkspaces[index].documentMRU.insert(sessionID, at: 0)
     }
 
     private func ensurePublicSession(documentAt url: URL, seed: DocumentSession?, in windowID: UUID) throws -> DocumentSession {
@@ -2889,7 +2653,7 @@ extension DocumentStore {
         return newSession
     }
 
-    private func removeLayoutSessions(_ sessionIDs: Set<UUID>, from workspace: inout NamedWorkspace) {
+    private func removeLayoutSessions(_ sessionIDs: Set<UUID>, from workspace: inout WindowWorkspace) {
         for index in workspace.groups.indices.reversed() {
             var group = workspace.groups[index]
             let panes = group.root.paneIDs.filter { group.sessionIDsByPane[$0].map(sessionIDs.contains) == true }

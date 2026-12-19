@@ -961,23 +961,17 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertFalse(store.isRightSidebarVisible(in: store.defaultWindowID))
     }
 
-    func testExplicitEmptyOutlineVisibilitySurvivesWorkspaceChangesAndRestore() throws {
+    func testExplicitEmptyOutlineVisibilitySurvivesRestore() throws {
         for visible in [false, true] {
             let persistence = InMemoryDocumentStorePersistence()
             let store = makeStore(persistence: persistence)
             let windowID = store.defaultWindowID
-            let originalWorkspaceID = try XCTUnwrap(store.activeWorkspaceID(in: windowID))
             store.setRightSidebarVisible(visible, in: windowID)
-            _ = try XCTUnwrap(store.createWorkspace(name: "Empty", in: windowID))
-            XCTAssertEqual(store.isRightSidebarVisible(in: windowID), visible)
-            store.activateWorkspace(originalWorkspaceID, in: windowID)
             XCTAssertEqual(store.isRightSidebarVisible(in: windowID), visible)
             store.flushPersistence()
 
             let restored = makeStore(persistence: persistence)
             try restored.restorePersistedState()
-            XCTAssertEqual(restored.isRightSidebarVisible(in: windowID), visible)
-            _ = try XCTUnwrap(restored.createWorkspace(name: "Another Empty", in: windowID))
             XCTAssertEqual(restored.isRightSidebarVisible(in: windowID), visible)
             _ = try restored.open(documentAt: makeTemporaryPDF(named: "empty-intent-\(visible)"), in: windowID)
             XCTAssertEqual(restored.isRightSidebarVisible(in: windowID), visible)
