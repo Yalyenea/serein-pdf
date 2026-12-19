@@ -1,5 +1,9 @@
 import AppKit
 
+extension AppConfiguration.PaneStyle {
+    var readerDividerThickness: CGFloat { self == .comfortable ? panelInset : 1 }
+}
+
 enum ReaderPaneDirection: Equatable {
     case left, down, up, right
 }
@@ -125,7 +129,9 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
     private var isDraggingDivider = false
 
     override var isFlipped: Bool { true }
-    override var dividerColor: NSColor { SplitViewController.chromeStrokeColor }
+    var paneStyle: AppConfiguration.PaneStyle = .compact
+    override var dividerThickness: CGFloat { paneStyle.readerDividerThickness }
+    override var dividerColor: NSColor { paneStyle == .comfortable ? .clear : SplitViewController.chromeStrokeColor }
 
     init(id: UUID, layout: ReaderSplitLayout, ratio: Double) {
         self.splitID = id

@@ -1327,7 +1327,7 @@ struct WindowChromeTests {
     }
 
     @Test
-    func readerPaneFocusStrokeIsOnlyDrawnWhileSplit() throws {
+    func readerPaneFocusMovesWithoutOutliningTheSelectedPane() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
@@ -1342,28 +1342,29 @@ struct WindowChromeTests {
         }
         flushLayout(controller.window)
 
-        #expect(store.isSplitEnabled(in: windowID) == false)
-        #expect(workspace.testingPrimaryPaneBorderWidth == 0)
-        #expect(workspace.testingSecondaryPaneBorderWidth == 0)
-
+        func checkFocus(_ focused: ReaderPane?) throws {
+            flushLayout(controller.window)
+            for item in store.readerPanes(in: windowID) {
+                let pane = try #require(workspace.readerViewController(for: item.id)?.view.superview)
+                let mark = try #require(findView(identifier: "readerPaneFocusMark", in: pane))
+                #expect(pane.layer?.borderWidth == 0)
+                #expect(mark.isHidden == (item.id != focused))
+                #expect(mark.hitTest(NSPoint(x: mark.frame.midX, y: mark.frame.midY)) == nil)
+            }
+        }
+        try checkFocus(nil)
         store.activate(sessionID: first.id, in: windowID)
         store.activate(sessionID: second.id, in: windowID, targetPane: .secondary)
         store.setFocusedPane(.primary, in: windowID)
-        flushLayout(controller.window)
-
-        #expect(store.isSplitEnabled(in: windowID))
-        #expect(workspace.testingPrimaryPaneBorderWidth == 1)
-        #expect(workspace.testingSecondaryPaneBorderWidth == 0)
-
+        try checkFocus(.primary)
         store.setFocusedPane(.secondary, in: windowID)
-        flushLayout(controller.window)
-        #expect(workspace.testingPrimaryPaneBorderWidth == 0)
-        #expect(workspace.testingSecondaryPaneBorderWidth == 1)
-
+        try checkFocus(.secondary)
+        workspace.togglePaneZoom()
+        try checkFocus(nil)
+        workspace.togglePaneZoom()
+        try checkFocus(.secondary)
         store.setSplitEnabled(false, in: windowID)
-        flushLayout(controller.window)
-        #expect(workspace.testingPrimaryPaneBorderWidth == 0)
-        #expect(workspace.testingSecondaryPaneBorderWidth == 0)
+        try checkFocus(nil)
     }
 
     @Test

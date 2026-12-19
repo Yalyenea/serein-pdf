@@ -1,31 +1,23 @@
 import AppKit
 import PDFKit
 
-private final class ReaderPaneHostView: NSView {
-    var isFocused = false { didSet { if oldValue != isFocused { refreshAppearance() } } }
+private final class ReaderPaneFocusMark: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+private final class ReaderPaneHostView: WorkspacePanelView {
+    let focusMark = ReaderPaneFocusMark()
     var onSessionChosen: ((UUID) -> Void)?
     private let candidateBackdrop = NSView()
     private let candidatePopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let candidateLabel = NSTextField(labelWithString: L10n.text("Choose a PDF", "选择 PDF"))
-
-    override var isFlipped: Bool { true }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        translatesAutoresizingMaskIntoConstraints = false
-        refreshAppearance()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         refreshAppearance()
     }
 
-    func installCandidateView() {
+    func installOverlays() {
         candidateBackdrop.translatesAutoresizingMaskIntoConstraints = false
         candidateBackdrop.wantsLayer = true
         candidateBackdrop.isHidden = true
@@ -41,7 +33,19 @@ private final class ReaderPaneHostView: NSView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         candidateBackdrop.addSubview(stack)
         addSubview(candidateBackdrop)
+
+        focusMark.identifier = .init("readerPaneFocusMark")
+        focusMark.translatesAutoresizingMaskIntoConstraints = false
+        focusMark.wantsLayer = true
+        focusMark.layer?.cornerRadius = 1.5
+        focusMark.isHidden = true
+        focusMark.setAccessibilityElement(false)
+        addSubview(focusMark)
         NSLayoutConstraint.activate([
+            focusMark.widthAnchor.constraint(equalToConstant: 24),
+            focusMark.heightAnchor.constraint(equalToConstant: 3),
+            focusMark.centerXAnchor.constraint(equalTo: centerXAnchor),
+            focusMark.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
             candidateBackdrop.leadingAnchor.constraint(equalTo: leadingAnchor),
             candidateBackdrop.trailingAnchor.constraint(equalTo: trailingAnchor),
             candidateBackdrop.topAnchor.constraint(equalTo: topAnchor),
@@ -70,10 +74,9 @@ private final class ReaderPaneHostView: NSView {
     }
 
     func refreshAppearance() {
+        refreshChromeColors()
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.clear.cgColor
-            layer?.borderColor = isFocused ? SplitViewController.chromeStrokeColor.cgColor : NSColor.clear.cgColor
-            layer?.borderWidth = isFocused ? 1 : 0
+            focusMark.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.42).cgColor
             candidateBackdrop.layer?.backgroundColor = SplitViewController.splitBackgroundColor.cgColor
             candidateLabel.textColor = NightModeStyle.secondaryTextColor
         }
@@ -120,7 +123,8 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var orderedPaneIDs: [ReaderPane] = []
     private var recentFocus: [ReaderPane] = []
     private let surface = NSView()
-    private let panel = WorkspacePanelView(frame: .zero)
+    private let panel = ReaderWorkspaceContainerView()
+    private var paneStyle: AppConfiguration.PaneStyle = .compact
     private var panelLeading: NSLayoutConstraint!
     private var panelTrailing: NSLayoutConstraint!
     private var panelBottom: NSLayoutConstraint!
@@ -182,7 +186,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             floatingOutlineWidthConstraint, floatingOutlineHeightConstraint,
         ])
         surface.wantsLayer = true
-        panel.identifier = .init("readingPanel")
         panel.translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(panel)
         topToWindow = panel.topAnchor.constraint(equalTo: surface.topAnchor)
@@ -204,7 +207,10 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         topToWindow.constant = inset
         topToTitlebar.constant = TabChrome.headerSpacing
         (showsTitlebar ? topToTitlebar : topToWindow).isActive = true
-        panel.apply(style)
+        guard paneStyle != style else { return }
+        paneStyle = style
+        hosts.values.forEach { $0.apply(style) }
+        if let appliedLayout { updateSplitGeometry(for: appliedLayout) }
     }
 
     override func viewDidLoad() {
@@ -235,6 +241,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     func setPresentationEnabled(_ enabled: Bool) {
         isPresentationEnabled = enabled
         allReaderViewControllers.forEach { $0.setPresentationEnabled(enabled) }
+        updateFocusMark()
         updateFloatingOutlineSuppression()
     }
 
@@ -247,7 +254,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         guard let layout = documentStore.readerLayout(in: windowID),
               let target = ReaderPaneGeometry.neighbour(
                 from: documentStore.focusedPane(in: windowID), direction: direction,
-                frames: ReaderPaneGeometry.frames(for: layout, in: contentContainer.bounds), recentFocus: recentFocus
+                frames: paneFrames(for: layout), recentFocus: recentFocus
               ) else { return false }
         if documentStore.zoomedPane(in: windowID) != nil { documentStore.togglePaneZoom(in: windowID) }
         documentStore.setFocusedPane(target, in: windowID)
@@ -283,8 +290,8 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         loadViewIfNeeded()
         view.layoutSubtreeIfNeeded()
         guard let tree = documentStore.readerLayout(in: windowID),
-              let frame = ReaderPaneGeometry.frames(for: tree, in: contentContainer.bounds)[pane ?? documentStore.focusedPane(in: windowID)] else { return false }
-        return ReaderPaneGeometry.canSplit(frame.size, layout: layout)
+              let frame = paneFrames(for: tree)[pane ?? documentStore.focusedPane(in: windowID)] else { return false }
+        return ReaderPaneGeometry.canSplit(frame.size, layout: layout, divider: paneStyle.readerDividerThickness)
     }
 
     @discardableResult
@@ -314,11 +321,13 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
 
     var testingSplitView: NSSplitView? { renderedRoot as? NSSplitView }
     var testingActiveSplitMinimumConstraintCount: Int { splitHosts.count * 2 }
-    var testingPrimaryPaneBorderWidth: CGFloat { hosts[orderedPaneIDs.first ?? .primary]?.layer?.borderWidth ?? 0 }
-    var testingSecondaryPaneBorderWidth: CGFloat { orderedPaneIDs.count > 1 ? hosts[orderedPaneIDs[1]]?.layer?.borderWidth ?? 0 : 0 }
+    private func paneFrames(for layout: ReaderLayoutNode) -> [ReaderPane: NSRect] {
+        ReaderPaneGeometry.frames(for: layout, in: contentContainer.bounds, divider: paneStyle.readerDividerThickness)
+    }
+
     var testingPaneFrames: [ReaderPane: NSRect] {
         guard let tree = appliedLayout else { return [:] }
-        return ReaderPaneGeometry.frames(for: tree, in: contentContainer.bounds)
+        return paneFrames(for: tree)
     }
     func fitToWidth() {
         activeReaderViewController().fitToWidth()
@@ -627,7 +636,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     }
 
     func refreshThemeAppearance() {
-        panel.refreshChromeColors()
         allReaderViewControllers.forEach { $0.refreshThemeAppearance() }
         floatingOutlineViewController.refreshChromeColors()
         hosts.values.forEach { $0.refreshAppearance() }
@@ -695,7 +703,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         var anchors: [ReaderPane: ReadingPosition] = [:]
         var resizedIDs: Set<ReaderPane> = []
         if layoutChanged {
-            let desiredFrames = ReaderPaneGeometry.frames(for: layout, in: contentContainer.bounds)
+            let desiredFrames = paneFrames(for: layout)
             for pane in paneIDs {
                 guard let reader = readers[pane], let host = hosts[pane] else { continue }
                 let desiredSize = pane == zoomedPane ? contentContainer.bounds.size : desiredFrames[pane]?.size ?? .zero
@@ -748,6 +756,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             rootConstraints = []
             zoomContainer.subviews.forEach { $0.removeFromSuperview() }
             let root = render(layout)
+            updateSplitGeometry(for: layout)
             if renderedRoot !== root {
                 if renderedRoot?.superview === contentContainer { renderedRoot?.removeFromSuperview() }
                 contentContainer.addSubview(root)
@@ -800,7 +809,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         let focusedPane = documentStore.focusedPane(in: windowID)
         for pane in paneIDs {
             readers[pane]?.setLocalEventMonitoringEnabled(zoomedPane == nil || zoomedPane == pane)
-            hosts[pane]?.isFocused = paneIDs.count > 1 && focusedPane == pane
             hosts[pane]?.setCandidates(candidates, isVisible: paneIDs.count > 1 && readers[pane]?.targetSessionID == nil)
         }
         documentStore.rebuildSearchIfNeeded(in: windowID)
@@ -812,6 +820,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         if paneCollectionChanged { readersDidChange?() }
         if appliedFocusedPane != focusedPane || layoutChanged || !changedSessionIDs.isEmpty {
             appliedFocusedPane = focusedPane
+            updateFocusMark()
             recentFocus.removeAll { $0 == focusedPane || !paneIDs.contains($0) }
             recentFocus.insert(focusedPane, at: 0)
             floatingOutlineViewController.bind(to: activeReaderViewController().pdfView)
@@ -821,9 +830,18 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         updateFloatingOutlineSuppression()
     }
 
+    private func updateFocusMark() {
+        let showFocus = hosts.count > 1 && appliedZoomedPane == nil && !isPresentationEnabled
+        for (pane, host) in hosts {
+            host.focusMark.isHidden = !showFocus || pane != appliedFocusedPane
+        }
+    }
+
     private func createReader(for pane: ReaderPane) {
         let reader = ReaderViewController(documentStore: documentStore, windowID: windowID)
-        let host = ReaderPaneHostView()
+        let host = ReaderPaneHostView(frame: .zero)
+        host.identifier = .init("readingPanel")
+        host.apply(paneStyle)
         readers[pane] = reader
         hosts[pane] = host
         addChild(reader)
@@ -850,7 +868,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             self.documentStore.activate(sessionID: id, in: self.windowID, targetPane: pane)
         }
         embed(reader, in: host)
-        host.installCandidateView()
+        host.installOverlays()
         reader.setReadingFocusModeEnabled(isReadingFocusModeEnabled)
         reader.setReadingFocusSettings(readingFocusSettings)
         reader.setPresentationEnabled(isPresentationEnabled)
@@ -876,12 +894,20 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             host.isVertical = layout == .sideBySide
             host.ratio = ratio
             host.paneIDs = node.paneIDs
-            host.firstMinimumSize = ReaderPaneGeometry.minimumSize(for: first)
-            host.secondMinimumSize = ReaderPaneGeometry.minimumSize(for: second)
             host.install(first: render(first), second: render(second))
-            host.resizeSubviews(withOldSize: host.bounds.size)
             return host
         }
+    }
+
+    private func updateSplitGeometry(for node: ReaderLayoutNode) {
+        guard case let .split(id, _, _, first, second) = node, let host = splitHosts[id] else { return }
+        updateSplitGeometry(for: first)
+        updateSplitGeometry(for: second)
+        host.paneStyle = paneStyle
+        host.firstMinimumSize = ReaderPaneGeometry.minimumSize(for: first, divider: host.dividerThickness)
+        host.secondMinimumSize = ReaderPaneGeometry.minimumSize(for: second, divider: host.dividerThickness)
+        host.resizeSubviews(withOldSize: host.bounds.size)
+        host.needsDisplay = true
     }
 
     private func splitIDs(in node: ReaderLayoutNode) -> Set<UUID> {

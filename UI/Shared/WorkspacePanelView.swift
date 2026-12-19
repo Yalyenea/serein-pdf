@@ -5,7 +5,7 @@ extension AppConfiguration.PaneStyle {
 }
 
 /// The reader and Settings share the same solid content surface over the window material.
-final class WorkspacePanelView: NSView {
+class WorkspacePanelView: NSView {
     override var isFlipped: Bool { true }
 
     func apply(_ style: AppConfiguration.PaneStyle) {

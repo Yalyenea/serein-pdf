@@ -14,6 +14,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
 
 ### Reading
+- Give each split pane its own rounded corners and a 4 pt gap in Comfortable mode. Compact keeps a thin divider. A short mark at the bottom identifies the focused pane without outlining it.
 - Group presentation tools in a single compact row. Hover over a tool to see its shortcut.
 - Keep the PDF at the top of the reading pane when either sidebar closes in vertical tab mode. Window buttons float over the page, and the PDF remains interactive between them. Horizontal tabs share a single 36 pt row with the window controls.
 - Align the window buttons, workspace selector and sidebar controls. The close button is centered 18 pt from both the top and left edges.

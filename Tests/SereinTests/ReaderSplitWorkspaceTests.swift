@@ -93,6 +93,36 @@ struct ReaderSplitWorkspaceTests {
         #expect(workspace.readerViewController(for: lowerLeft) === survivingReader)
     }
 
+    @Test func nestedPanesFollowLiveStyleChangesWithoutMovingFocus() throws {
+        let (store, workspace, window) = try makeWorkspace()
+        defer { window.close() }
+        workspace.setPanelLayout(showsTitlebar: false, style: .comfortable)
+        #expect(workspace.splitActivePane(layout: .sideBySide))
+        #expect(workspace.splitActivePane(layout: .stacked))
+        let focused = store.focusedPane(in: store.defaultWindowID)
+        let root = try #require(workspace.testingSplitView as? ReaderSplitHostView)
+        let branch = try #require(root.subviews.last as? ReaderSplitHostView)
+        for style in [AppConfiguration.PaneStyle.comfortable, .compact, .comfortable] {
+            workspace.setPanelLayout(showsTitlebar: false, style: style)
+            layout(workspace, window)
+            let inset = style == .comfortable
+            let gap: CGFloat = inset ? 4 : 1
+            #expect(root.subviews[1].frame.minX - root.subviews[0].frame.maxX == gap)
+            #expect(branch.subviews[1].frame.minY - branch.subviews[0].frame.maxY == gap)
+            #expect(root.secondMinimumSize.height == 320 + gap)
+            #expect(store.focusedPane(in: store.defaultWindowID) == focused)
+            for pane in store.readerPanes(in: store.defaultWindowID) {
+                let host = try #require(workspace.readerViewController(for: pane.id)?.view.superview)
+                let frame = try #require(workspace.testingPaneFrames[pane.id])
+                #expect(host.layer?.cornerRadius == (inset ? 10 : 0))
+                #expect(host.layer?.masksToBounds == inset)
+                #expect(host.layer?.borderWidth == (inset ? 0.5 : 0))
+                #expect(abs(host.bounds.width - frame.width) < 1)
+                #expect(abs(host.bounds.height - frame.height) < 1)
+            }
+        }
+    }
+
     @Test func splittingOneBranchPreservesTheOtherReadersScaleAndPage() throws {
         let (store, workspace, window) = try makeWorkspace()
         defer { window.close() }
