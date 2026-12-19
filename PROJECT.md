@@ -332,6 +332,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 | `isSplitEnabled` | 当前布局是否包含多个 pane |
 | `recentlyClosedURLs` | 当前窗口最近关闭 tab 栈 |
 | `leftSidebarWidth` / `rightSidebarWidth` | 窗口级侧栏宽度,新窗口由配置初始化,随窗口恢复 |
+| `windowFrame` | 窗口位置与尺寸(`WindowFrame`),移动/缩放及关闭退出时持久化,启动按可用屏幕边界校验恢复,全屏与演示模式不覆盖;新窗口沿来源窗口级联 |
 
 左侧栏默认宽度为 220 pt，默认最小宽度为 180 pt。`layout.left_sidebar_min_width` 同时约束启动恢复与拖动；恢复的窗口宽度过小时，显示宽度按下限调整。
 

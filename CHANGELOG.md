@@ -50,6 +50,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Move the clicked PDF to a new or existing window from either tab layout. Preserve its reading position and bring the destination window forward. Blank tabs have no move action.
 
 ### Windows and sessions
+- Remember each window's size and position across launches, clamping restored frames onto available screens when a display disconnects. Fit first-launch windows comfortably inside laptop displays, cascade new windows from the source window's frame, and preserve normal geometry across full-screen and presentation modes.
 - Use separate windows to organize tabs and split layouts. Removed Spaces, the Recent Windows list, and their shortcuts. Use `Shift+Cmd+Space` for recent documents or `Shift+Cmd+T` to reopen a closed tab.
 - **Session reset on upgrade.** The new window format starts with an empty window. Previous tabs, Spaces and split layouts are not imported. Recent documents and per-PDF reading positions remain available. Subsequent launches restore windows left open at quit.
 - Show only the Serein wordmark in an empty window. Restore the preferred layout when a tab opens. Hide redundant prompts in empty sidebars.

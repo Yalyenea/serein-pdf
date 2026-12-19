@@ -47,6 +47,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sidebar: splitViewController.rightSidebarViewController
     )
     private var allowsTerminationWithoutPrompt = false
+    private var isTransitioningFullScreen = false
     private var demoModeSnapshot: DemoModeSnapshot?
     private var immersiveModeSnapshot: ImmersiveModeSnapshot?
     private var hidesTitlebarTabs = false
@@ -65,10 +66,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let window = ReaderShortcutWindow(contentViewController: splitViewController)
 
         window.title = "Serein"
-        window.setContentSize(Self.defaultContentSize)
         window.contentMinSize = Self.minimumWindowSize
         window.minFullScreenContentSize = Self.minimumWindowSize
-        window.center()
         window.styleMask.insert(.resizable)
         window.styleMask.insert(.fullSizeContentView)
         window.collectionBehavior.insert(.fullScreenPrimary)
@@ -80,6 +79,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.backgroundColor = SplitViewController.splitBackgroundColor
         window.isReleasedWhenClosed = false
         window.isRestorable = false
+
+        // Apply geometry after styleMask/titlebar configuration so frame coordinates match final chrome.
+        let restoredFrame = documentStore.windowFrame(in: windowID).flatMap {
+            Self.resolvedWindowFrame(
+                for: $0,
+                availableVisibleFrames: NSScreen.screens.map(\.visibleFrame),
+                primaryVisibleFrame: NSScreen.main?.visibleFrame
+            )
+        }
+        if let restoredFrame {
+            window.setFrame(restoredFrame, display: false)
+        } else {
+            window.setContentSize(Self.defaultInitialContentSize(for: NSScreen.main?.visibleFrame))
+            window.center()
+        }
 
         super.init(window: window)
 
@@ -109,7 +123,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         configureTitlebarChrome()
         splitViewController.onSplitGeometryChanged = { [weak self] in self?.titlebar.updateLayout() }
-        shouldCascadeWindows = true
+        shouldCascadeWindows = restoredFrame == nil
         splitViewController.verticalTabsViewController.onCloseSessionRequested = { [weak self] sessionID in
             self?.requestCloseSession(sessionID)
         }
@@ -147,6 +161,70 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         refreshThemeAppearance()
         applyWindowChromeState()
         refreshWindowTitle()
+        recordWindowFrameIfEligible()
+    }
+
+    func flushWindowFrame() {
+        recordWindowFrameIfEligible()
+    }
+
+    static func defaultInitialContentSize(for visibleFrame: NSRect?) -> NSSize {
+        guard let visibleFrame,
+              visibleFrame.width > 0,
+              visibleFrame.height > 0 else {
+            return defaultContentSize
+        }
+        // Keep the first-launch window comfortably inside laptop screens instead of filling them.
+        let fittedWidth = min(defaultContentSize.width, floor(visibleFrame.width * 0.85))
+        let fittedHeight = min(defaultContentSize.height, floor(visibleFrame.height * 0.88))
+        return NSSize(
+            width: min(max(fittedWidth, minimumWindowSize.width), visibleFrame.width),
+            height: min(max(fittedHeight, minimumWindowSize.height), visibleFrame.height)
+        )
+    }
+
+    static func resolvedWindowFrame(
+        for saved: WindowFrame,
+        availableVisibleFrames: [NSRect],
+        primaryVisibleFrame: NSRect?,
+        minimumSize: NSSize = minimumWindowSize
+    ) -> NSRect? {
+        guard saved.isValid else { return nil }
+        let width = max(saved.width, minimumSize.width)
+        let height = max(saved.height, minimumSize.height)
+        let candidate = NSRect(x: saved.x, y: saved.y, width: width, height: height)
+
+        guard !availableVisibleFrames.isEmpty else {
+            return candidate
+        }
+
+        // Prefer the display containing most of the saved frame; fall back to primary if disconnected.
+        let targetVisibleFrame = availableVisibleFrames
+            .compactMap { screenFrame -> (NSRect, CGFloat)? in
+                let overlap = candidate.intersection(screenFrame)
+                guard !overlap.isNull else { return nil }
+                let area = overlap.width * overlap.height
+                return area > 0 ? (screenFrame, area) : nil
+            }
+            .max { $0.1 < $1.1 }?.0
+            ?? primaryVisibleFrame
+            ?? availableVisibleFrames[0]
+
+        let clampedWidth = min(width, targetVisibleFrame.width)
+        let clampedHeight = min(height, targetVisibleFrame.height)
+        let maxX = max(targetVisibleFrame.minX, targetVisibleFrame.maxX - clampedWidth)
+        let maxY = max(targetVisibleFrame.minY, targetVisibleFrame.maxY - clampedHeight)
+        let clampedX = min(max(saved.x, targetVisibleFrame.minX), maxX)
+        let clampedY = min(max(saved.y, targetVisibleFrame.minY), maxY)
+        return NSRect(x: clampedX, y: clampedY, width: clampedWidth, height: clampedHeight)
+    }
+
+    private func recordWindowFrameIfEligible() {
+        guard let window,
+              !isTransitioningFullScreen,
+              !window.styleMask.contains(.fullScreen),
+              !window.isMiniaturized else { return }
+        documentStore.updateWindowFrame(WindowFrame(window.frame), in: windowID)
     }
 
     deinit {
@@ -767,7 +845,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         applyWindowChromeState()
     }
 
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = true
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = true
+    }
+
     func windowDidExitFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = false
         titlebar.updateLayout()
         guard let snapshot = demoModeSnapshot else { return }
         demoModeSnapshot = nil
@@ -775,14 +862,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = false
         titlebar.updateLayout()
         guard demoModeSnapshot != nil else { return }
         scheduleDemoFitToPage()
     }
 
+    func windowDidMove(_ notification: Notification) {
+        recordWindowFrameIfEligible()
+    }
+
     func windowDidResize(_ notification: Notification) {
         cancelTabTransfer()
         titlebar.updateLayout()
+        if window?.inLiveResize != true {
+            recordWindowFrameIfEligible()
+        }
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        recordWindowFrameIfEligible()
     }
 
     func windowDidUpdate(_ notification: Notification) {

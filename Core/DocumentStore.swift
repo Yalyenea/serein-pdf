@@ -213,6 +213,10 @@ final class DocumentStore {
         )
     }
 
+    func windowFrame(in windowID: UUID) -> WindowFrame? {
+        windowWorkspace(for: windowID)?.windowFrame
+    }
+
     var recentlyClosedURLs: [URL] {
         windowWorkspace(for: defaultWindowID)?.recentlyClosedURLs ?? []
     }
@@ -268,7 +272,8 @@ final class DocumentStore {
             focusedPane: .primary,
             recentlyClosedURLs: [],
             leftSidebarWidth: source.leftSidebarWidth,
-            rightSidebarWidth: source.rightSidebarWidth
+            rightSidebarWidth: source.rightSidebarWidth,
+            windowFrame: source.windowFrame?.cascaded()
         )
         normalizeWorkspace(&copy)
         windowWorkspaces.append(copy)
@@ -343,7 +348,8 @@ final class DocumentStore {
             focusedPane: .primary,
             recentlyClosedURLs: [],
             leftSidebarWidth: source.leftSidebarWidth,
-            rightSidebarWidth: source.rightSidebarWidth
+            rightSidebarWidth: source.rightSidebarWidth,
+            windowFrame: source.windowFrame?.cascaded()
         )
 
         windowWorkspaces.append(destination)
@@ -2447,6 +2453,15 @@ final class DocumentStore {
 
         windowWorkspaces[index].leftSidebarWidth = leftWidth
         windowWorkspaces[index].rightSidebarWidth = rightWidth
+    }
+
+    func updateWindowFrame(_ frame: WindowFrame, in windowID: UUID) {
+        guard frame.isValid,
+              let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
+              windowWorkspaces[index].windowFrame != frame else { return }
+
+        windowWorkspaces[index].windowFrame = frame
+        persistDocumentStoreState()
     }
 
     func testingIsSearchInFlight(in windowID: UUID) -> Bool {

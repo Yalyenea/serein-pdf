@@ -297,7 +297,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        mainWindowControllers.values.forEach { $0.flushPendingReadingPositions() }
+        mainWindowControllers.values.forEach {
+            $0.flushPendingReadingPositions()
+            $0.flushWindowFrame()
+        }
         documentStore?.flushPersistence()
         cleanupTemporaryShareDirectories()
     }
@@ -617,6 +620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func handleWindowShouldClose(_ controller: MainWindowController) -> Bool {
         controller.flushPendingReadingPositions()
+        controller.flushWindowFrame()
         let isLastWindow = mainWindowControllers.count <= 1
         if isLastWindow {
             return controller.prepareForApplicationTermination()

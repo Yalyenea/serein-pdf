@@ -56,6 +56,39 @@ struct ReaderSplitPair: Equatable, Sendable {
     var secondarySessionID: UUID
 }
 
+struct WindowFrame: Equatable, Codable, Sendable {
+    var x: CGFloat
+    var y: CGFloat
+    var width: CGFloat
+    var height: CGFloat
+
+    init(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    init(_ rect: CGRect) {
+        self.x = rect.origin.x
+        self.y = rect.origin.y
+        self.width = rect.size.width
+        self.height = rect.size.height
+    }
+
+    var rect: CGRect {
+        CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    var isValid: Bool {
+        x.isFinite && y.isFinite && width.isFinite && height.isFinite && width > 0 && height > 0
+    }
+
+    func cascaded(dx: CGFloat = 24, dy: CGFloat = -24) -> WindowFrame {
+        WindowFrame(x: x + dx, y: y + dy, width: width, height: height)
+    }
+}
+
 struct WindowWorkspace: Equatable, Codable, Sendable {
     let id: UUID
     var sessionIDs: [UUID] = []
@@ -74,6 +107,7 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
     var rightSidebarMode: RightSidebarMode
     var leftSidebarWidth: CGFloat?
     var rightSidebarWidth: CGFloat?
+    var windowFrame: WindowFrame?
     /// Preserve an explicit sidebar choice made before the first document opens.
     var outlineVisibilityWhileEmpty: Bool?
 
@@ -95,7 +129,8 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
         focusedPane: ReaderPane = .primary,
         recentlyClosedURLs: [URL] = [],
         leftSidebarWidth: CGFloat? = nil,
-        rightSidebarWidth: CGFloat? = nil
+        rightSidebarWidth: CGFloat? = nil,
+        windowFrame: WindowFrame? = nil
     ) {
         self.id = id
         self.sessionIDs = sessionIDs
@@ -110,6 +145,7 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
         self.rightSidebarMode = rightSidebarMode
         self.leftSidebarWidth = leftSidebarWidth
         self.rightSidebarWidth = rightSidebarWidth
+        self.windowFrame = windowFrame
         if let primarySessionID {
             var group = ReaderLayoutGroup(sessionID: primarySessionID)
             if isSplitEnabled {
