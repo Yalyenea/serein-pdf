@@ -24,53 +24,61 @@ private final class TitlebarTabsContainerView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        acceptedPayload(from: sender) == nil ? [] : .move
+        TabDropSupport.dragOperation(for: sender, destinationWindowID: destinationWindowID)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        acceptedPayload(from: sender) == nil ? [] : .move
+        TabDropSupport.dragOperation(for: sender, destinationWindowID: destinationWindowID)
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        acceptedPayload(from: sender) != nil
+        TabDropSupport.acceptedPayload(from: sender, destinationWindowID: destinationWindowID) != nil
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let payload = acceptedPayload(from: sender) else { return false }
-        return onMoveTab?(payload) == true
-    }
-
-    private func acceptedPayload(from sender: NSDraggingInfo) -> TabDragPayload? {
-        guard let destinationWindowID,
-              let payload = TabDragPayload.read(from: sender.draggingPasteboard),
-              payload.sourceWindowID != destinationWindowID else { return nil }
-        return payload
+        TabDropSupport.performDrop(from: sender, destinationWindowID: destinationWindowID, onMoveTab: onMoveTab)
     }
 }
 
 final class TitlebarTabsController: NSViewController {
     static let defaultStripSize = NSSize(width: 760, height: TabChrome.titlebarHeight)
     private static let hiddenStripSize = NSSize(width: 1, height: 1)
+
     let documentStore: DocumentStore
     let windowID: UUID
-    var onCloseSessionRequested: ((UUID) -> Void)?
-    var onChooseSplitDocument: ((UUID) -> Bool)?
-    var onAlternateSessionActivationRequested: ((UUID) -> Void)?
-    var onRevealInFinderRequested: ((UUID) -> Void)?
-    var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
-    private lazy var windowMenu = TabWindowMoveMenu(owner: self, documentStore: documentStore, windowID: windowID)
-    var onWindowActivationRequested: ((UUID) -> Void)? {
-        get { windowMenu.onWindowActivationRequested }
-        set { windowMenu.onWindowActivationRequested = newValue }
+    private lazy var coordinator = TabListCoordinator(owner: self, documentStore: documentStore, windowID: windowID)
+
+    var onCloseSessionRequested: ((UUID) -> Void)? {
+        get { coordinator.onCloseSessionRequested }
+        set { coordinator.onCloseSessionRequested = newValue }
     }
+    var onChooseSplitDocument: ((UUID) -> Bool)? {
+        get { coordinator.onChooseSplitDocument }
+        set { coordinator.onChooseSplitDocument = newValue }
+    }
+    var onAlternateSessionActivationRequested: ((UUID) -> Void)? {
+        get { coordinator.onAlternateSessionActivationRequested }
+        set { coordinator.onAlternateSessionActivationRequested = newValue }
+    }
+    var onRevealInFinderRequested: ((UUID) -> Void)? {
+        get { coordinator.onRevealInFinderRequested }
+        set { coordinator.onRevealInFinderRequested = newValue }
+    }
+    var onOpenWithMenuRequested: ((UUID) -> NSMenu?)? {
+        get { coordinator.onOpenWithMenuRequested }
+        set { coordinator.onOpenWithMenuRequested = newValue }
+    }
+    var onWindowActivationRequested: ((UUID) -> Void)? {
+        get { coordinator.onWindowActivationRequested }
+        set { coordinator.onWindowActivationRequested = newValue }
+    }
+
     private let scrollView = TitlebarTabsScrollView()
     private let stackView = NSStackView()
     var usesGlassSelection = false {
         didSet {
             guard oldValue != usesGlassSelection else { return }
-            for case let tab as DocumentTabItemView in stackView.arrangedSubviews {
-                tab.usesGlassSelection = usesGlassSelection
-            }
+            coordinator.tabItems(in: stackView).forEach { $0.usesGlassSelection = usesGlassSelection }
         }
     }
     private let documentContainerView = NSView()
@@ -121,7 +129,8 @@ final class TitlebarTabsController: NSViewController {
         container.frame = NSRect(origin: .zero, size: Self.defaultStripSize)
         container.destinationWindowID = windowID
         container.onMoveTab = { [weak self] payload in
-            self?.handleDroppedTab(payload) == true
+            guard let self else { return false }
+            return self.coordinator.handleDroppedTab(payload, in: self.view.window)
         }
         container.wantsLayer = true
         container.layer?.masksToBounds = true
@@ -171,26 +180,17 @@ final class TitlebarTabsController: NSViewController {
     func refreshChromeColors() {
         guard isViewLoaded else { return }
         applyChromeColors()
-        stackView.arrangedSubviews
-            .compactMap { $0 as? DocumentTabItemView }
-            .forEach { $0.refreshChromeColors() }
+        coordinator.tabItems(in: stackView).forEach { $0.refreshChromeColors() }
     }
 
     func tabItemView(for sessionID: UUID) -> NSView? {
-        guard isViewLoaded,
-              let tabSessionID = documentStore.publicSessionID(
-                forDisplayedSessionID: sessionID, in: windowID
-              ) else { return nil }
-        return stackView.arrangedSubviews
-            .compactMap { $0 as? DocumentTabItemView }
-            .first { $0.sessionID == tabSessionID }
+        guard isViewLoaded else { return nil }
+        return coordinator.tabItemView(for: sessionID, in: stackView)
     }
 
     func presentationItems() -> [(id: String, view: NSView)] {
         guard isViewLoaded else { return [] }
-        return stackView.arrangedSubviews
-            .compactMap { $0 as? DocumentTabItemView }
-            .map { (id: "pdf:" + $0.sessionID.uuidString, view: $0 as NSView) }
+        return coordinator.presentationItems(in: stackView)
     }
 
     func revealActiveTabForTransition() {
@@ -214,7 +214,8 @@ final class TitlebarTabsController: NSViewController {
     private func revealActiveTabAfterViewportLayout() {
         updateDocumentContainerFrame()
         documentContainerView.layoutSubtreeIfNeeded()
-        if needsRevealActiveTab, isTabsStripVisible, let selectedView = selectedTabItemView() {
+        if needsRevealActiveTab, isTabsStripVisible,
+           let selectedView = coordinator.selectedTabItemView(in: stackView) {
             selectedView.scrollToVisible(selectedView.bounds)
             needsRevealActiveTab = false
         }
@@ -244,133 +245,28 @@ final class TitlebarTabsController: NSViewController {
             || fingerprint.items.map(\.id) != displayedTabsFingerprint?.items.map(\.id)
         displayedTabsFingerprint = fingerprint
 
-        let editingItem = stackView.arrangedSubviews
-            .compactMap { $0 as? DocumentTabItemView }
-            .first(where: \.isEditing)
-        let sessions = documentStore.sessions(in: windowID)
-        if let editingItem, !sessions.contains(where: { $0.id == editingItem.sessionID }) {
-            editingItem.finishEditing()
-        }
-        stackView.arrangedSubviews.forEach { subview in
-            stackView.removeArrangedSubview(subview)
-            if subview !== editingItem { subview.removeFromSuperview() }
-        }
-
-        let selectedSessionIDs = documentStore.selectedSessionIDs(in: windowID)
-        let continuousSessionIDs = documentStore.continuousReadingSessionIDs(in: windowID)
-        let continuousSessionSet = Set(continuousSessionIDs)
-        let continuousLeaderID = continuousSessionIDs.first
-        let activeSessionID = fingerprint.activeSessionID
-
-        for session in sessions {
-            let itemView = editingItem.flatMap { $0.sessionID == session.id ? $0 : nil } ?? DocumentTabItemView(
-                style: .titlebar,
-                sessionID: session.id,
-                title: session.title,
-                filename: session.isBlank ? nil : session.url.lastPathComponent,
-                isSelected: activeSessionID == session.id,
-                isTabSelected: selectedSessionIDs.contains(session.id),
-                isDirty: session.isDirty,
-                isContinuousReadingMember: continuousSessionSet.contains(session.id),
-                isContinuousReadingLeader: continuousLeaderID == session.id,
-                canStartContinuousReading: { [weak self] in
-                    guard let self else { return false }
-                    return self.documentStore.canStartContinuousReadingFromSelection(in: self.windowID)
-                },
-                dragPayload: session.isBlank
-                    ? nil
-                    : TabDragPayload(sourceWindowID: windowID, sessionID: session.id),
-                onSelect: { [weak self] sessionID, modifierFlags in
-                    self?.handleSessionSelection(sessionID, modifierFlags: modifierFlags)
-                },
-                onAlternateSelect: { [weak self] sessionID in
-                    self?.onAlternateSessionActivationRequested?(sessionID)
-                },
-                onClose: { [weak self] sessionID in
-                    self?.onCloseSessionRequested?(sessionID)
-                },
-                onRename: { [weak self] sessionID, newTitle in
-                    self?.documentStore.renameSession(newTitle, for: sessionID)
-                },
-                onContextMenu: { [weak self] sessionID in
-                    self?.selectForContextMenuIfNeeded(sessionID)
-                },
-                onRevealInFinder: { [weak self] sessionID in
-                    self?.onRevealInFinderRequested?(sessionID)
-                },
-                onOpenWithMenu: { [weak self] sessionID in
-                    self?.onOpenWithMenuRequested?(sessionID)
-                },
-                onStartContinuousReading: { [weak self] _ in
-                    guard let self else { return }
-                    _ = self.documentStore.startContinuousReadingFromSelectedSessions(in: self.windowID)
-                },
-                onExitContinuousReading: { [weak self] _ in
-                    guard let self else { return }
-                    self.documentStore.stopContinuousReading(in: self.windowID)
-                },
-                onMoveToWindowMenu: { [weak self] sessionID in
-                    self?.windowMenu.moveWindowMenu(for: sessionID)
-                }
-            )
-            if itemView === editingItem {
-                itemView.updateState(
-                    isSelected: activeSessionID == session.id,
-                    isTabSelected: selectedSessionIDs.contains(session.id),
-                    isDirty: session.isDirty,
-                    isContinuousReadingMember: continuousSessionSet.contains(session.id),
-                    isContinuousReadingLeader: continuousLeaderID == session.id
-                )
-            }
-            itemView.setPaneNumbers(fingerprint.paneNumbers[session.id] ?? [], focused: fingerprint.focusedNumber)
-            itemView.usesGlassSelection = usesGlassSelection
-            itemView.translatesAutoresizingMaskIntoConstraints = false
-            stackView.addArrangedSubview(itemView)
+        coordinator.rebuildTabItems(
+            in: stackView,
+            style: .titlebar,
+            fingerprint: fingerprint,
+            usesGlassSelection: usesGlassSelection
+        ) { itemView, _ in
             itemView.heightAnchor.constraint(equalTo: stackView.heightAnchor).isActive = true
-        }
-        if let editingItem, !sessions.contains(where: { $0.id == editingItem.sessionID }) {
-            editingItem.removeFromSuperview()
         }
 
         updateDocumentContainerFrame()
         refreshPreferredStripSize()
-        if restoreTabFocus { view.window?.makeFirstResponder(selectedTabItemView()) }
+        if restoreTabFocus {
+            view.window?.makeFirstResponder(coordinator.selectedTabItemView(in: stackView))
+        }
         scrollView.needsLayout = true
         view.needsLayout = true
-    }
-
-    private func handleSessionSelection(_ sessionID: UUID, modifierFlags: NSEvent.ModifierFlags) {
-        if modifierFlags.contains(.command) {
-            documentStore.toggleSessionSelection(sessionID, in: windowID)
-            return
-        }
-        if modifierFlags.contains(.shift) {
-            documentStore.selectSessionRange(through: sessionID, in: windowID)
-            return
-        }
-        if onChooseSplitDocument?(sessionID) == true { return }
-        documentStore.activateTab(sessionID: sessionID, in: windowID)
-    }
-
-    private func selectForContextMenuIfNeeded(_ sessionID: UUID) {
-        guard documentStore.selectedSessionIDs(in: windowID).contains(sessionID) == false else { return }
-        documentStore.selectSessions([sessionID], in: windowID)
-    }
-
-    private func handleDroppedTab(_ payload: TabDragPayload) -> Bool {
-        guard documentStore.moveSession(
-            payload.sessionID,
-            from: payload.sourceWindowID,
-            to: windowID
-        ) else { return false }
-        view.window?.makeKeyAndOrderFront(nil)
-        return true
     }
 
     // Preserve natural widths until the tabs no longer fit. Then size the
     // scrolling document to a whole number of tabs per viewport.
     private func fitTabs(to width: CGFloat) {
-        let items = stackView.arrangedSubviews.compactMap { $0 as? DocumentTabItemView }
+        let items = coordinator.tabItems(in: stackView)
         guard !items.isEmpty else { return }
         let preferred = items.map { $0.intrinsicContentSize.width }
         let crowded = preferred.reduce(0, +) > width
@@ -435,25 +331,23 @@ final class TitlebarTabsController: NSViewController {
         view.frame.size = preferredContentSize
     }
 
+    private var isRenameInteractionActive: Bool {
+        isTabsStripVisible && documentStore.tabPresentationMode(in: windowID) == .horizontalTitlebar
+    }
+
     private func setupEventMonitors() {
-        // Double-click on a tab → rename
         let mouse = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            guard let self, event.clickCount == 2 else { return event }
-            guard isTabsStripVisible, !view.isHiddenOrHasHiddenAncestor else { return event }
-            guard documentStore.tabPresentationMode(in: windowID) == .horizontalTitlebar else { return event }
-            guard eventBelongsToOwnWindow(event) else { return event }
-            let locationInView = view.convert(event.locationInWindow, from: nil)
-            guard view.bounds.contains(locationInView) else { return event }
-            guard scrollView.bounds.contains(scrollView.convert(event.locationInWindow, from: nil)) else { return event }
-            guard let itemView = stackView.arrangedSubviews.compactMap({ $0 as? DocumentTabItemView }).first(where: {
-                $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
-            }) else { return event }
-            itemView.beginEditing()
-            return nil
+            guard let self else { return event }
+            return self.coordinator.handleRenameMouseEvent(
+                event,
+                isActive: self.isRenameInteractionActive,
+                containerView: self.view,
+                scrollView: self.scrollView,
+                stackView: self.stackView
+            )
         }
         eventMonitors.append(mouse as Any)
 
-        // Enter on selected tab → rename (macOS Finder convention)
         let key = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             return self.handleRenameKeyEvent(event)
@@ -462,43 +356,19 @@ final class TitlebarTabsController: NSViewController {
     }
 
     private func handleRenameKeyEvent(_ event: NSEvent) -> NSEvent? {
-        guard isPlainReturnKeyEvent(event) else { return event }
-        guard isTabsStripVisible, !view.isHiddenOrHasHiddenAncestor else { return event }
-        guard documentStore.tabPresentationMode(in: windowID) == .horizontalTitlebar else { return event }
-        guard eventBelongsToOwnWindow(event), let window = view.window else { return event }
-        guard window.firstResponder is NSTextView == false else { return event }
-        guard let selectedView = selectedTabItemView(),
-              let responder = window.firstResponder as? NSView,
-              responder === selectedView || responder.isDescendant(of: selectedView) else { return event }
-        selectedView.scrollToVisible(selectedView.bounds)
-        selectedView.beginEditing()
-        return nil
-    }
-
-    private func isPlainReturnKeyEvent(_ event: NSEvent) -> Bool {
-        guard event.characters == "\r" || event.characters == "\n" else { return false }
-        return event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
-    }
-
-    private func selectedTabItemView() -> DocumentTabItemView? {
-        stackView.arrangedSubviews
-            .compactMap { $0 as? DocumentTabItemView }
-            .first { $0.isSelected }
-    }
-
-    private func eventBelongsToOwnWindow(_ event: NSEvent) -> Bool {
-        guard let window = view.window else { return false }
-        if let eventWindow = event.window {
-            return eventWindow === window
-        }
-        return event.windowNumber == window.windowNumber
+        coordinator.handleRenameKeyEvent(
+            event,
+            isActive: isRenameInteractionActive,
+            containerView: view,
+            stackView: stackView
+        )
     }
 }
 
 #if DEBUG
 extension TitlebarTabsController {
     var testingIsSelectedTabEditing: Bool {
-        selectedTabItemView()?.testingIsEditing == true
+        coordinator.selectedTabItemView(in: stackView)?.testingIsEditing == true
     }
 
     func testingHandleRenameKeyEvent(_ event: NSEvent) -> NSEvent? {
@@ -506,16 +376,11 @@ extension TitlebarTabsController {
     }
 
     func testingMoveTab(_ payload: TabDragPayload) -> Bool {
-        handleDroppedTab(payload)
+        coordinator.handleDroppedTab(payload, in: view.window)
     }
 
     var testingTabDragSourceHitTargets: [Bool] {
-        stackView.arrangedSubviews
-            .compactMap { $0 as? DocumentTabItemView }
-            .map { itemView in
-                itemView.hitTest(NSPoint(x: itemView.frame.midX, y: itemView.frame.midY))
-                    is TabDragSourceButton
-            }
+        coordinator.testingTabDragSourceHitTargets(in: stackView)
     }
 }
 #endif

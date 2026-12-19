@@ -52,7 +52,7 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
         let height = CGFloat(max(1, min(items.count, 12))) * Self.rowHeight + 72
         let frame = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? window.frame
         window.setContentSize(NSSize(width: Self.panelWidth, height: min(height, frame.height - 32)))
-        window.setFrameOrigin(NSPoint(x: frame.midX - window.frame.width / 2, y: frame.midY - window.frame.height / 2))
+        (window as? CompactPalettePanel)?.center(relativeTo: parentWindow)
         showWindow(nil)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(tableView)

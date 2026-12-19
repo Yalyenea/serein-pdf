@@ -1796,23 +1796,30 @@ final class ReaderViewController: NSViewController {
         if wasApplying == false,
            let session = targetSession(),
            session.id == displayedSessionID {
-            switch session.scaleMode {
-            case .fitWidth, .fitTextWidth:
-                pendingFitWidthSessionID = session.id
-                lastAppliedFitBoundsWidth = -1
-                view.needsLayout = true
-            case .fitHeight:
-                pendingFitHeightSessionID = session.id
-                lastAppliedFitBoundsHeight = -1
-                view.needsLayout = true
-            case .manual:
-                break
-            }
+            _ = schedulePendingFit(for: session)
             documentStore.updateReadingPosition(
                 storePosition,
                 scaleFactor: pdfView.scaleFactor,
                 for: session.id
             )
+        }
+    }
+
+    @discardableResult
+    private func schedulePendingFit(for session: DocumentSession) -> Bool {
+        switch session.scaleMode {
+        case .fitWidth, .fitTextWidth:
+            pendingFitWidthSessionID = session.id
+            lastAppliedFitBoundsWidth = -1
+            view.needsLayout = true
+            return true
+        case .fitHeight:
+            pendingFitHeightSessionID = session.id
+            lastAppliedFitBoundsHeight = -1
+            view.needsLayout = true
+            return true
+        case .manual:
+            return false
         }
     }
 
@@ -2781,21 +2788,8 @@ final class ReaderViewController: NSViewController {
         if isUserMagnificationEvent(NSApp.currentEvent) {
             guard shouldLockHorizontalPan == false else { return }
             beginUserMagnification()
-        } else {
-            switch session.scaleMode {
-            case .fitWidth, .fitTextWidth:
-                pendingFitWidthSessionID = session.id
-                lastAppliedFitBoundsWidth = -1
-                view.needsLayout = true
-                return
-            case .fitHeight:
-                pendingFitHeightSessionID = session.id
-                lastAppliedFitBoundsHeight = -1
-                view.needsLayout = true
-                return
-            case .manual:
-                break
-            }
+        } else if schedulePendingFit(for: session) {
+            return
         }
 
         documentStore.setScaleMode(.manual, scaleFactor: pdfView.scaleFactor, for: session.id)
@@ -2926,39 +2920,8 @@ final class ReaderViewController: NSViewController {
             resetBookPageTurnState()
         }
 
-        guard let session = targetSession() else {
-            setAllPagesOverviewActive(false)
-            referencePreview.close()
-            pdfView.setReaderDocument(nil)
-            markPDFPrivateViewTreeDirty(resetRoots: true)
-            pdfView.isHidden = true
-            syncReadingFocusAvailability()
-            showDefaultEmptyState()
-            displayedSessionID = nil
-            displayedReadingPosition = nil
-            displayedDisplayMode = nil
-            displayedScaleMode = nil
-            pdfView.highlightedSelections = nil
-            pdfView.currentSelection = nil
-            hideSwitchTitleToast(immediately: true)
-            return
-        }
-
-        if session.isBlank {
-            setAllPagesOverviewActive(false)
-            referencePreview.close()
-            pdfView.setReaderDocument(nil)
-            markPDFPrivateViewTreeDirty(resetRoots: true)
-            pdfView.isHidden = true
-            syncReadingFocusAvailability()
-            showDefaultEmptyState()
-            displayedSessionID = session.id
-            displayedReadingPosition = nil
-            displayedDisplayMode = nil
-            displayedScaleMode = nil
-            pdfView.highlightedSelections = nil
-            pdfView.currentSelection = nil
-            hideSwitchTitleToast(immediately: true)
+        guard let session = targetSession(), session.isBlank == false else {
+            clearDisplayedDocument(displayedSessionID: targetSession()?.id)
             return
         }
 
@@ -3058,6 +3021,23 @@ final class ReaderViewController: NSViewController {
         if isNewSession, previousSessionID != nil {
             showSwitchTitleToast(refreshedSession.title)
         }
+    }
+
+    private func clearDisplayedDocument(displayedSessionID sessionID: UUID?) {
+        setAllPagesOverviewActive(false)
+        referencePreview.close()
+        pdfView.setReaderDocument(nil)
+        markPDFPrivateViewTreeDirty(resetRoots: true)
+        pdfView.isHidden = true
+        syncReadingFocusAvailability()
+        showDefaultEmptyState()
+        displayedSessionID = sessionID
+        displayedReadingPosition = nil
+        displayedDisplayMode = nil
+        displayedScaleMode = nil
+        pdfView.highlightedSelections = nil
+        pdfView.currentSelection = nil
+        hideSwitchTitleToast(immediately: true)
     }
 
     private func syncDisplayedStateWithoutRefreshIfPossible() -> Bool {

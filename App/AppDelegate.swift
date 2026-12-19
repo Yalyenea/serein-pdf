@@ -2588,22 +2588,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func openRecentDocuments(_ urls: [URL], preferredWindowID: UUID? = nil) {
-        guard urls.isEmpty == false else { return }
-        mainWindowController?.hideFindBar()
-        let targetWindowID = preferredWindowID
-            .flatMap { documentStore.windowWorkspace(for: $0)?.id }
-            ?? mainWindowController?.windowID
-            ?? documentStore.defaultWindowID
-
-        do {
-            let frontWindowID = try openOrActivateDocumentURLs(urls, in: targetWindowID)
-            bringWindowToFront(frontWindowID)
-        } catch {
-            presentOpenError(error)
-        }
+        openDocuments(urls, preferredWindowID: preferredWindowID, open: openOrActivateDocumentURLs)
     }
 
     private func openDroppedDocuments(_ urls: [URL], preferredWindowID: UUID? = nil) {
+        openDocuments(urls, preferredWindowID: preferredWindowID, open: openResolvedDocumentURLs)
+    }
+
+    private func openDocuments(
+        _ urls: [URL],
+        preferredWindowID: UUID?,
+        open: ([URL], UUID) throws -> UUID?
+    ) {
         guard urls.isEmpty == false else { return }
         mainWindowController?.hideFindBar()
         let targetWindowID = preferredWindowID
@@ -2612,7 +2608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             ?? documentStore.defaultWindowID
 
         do {
-            let frontWindowID = try openResolvedDocumentURLs(urls, in: targetWindowID)
+            let frontWindowID = try open(urls, targetWindowID)
             bringWindowToFront(frontWindowID)
         } catch {
             presentOpenError(error)

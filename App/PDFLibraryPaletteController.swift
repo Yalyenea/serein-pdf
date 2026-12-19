@@ -130,7 +130,7 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         queryField.stringValue = ""
         rebuildSegments()
         reloadUI()
-        positionPanel(relativeTo: parentWindow)
+        (window as? CompactPalettePanel)?.center(relativeTo: parentWindow)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         focusQueryField()
@@ -399,17 +399,6 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
             segmentControl.setWidth(max(84, min(160, CGFloat(root.title.count * 9 + 24))), forSegment: segment)
         }
         segmentControl.selectedSegment = 0
-    }
-
-    private func positionPanel(relativeTo parentWindow: NSWindow?) {
-        guard let window else { return }
-        let targetFrame = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? window.frame
-        window.setFrameOrigin(
-            NSPoint(
-                x: targetFrame.midX - window.frame.width / 2,
-                y: targetFrame.midY - window.frame.height / 2
-            )
-        )
     }
 
     private func reloadUI(rebuildFolders: Bool = true) {

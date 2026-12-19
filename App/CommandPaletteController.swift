@@ -113,7 +113,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         isPointerSelection = false
         state.replaceCommands(commands, bindings: bindings, titles: titles)
         rebuildGrid()
-        positionPanel(relativeTo: parentWindow)
+        (window as? CompactPalettePanel)?.positionNearTop(relativeTo: parentWindow, topOffset: 88)
         refreshChromeColors()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -205,15 +205,6 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         isPointerSelection = false
         state.moveHighlight(horizontal: horizontal, vertical: vertical)
         updateSelection(scrollToSelection: true)
-    }
-
-    private func positionPanel(relativeTo parentWindow: NSWindow?) {
-        guard let window else { return }
-        let target = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? window.frame
-        let visible = parentWindow?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? target
-        window.setFrameOrigin(NSPoint(
-            x: min(max(target.midX - window.frame.width / 2, visible.minX), visible.maxX - window.frame.width),
-            y: min(max(target.maxY - window.frame.height - 88, visible.minY), visible.maxY - window.frame.height)))
     }
 
     func refreshChromeColors() {

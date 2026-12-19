@@ -449,6 +449,7 @@ UI/Shared/                                # 跨栏复用视图
   SidebarMaterialView.swift               # 侧栏主题表面
   WorkspacePanelView.swift                # 阅读区和设置共用的面板与玻璃选中背景
   TabWindowMoveMenu.swift                 # 标签右键菜单的跨窗口移动操作
+  TabListSupport.swift                    # 左栏与标题栏标签共用的列表协调与拖放校验
   TabDragPayload.swift                    # tab 拖拽载荷与拖源按钮
   TabsFingerprint.swift                   # tab 列表重建的差异指纹
   ThemedSearchFieldCell.swift             # 主题适配的搜索框 cell

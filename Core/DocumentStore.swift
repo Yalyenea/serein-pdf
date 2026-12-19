@@ -254,26 +254,28 @@ final class DocumentStore {
             .map { documentSessionID(for: $0) })
     }
 
-    func createWindow(copyingFrom sourceWindowID: UUID? = nil) -> UUID {
-        let source = sourceWindowID.flatMap(windowWorkspace(for:)) ?? windowWorkspaces.first ?? WindowWorkspace()
-        var copy = WindowWorkspace(
-            sessionIDs: [],
-            selectedSessionIDs: [],
-            continuousReadingState: ContinuousReadingState(),
+    private func makeEmptyWindowWorkspace(
+        copyingFrom source: WindowWorkspace,
+        isRightSidebarVisible: Bool,
+        rightSidebarMode: RightSidebarMode
+    ) -> WindowWorkspace {
+        WindowWorkspace(
             tabPresentationMode: source.tabPresentationMode,
             isLeftSidebarVisible: source.isLeftSidebarVisible,
-            isRightSidebarVisible: preferredOutlineVisibility(in: source),
-            rightSidebarMode: .outline,
-            searchQuery: "",
-            searchScope: .currentDocument,
-            isSplitEnabled: false,
-            primarySessionID: nil,
-            secondarySessionID: nil,
-            focusedPane: .primary,
-            recentlyClosedURLs: [],
+            isRightSidebarVisible: isRightSidebarVisible,
+            rightSidebarMode: rightSidebarMode,
             leftSidebarWidth: source.leftSidebarWidth,
             rightSidebarWidth: source.rightSidebarWidth,
             windowFrame: source.windowFrame?.cascaded()
+        )
+    }
+
+    func createWindow(copyingFrom sourceWindowID: UUID? = nil) -> UUID {
+        let source = sourceWindowID.flatMap(windowWorkspace(for:)) ?? windowWorkspaces.first ?? WindowWorkspace()
+        var copy = makeEmptyWindowWorkspace(
+            copyingFrom: source,
+            isRightSidebarVisible: preferredOutlineVisibility(in: source),
+            rightSidebarMode: .outline
         )
         normalizeWorkspace(&copy)
         windowWorkspaces.append(copy)
@@ -332,24 +334,10 @@ final class DocumentStore {
         let source = windowWorkspaces[sourceIndex]
         guard source.sessionIDs.contains(sessionID) else { return nil }
 
-        let destination = WindowWorkspace(
-            sessionIDs: [],
-            selectedSessionIDs: [],
-            continuousReadingState: ContinuousReadingState(),
-            tabPresentationMode: source.tabPresentationMode,
-            isLeftSidebarVisible: source.isLeftSidebarVisible,
+        let destination = makeEmptyWindowWorkspace(
+            copyingFrom: source,
             isRightSidebarVisible: source.isRightSidebarVisible,
-            rightSidebarMode: source.rightSidebarMode,
-            searchQuery: "",
-            searchScope: .currentDocument,
-            isSplitEnabled: false,
-            primarySessionID: nil,
-            secondarySessionID: nil,
-            focusedPane: .primary,
-            recentlyClosedURLs: [],
-            leftSidebarWidth: source.leftSidebarWidth,
-            rightSidebarWidth: source.rightSidebarWidth,
-            windowFrame: source.windowFrame?.cascaded()
+            rightSidebarMode: source.rightSidebarMode
         )
 
         windowWorkspaces.append(destination)
@@ -2283,11 +2271,7 @@ final class DocumentStore {
             PersistedDocumentStoreState.SessionReference(
                 id: session.id, url: session.url, title: session.title,
                 documentSourceID: sharedDocumentSources[session.id], tabSessionID: session.tabSessionID,
-                readingState: PersistedReadingState(
-                    url: session.url, displayMode: session.displayMode, scaleMode: session.scaleMode,
-                    scaleFactor: session.zoomScale, readingPosition: session.lastReadPosition,
-                    leftSidebarWidth: nil, rightSidebarWidth: nil,
-                    isHorizontalPanLocked: session.isHorizontalPanLocked),
+                readingState: makePersistedReadingState(for: session),
                 needsInitialReadingPosition: session.needsInitialReadingPosition)
         }
         do {
@@ -2364,23 +2348,23 @@ final class DocumentStore {
         sessions[index].needsInitialReadingPosition = source.needsInitialReadingPosition
     }
 
+    private func makePersistedReadingState(for session: DocumentSession) -> PersistedReadingState {
+        PersistedReadingState(
+            url: session.url,
+            displayMode: session.displayMode,
+            scaleMode: session.scaleMode,
+            scaleFactor: session.zoomScale,
+            readingPosition: session.lastReadPosition,
+            isHorizontalPanLocked: session.isHorizontalPanLocked
+        )
+    }
+
     private func persistReadingState(for session: DocumentSession) {
         guard session.isBlank == false else { return }
         persistDocumentStoreState()
         guard session.tabSessionID == nil else { return }
         do {
-            try readingStateStore.saveState(
-                PersistedReadingState(
-                    url: session.url,
-                    displayMode: session.displayMode,
-                    scaleMode: session.scaleMode,
-                    scaleFactor: session.zoomScale,
-                    readingPosition: session.lastReadPosition,
-                    leftSidebarWidth: nil,
-                    rightSidebarWidth: nil,
-                    isHorizontalPanLocked: session.isHorizontalPanLocked
-                )
-            )
+            try readingStateStore.saveState(makePersistedReadingState(for: session))
         } catch {
             Self.logger.error("Failed to persist reading state for \(session.url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }

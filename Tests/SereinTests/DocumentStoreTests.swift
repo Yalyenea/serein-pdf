@@ -1311,14 +1311,24 @@ final class DocumentStoreTests: XCTestCase {
     func testConfiguredLayoutWidthsIgnoreRestoredPerPDFSidebarWidths() throws {
         let url = try makeTemporaryPDF(named: "restored-layout-widths")
         let readingStateStore = InMemoryReadingStateStore()
-        readingStateStore.states[url] = PersistedReadingState(
-            url: url,
-            displayMode: .singlePageContinuous,
-            scaleMode: .manual,
-            scaleFactor: 1.0,
-            readingPosition: .zero,
-            leftSidebarWidth: 59,
-            rightSidebarWidth: 161
+        var legacy = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(
+                    PersistedReadingState(
+                        url: url,
+                        displayMode: .singlePageContinuous,
+                        scaleMode: .manual,
+                        scaleFactor: 1.0,
+                        readingPosition: .zero
+                    )
+                )
+            ) as? [String: Any]
+        )
+        legacy["leftSidebarWidth"] = 59
+        legacy["rightSidebarWidth"] = 161
+        readingStateStore.states[url] = try JSONDecoder().decode(
+            PersistedReadingState.self,
+            from: JSONSerialization.data(withJSONObject: legacy)
         )
         let configuration = AppConfiguration(
             reader: .default,

@@ -35,6 +35,23 @@ final class CompactPalettePanel: NSPanel {
     }
 
     override func cancelOperation(_ sender: Any?) { close() }
+
+    func center(relativeTo parentWindow: NSWindow?) {
+        let target = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? frame
+        setFrameOrigin(NSPoint(
+            x: target.midX - frame.width / 2,
+            y: target.midY - frame.height / 2
+        ))
+    }
+
+    func positionNearTop(relativeTo parentWindow: NSWindow?, topOffset: CGFloat) {
+        let target = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? frame
+        let visible = parentWindow?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? target
+        setFrameOrigin(NSPoint(
+            x: min(max(target.midX - frame.width / 2, visible.minX), visible.maxX - frame.width),
+            y: min(max(target.maxY - frame.height - topOffset, visible.minY), visible.maxY - frame.height)
+        ))
+    }
 }
 
 final class CompactPaletteRowView: NSTableCellView {

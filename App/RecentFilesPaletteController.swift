@@ -131,7 +131,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         queryField.stringValue = ""
         reloadUI()
         refreshChromeColors()
-        positionPanel(relativeTo: parentWindow)
+        (window as? CompactPalettePanel)?.center(relativeTo: parentWindow)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         focusQueryField()
@@ -274,16 +274,6 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
             emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: scrollView.leadingAnchor, constant: 20),
             emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: scrollView.trailingAnchor, constant: -20),
         ])
-    }
-
-    private func positionPanel(relativeTo parentWindow: NSWindow?) {
-        guard let window else { return }
-        let targetFrame = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? window.frame
-        let origin = NSPoint(
-            x: targetFrame.midX - window.frame.width / 2,
-            y: targetFrame.midY - window.frame.height / 2
-        )
-        window.setFrameOrigin(origin)
     }
 
     private func reloadUI() {

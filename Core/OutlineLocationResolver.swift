@@ -64,4 +64,21 @@ struct OutlineReadingLocation: Equatable {
             position: session.lastReadPosition
         )
     }
+
+    @MainActor
+    static func fromViewportNotification(
+        _ notification: Notification,
+        documentStore: DocumentStore,
+        windowID: UUID
+    ) -> OutlineReadingLocation? {
+        guard let sessionID = notification.userInfo?["sessionID"] as? UUID,
+              let position = notification.userInfo?["position"] as? ReadingPosition,
+              let location = capture(from: documentStore, windowID: windowID),
+              location.sessionID == sessionID else { return nil }
+        return OutlineReadingLocation(
+            sessionID: sessionID,
+            sourceSessionID: location.sourceSessionID,
+            position: position
+        )
+    }
 }

@@ -347,13 +347,10 @@ final class FloatingOutlineViewController: NSViewController {
 
     @objc
     private func handleReaderViewportDidChange(_ notification: Notification) {
-        guard let sessionID = notification.userInfo?["sessionID"] as? UUID,
-              let position = notification.userInfo?["position"] as? ReadingPosition,
-              let location = OutlineReadingLocation.capture(from: documentStore, windowID: windowID),
-              location.sessionID == sessionID else { return }
-        liveReadingLocation = OutlineReadingLocation(
-            sessionID: sessionID, sourceSessionID: location.sourceSessionID, position: position
-        )
+        guard let location = OutlineReadingLocation.fromViewportNotification(
+            notification, documentStore: documentStore, windowID: windowID
+        ) else { return }
+        liveReadingLocation = location
         refreshActiveItemFromStore()
     }
 

@@ -404,7 +404,6 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
     }
 
     private static let horizontalInset: CGFloat = 4
-    private static let textInset: CGFloat = 10
 
     let documentStore: DocumentStore
     let windowID: UUID
