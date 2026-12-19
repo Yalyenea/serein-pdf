@@ -16,8 +16,6 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         identifier = NSUserInterfaceItemIdentifier("readerPageCounter")
-        wantsLayer = true
-        layer?.cornerRadius = 5
         isHidden = true
 
         button.isBordered = false
@@ -102,7 +100,6 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
 
     func refreshThemeAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NightModeStyle.readerBackdropColor.withAlphaComponent(0.92).cgColor
             field.textColor = NightModeStyle.primaryTextColor
             if let editor = field.currentEditor() as? NSTextView {
                 editor.textColor = NightModeStyle.primaryTextColor

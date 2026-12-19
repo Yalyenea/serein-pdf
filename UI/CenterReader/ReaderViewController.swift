@@ -560,7 +560,6 @@ final class ReaderViewController: NSViewController {
     private let highlightModeIndicator = NSStackView()
     private let highlightModeColorDot = NSView()
     private let highlightModeLabel = NSTextField(labelWithString: L10n.text("Highlight · Esc", "高亮 · Esc"))
-    private let panLockIndicator = NSImageView()
     private let switchTitleToastView = NSView()
     private let switchTitleToastLabel = NSTextField(labelWithString: "")
     private lazy var annotationInteraction = ReaderAnnotationInteractionController(
@@ -1024,12 +1023,6 @@ final class ReaderViewController: NSViewController {
         highlightModeIndicator.addArrangedSubview(highlightModeColorDot)
         highlightModeIndicator.addArrangedSubview(highlightModeLabel)
 
-        panLockIndicator.translatesAutoresizingMaskIntoConstraints = false
-        panLockIndicator.identifier = NSUserInterfaceItemIdentifier("panLockIndicator")
-        panLockIndicator.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
-        panLockIndicator.imageScaling = .scaleProportionallyDown
-        panLockIndicator.isHidden = true
-
         switchTitleToastView.translatesAutoresizingMaskIntoConstraints = false
         switchTitleToastView.wantsLayer = true
         switchTitleToastView.layer?.cornerRadius = 8
@@ -1070,7 +1063,6 @@ final class ReaderViewController: NSViewController {
         emptyStateWordmark.setAccessibilityElement(false)
         container.addSubview(emptyStateWordmark)
         container.addSubview(highlightModeIndicator)
-        container.addSubview(panLockIndicator)
         container.addSubview(switchTitleToastView)
         container.addSubview(overviewGridView)
         container.addSubview(findBarView)
@@ -1101,10 +1093,6 @@ final class ReaderViewController: NSViewController {
             highlightModeIndicator.leadingAnchor.constraint(equalTo: pdfContainerView.leadingAnchor, constant: 12),
             highlightModeColorDot.widthAnchor.constraint(equalToConstant: 7),
             highlightModeColorDot.heightAnchor.constraint(equalToConstant: 7),
-            panLockIndicator.topAnchor.constraint(equalTo: pdfContainerView.topAnchor, constant: 8),
-            panLockIndicator.trailingAnchor.constraint(equalTo: pdfContainerView.trailingAnchor, constant: -12),
-            panLockIndicator.widthAnchor.constraint(equalToConstant: 14),
-            panLockIndicator.heightAnchor.constraint(equalToConstant: 14),
             switchTitleToastView.topAnchor.constraint(equalTo: pdfContainerView.topAnchor, constant: 10),
             switchTitleToastView.centerXAnchor.constraint(equalTo: pdfContainerView.centerXAnchor),
             switchTitleToastView.widthAnchor.constraint(lessThanOrEqualTo: pdfContainerView.widthAnchor, multiplier: 0.62),
@@ -2564,7 +2552,7 @@ final class ReaderViewController: NSViewController {
     func refreshLanguage() {
         title = L10n.text("Reader", "阅读器")
         findBarView.refreshLanguage()
-        pdfContainerView.pageCounterView.refreshLanguage()
+        pdfContainerView.refreshStatusLanguage()
         presentationOverlay.refreshLanguage()
         referencePreview.content?.refreshLanguage()
     }
@@ -3555,21 +3543,24 @@ final class ReaderViewController: NSViewController {
 
     private func syncPageCounter() {
         let counter = pdfContainerView.pageCounterView
-        guard documentStore.appConfiguration.reader.showPageCounter else {
-            counter.cancelEditing(restoreFocus: true)
-            counter.isHidden = true
-            return
-        }
         guard let document = pdfView.document,
               let session = targetSession(),
               session.id == displayedSessionID,
               !session.isBlank else {
             counter.update(pageIndex: 0, pageCount: 0, displayMode: .singlePage)
+            pdfContainerView.statusBar.isHidden = true
             return
         }
-        let index = pdfView.currentPage.map { document.index(for: $0) } ?? session.currentPageIndex
-        counter.update(pageIndex: index, pageCount: document.pageCount, displayMode: session.displayMode)
-        counter.isHidden = isAllPagesOverviewActive || presentationOverlay.isPresentationEnabled || pdfView.isHidden
+        pdfContainerView.statusBar.isHidden = isAllPagesOverviewActive || presentationOverlay.isPresentationEnabled || pdfView.isHidden
+        let showPages = documentStore.appConfiguration.reader.showPageCounter
+        if showPages {
+            let index = pdfView.currentPage.map { document.index(for: $0) } ?? session.currentPageIndex
+            counter.update(pageIndex: index, pageCount: document.pageCount, displayMode: session.displayMode)
+        } else {
+            counter.cancelEditing(restoreFocus: true)
+        }
+        counter.isHidden = !showPages || pdfContainerView.statusBar.isHidden
+        updatePanLockIndicator()
     }
 
     func publishViewportPosition(force: Bool = false) {
@@ -4319,13 +4310,10 @@ final class ReaderViewController: NSViewController {
     }
 
     private func updatePanLockIndicator() {
-        panLockIndicator.isHidden = !isHorizontalPanLocked
-        let global = documentStore.appConfiguration.reader.globalHorizontalPanLock
-        panLockIndicator.image = NSImage(systemSymbolName: global ? "lock.fill" : "lock", accessibilityDescription: nil)
-        panLockIndicator.setAccessibilityLabel(global ? L10n.text("Global Lock", "全局锁定") : L10n.text("Locked", "已锁定"))
-        panLockIndicator.effectiveAppearance.performAsCurrentDrawingAppearance {
-            panLockIndicator.contentTintColor = NightModeStyle.secondaryTextColor
-        }
+        pdfContainerView.updatePanLock(
+            locked: isHorizontalPanLocked,
+            global: documentStore.appConfiguration.reader.globalHorizontalPanLock
+        )
     }
 
     private func applyThemeFilter() {
@@ -4406,7 +4394,7 @@ extension ReaderViewController {
     }
 
     var testingPanLockIndicatorIsVisible: Bool {
-        panLockIndicator.isHidden == false
+        !pdfContainerView.panLockIndicator.isHiddenOrHasHiddenAncestor
     }
 
     @discardableResult

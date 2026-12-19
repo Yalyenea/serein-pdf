@@ -1,15 +1,10 @@
 import AppKit
 
 final class ThemedSearchFieldCell: NSSearchFieldCell {
-    var drawsPanel = true
-    private let cornerRadius: CGFloat = 6
-    private(set) var strokeColor: NSColor = .clear
-
     func applyTheme(to searchField: NSSearchField, placeholder: String) {
-        backgroundColor = drawsPanel ? NightModeStyle.selectedChromeBackgroundColor : .clear
-        strokeColor = NightModeStyle.chromeStrokeColor.withAlphaComponent(0.32)
+        backgroundColor = .clear
         searchField.textColor = NightModeStyle.primaryTextColor
-        let symbol = NSImage.SymbolConfiguration(pointSize: drawsPanel ? 11 : 13, weight: .regular)
+        let symbol = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
             .applying(.init(paletteColors: [NightModeStyle.secondaryTextColor]))
         searchButtonCell?.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
             .withSymbolConfiguration(symbol)
@@ -22,7 +17,7 @@ final class ThemedSearchFieldCell: NSSearchFieldCell {
             string: placeholder,
             attributes: [
                 .foregroundColor: NightModeStyle.tertiaryTextColor,
-                .font: searchField.font ?? NSFont.systemFont(ofSize: 11.5),
+                .font: searchField.font ?? NSFont.systemFont(ofSize: 13),
             ]
         )
         searchField.needsDisplay = true
@@ -50,29 +45,9 @@ final class ThemedSearchFieldCell: NSSearchFieldCell {
     }
 
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
-        if !drawsPanel {
-            let focused = (controlView as? NSSearchField)?.currentEditor() != nil
-            NightModeStyle.secondaryTextColor.withAlphaComponent(focused ? 0.7 : 0.2).setFill()
-            NSRect(x: cellFrame.minX, y: cellFrame.maxY - 1, width: cellFrame.width, height: 1).fill()
-            drawInterior(withFrame: cellFrame, in: controlView)
-            return
-        }
-        NSGraphicsContext.saveGraphicsState()
-        backgroundColor!.setFill()
-        NSBezierPath(
-            roundedRect: cellFrame,
-            xRadius: cornerRadius,
-            yRadius: cornerRadius
-        ).fill()
-        strokeColor.setStroke()
-        let borderPath = NSBezierPath(
-            roundedRect: cellFrame.insetBy(dx: 0.5, dy: 0.5),
-            xRadius: cornerRadius - 0.5,
-            yRadius: cornerRadius - 0.5
-        )
-        borderPath.lineWidth = 1
-        borderPath.stroke()
-        NSGraphicsContext.restoreGraphicsState()
+        let focused = (controlView as? NSSearchField)?.currentEditor() != nil
+        NightModeStyle.secondaryTextColor.withAlphaComponent(focused ? 0.7 : 0.2).setFill()
+        NSRect(x: cellFrame.minX, y: cellFrame.maxY - 1, width: cellFrame.width, height: 1).fill()
         drawInterior(withFrame: cellFrame, in: controlView)
     }
 }

@@ -23,7 +23,7 @@ struct OutlineViewControllerTests {
         let field = try #require(findView(identifier: "outlineFilterField", in: controller.view) as? NSSearchField)
         window.layoutIfNeeded()
         let cell = try #require(field.cell as? ThemedSearchFieldCell)
-        #expect(!cell.drawsPanel)
+        #expect(cell.backgroundColor == .clear)
         #expect(!field.drawsBackground)
         #expect(cell.searchButtonRect(forBounds: field.bounds).maxX < cell.searchTextRect(forBounds: field.bounds).minX)
         #expect(window.makeFirstResponder(field))
@@ -108,47 +108,43 @@ struct OutlineViewControllerTests {
         }
         let store = makeIsolatedDocumentStore()
         let session = try store.open(documentAt: makeTemporaryPDFWithOutline(named: "outline-selection-theme"))
-        for isFloating in [false, true] {
-            let controller = OutlineViewController(
-                documentStore: store, windowID: store.defaultWindowID, isFloatingPresentation: isFloating
-            )
-            controller.loadViewIfNeeded()
-            controller.view.frame = NSRect(x: 0, y: 0, width: 260, height: 360)
-            controller.view.layoutSubtreeIfNeeded()
-            store.updateReadingPosition(ReadingPosition(pageIndex: 1, point: .zero), scaleFactor: 1, for: session.id)
-            let row = try #require(outlineRows(in: controller.view).first { $0.path == [1] })
+        let controller = OutlineViewController(documentStore: store, windowID: store.defaultWindowID)
+        controller.loadViewIfNeeded()
+        controller.view.frame = NSRect(x: 0, y: 0, width: 260, height: 360)
+        controller.view.layoutSubtreeIfNeeded()
+        store.updateReadingPosition(ReadingPosition(pageIndex: 1, point: .zero), scaleFactor: 1, for: session.id)
+        let row = try #require(outlineRows(in: controller.view).first { $0.path == [1] })
+        #expect(controller.testingSelectedPath == [1])
+
+        func checkBackground() throws {
+            controller.refreshChromeColors()
+            #expect(outlineRows(in: controller.view).first { $0.path == [1] } === row)
             #expect(controller.testingSelectedPath == [1])
+            let actual = try #require(row.layer?.backgroundColor)
+            var expected: CGColor?
+            row.effectiveAppearance.performAsCurrentDrawingAppearance {
+                expected = NightModeStyle.selectedChromeBackgroundColor.cgColor
+            }
+            #expect(actual == expected)
+        }
 
-            func checkBackground() throws {
-                controller.refreshChromeColors()
-                #expect(outlineRows(in: controller.view).first { $0.path == [1] } === row)
-                #expect(controller.testingSelectedPath == [1])
-                let actual = try #require(row.layer?.backgroundColor)
-                var expected: CGColor?
-                row.effectiveAppearance.performAsCurrentDrawingAppearance {
-                    expected = NightModeStyle.selectedChromeBackgroundColor.cgColor
-                }
-                #expect(actual == expected)
-            }
-
-            controller.view.appearance = NSAppearance(named: .aqua)
-            for theme in LightTheme.allCases {
-                ThemeManager.shared.apply(light: theme, dark: .normal)
-                try checkBackground()
-            }
-            controller.view.appearance = NSAppearance(named: .darkAqua)
-            for theme in DarkTheme.allCases {
-                ThemeManager.shared.apply(light: .normal, dark: theme)
-                try checkBackground()
-            }
-            for name in [NSAppearance.Name.aqua, .darkAqua] {
-                let overrides = ThemeBackgroundOverrides(window: ThemeHexColor(hex: "#754263"))
-                ThemeManager.shared.apply(
-                    light: .normal, dark: .normal, lightBackground: overrides, darkBackground: overrides
-                )
-                controller.view.appearance = NSAppearance(named: name)
-                try checkBackground()
-            }
+        controller.view.appearance = NSAppearance(named: .aqua)
+        for theme in LightTheme.allCases {
+            ThemeManager.shared.apply(light: theme, dark: .normal)
+            try checkBackground()
+        }
+        controller.view.appearance = NSAppearance(named: .darkAqua)
+        for theme in DarkTheme.allCases {
+            ThemeManager.shared.apply(light: .normal, dark: theme)
+            try checkBackground()
+        }
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let overrides = ThemeBackgroundOverrides(window: ThemeHexColor(hex: "#754263"))
+            ThemeManager.shared.apply(
+                light: .normal, dark: .normal, lightBackground: overrides, darkBackground: overrides
+            )
+            controller.view.appearance = NSAppearance(named: name)
+            try checkBackground()
         }
     }
 

@@ -319,10 +319,16 @@ final class PresentationAnnotationOverlayViewTests: XCTestCase {
         let shortcutButtons = toolbar.subviews.compactMap { $0 as? NSButton }.filter {
             $0.identifier?.rawValue != "presentation-toolbar-pin"
         }
-        XCTAssertTrue(shortcutButtons.allSatisfy { $0.title.isEmpty })
-        XCTAssertTrue(shortcutButtons.allSatisfy { button in
-            button.subviews.contains { $0 is ShortcutSequenceView }
-        })
+        XCTAssertEqual(shortcutButtons.count, 5)
+        XCTAssertLessThanOrEqual(toolbar.frame.height, 36)
+        for (button, key) in zip(shortcutButtons, ["V", "P", "R", "⌘Z", "E"]) {
+            XCTAssertTrue(button.title.isEmpty)
+            XCTAssertNotNil(button.image)
+            XCTAssertTrue(button.toolTip?.contains(key) == true)
+            XCTAssertFalse(button.subviews.contains { $0 is ShortcutSequenceView })
+            XCTAssertEqual(button.frame.midY, pin.frame.midY)
+            XCTAssertTrue(toolbar.bounds.contains(button.frame))
+        }
 
         pin.performClick(nil)
         XCTAssertFalse(overlay.isToolbarPinned)
@@ -337,6 +343,8 @@ final class PresentationAnnotationOverlayViewTests: XCTestCase {
         XCTAssertFalse(overlay.isToolbarPinned)
         pen.performClick(nil)
         XCTAssertEqual(overlay.tool, .pen)
+        XCTAssertEqual(pen.state, .on)
+        XCTAssertTrue(shortcutButtons.filter { $0 !== pen }.allSatisfy { $0.state == .off })
         XCTAssertTrue(fixture.window.firstResponder === fixture.pdfView)
         pin.performClick(nil)
         overlay.updateToolbarVisibility(at: nil)

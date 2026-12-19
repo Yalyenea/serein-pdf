@@ -959,7 +959,9 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private func applyFloatingOutlineSize() {
         guard isViewLoaded, floatingOutlineWidthConstraint != nil, floatingOutlineHeightConstraint != nil else { return }
         let maximumWidth = max(contentContainer.bounds.width - 28, 28)
-        let maximumHeight = max(contentContainer.bounds.height - 48, 0)
+        // Leave the floating window controls and the pane status bar clear at either end.
+        let verticalInset: CGFloat = 40
+        let maximumHeight = max(contentContainer.bounds.height - verticalInset * 2, 0)
         floatingOutlineViewController.setMaximumAvailableHeight(maximumHeight)
         let size = floatingOutlineViewController.preferredSize
         let width = min(size.width, maximumWidth)

@@ -129,16 +129,16 @@ private final class FloatingOutlineMarkerView: NSView {
                 )
             }
             let level = min(levels[sourceIndex], 3)
-            let width = max(8, 20 - CGFloat(level) * 3)
+            let width = 16 - CGFloat(level) * 3
             let rect = NSRect(
-                x: bounds.maxX - width - 3,
-                y: startY + CGFloat(slot) * pitch,
+                x: bounds.maxX - width - 6,
+                y: (startY + CGFloat(slot) * pitch).rounded(),
                 width: width,
                 height: lineHeight
             )
             let color = slot == activeSlot
-                ? NightModeStyle.primaryTextColor.withAlphaComponent(0.82)
-                : NightModeStyle.tertiaryTextColor.withAlphaComponent(0.52)
+                ? NightModeStyle.primaryTextColor
+                : NightModeStyle.secondaryTextColor.withAlphaComponent(0.42)
             color.setFill()
             NSBezierPath(roundedRect: rect, xRadius: 1, yRadius: 1).fill()
         }
@@ -148,8 +148,9 @@ private final class FloatingOutlineMarkerView: NSView {
 final class FloatingOutlineViewController: NSViewController {
     private static let collapsedWidth: CGFloat = 28
     private static let expandedWidth: CGFloat = 300
-    private static let panelContentInset: CGFloat = 4
-    private static let panelBackgroundAlpha: CGFloat = 0.92
+    private static let panelContentInset: CGFloat = 6
+    private static let panelBottomInset: CGFloat = 8
+    private static let cornerRadius: CGFloat = 14
     private static let minimumCollapsedHeight: CGFloat = 56
     private static let maximumCollapsedHeight: CGFloat = 220
 
@@ -159,6 +160,7 @@ final class FloatingOutlineViewController: NSViewController {
     private let hoverView = FloatingOutlineHoverView()
     private let markerView = FloatingOutlineMarkerView()
     private let panelView = NSView()
+    private var glassBackground: NSView?
     private let topResizeHandle = FloatingOutlineResizeHandleView()
     private let bottomResizeHandle = FloatingOutlineResizeHandleView()
     private var locationResolver = OutlineLocationResolver(nodes: [])
@@ -212,18 +214,14 @@ final class FloatingOutlineViewController: NSViewController {
         let heightLimit = min(configuredHeightLimit, maximumAvailableHeight)
         let outlineWidth = Self.expandedWidth - Self.panelContentInset * 2
         let naturalHeight = outlineViewController.preferredContentHeight(for: outlineWidth)
-            + Self.panelContentInset * 2
+            + Self.panelBottomInset
         return min(naturalHeight, heightLimit)
     }
 
     init(documentStore: DocumentStore, windowID: UUID) {
         self.documentStore = documentStore
         self.windowID = windowID
-        self.outlineViewController = OutlineViewController(
-            documentStore: documentStore,
-            windowID: windowID,
-            isFloatingPresentation: true
-        )
+        self.outlineViewController = OutlineViewController(documentStore: documentStore, windowID: windowID)
         super.init(nibName: nil, bundle: nil)
         title = L10n.text("Floating Outline", "悬浮目录")
         addChild(outlineViewController)
@@ -269,8 +267,8 @@ final class FloatingOutlineViewController: NSViewController {
 
         panelView.identifier = NSUserInterfaceItemIdentifier("floatingOutlinePanel")
         panelView.wantsLayer = true
-        panelView.layer?.cornerRadius = 8
-        panelView.layer?.masksToBounds = true
+        panelView.layer?.cornerCurve = .continuous
+        panelView.layer?.cornerRadius = Self.cornerRadius
         panelView.translatesAutoresizingMaskIntoConstraints = false
         panelView.isHidden = true
         hoverView.addSubview(panelView)
@@ -364,18 +362,36 @@ final class FloatingOutlineViewController: NSViewController {
 
     func refreshChromeColors() {
         guard isViewLoaded else { return }
-        view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            panelView.layer?.backgroundColor = NightModeStyle.paneBackgroundColor
-                .withAlphaComponent(Self.panelBackgroundAlpha)
-                .cgColor
-            panelView.layer?.borderColor = NightModeStyle.chromeStrokeColor
-                .withAlphaComponent(0.48)
-                .cgColor
-            panelView.layer?.borderWidth = 1
-        }
+        refreshSurface()
         markerView.needsDisplay = true
         if outlineViewController.isViewLoaded {
             outlineViewController.refreshChromeColors()
+        }
+    }
+
+    private func refreshSurface() {
+        let usesGlass = documentStore.appConfiguration.layout.usesGlass
+        if #available(macOS 26, *), usesGlass {
+            if glassBackground == nil {
+                let glass = NSGlassEffectView(frame: panelView.bounds)
+                glass.autoresizingMask = [.width, .height]
+                glass.style = .regular
+                glass.cornerRadius = Self.cornerRadius
+                glass.setAccessibilityElement(false)
+                panelView.addSubview(glass, positioned: .below, relativeTo: nil)
+                glassBackground = glass
+            }
+            (glassBackground as? NSGlassEffectView)?.refreshSelectionTint()
+        } else {
+            glassBackground?.removeFromSuperview()
+            glassBackground = nil
+        }
+        hoverView.effectiveAppearance.performAsCurrentDrawingAppearance {
+            panelView.layer?.masksToBounds = !usesGlass
+            panelView.layer?.backgroundColor = usesGlass ? nil
+                : NightModeStyle.readerBackdropColor.withAlphaComponent(0.96).cgColor
+            panelView.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.14).cgColor
+            panelView.layer?.borderWidth = usesGlass ? 0 : 0.5
         }
     }
 
@@ -416,6 +432,7 @@ final class FloatingOutlineViewController: NSViewController {
             return
         }
         let change = notification.documentStoreChange
+        if change.contains(.appearance) { refreshSurface() }
         guard change.intersection([.content, .tabs, .sidebarVisibility, .rightSidebarMode, .appearance]).isEmpty == false else {
             return
         }
@@ -597,13 +614,10 @@ final class FloatingOutlineViewController: NSViewController {
                 equalTo: panelView.trailingAnchor,
                 constant: -Self.panelContentInset
             ),
-            outlineView.topAnchor.constraint(
-                equalTo: panelView.topAnchor,
-                constant: Self.panelContentInset
-            ),
+            outlineView.topAnchor.constraint(equalTo: panelView.topAnchor),
             outlineView.bottomAnchor.constraint(
                 equalTo: panelView.bottomAnchor,
-                constant: -Self.panelContentInset
+                constant: -Self.panelBottomInset
             ),
         ])
         outlineViewController.refreshChromeColors()

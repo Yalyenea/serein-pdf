@@ -45,12 +45,50 @@ struct ReaderPageCounterIntegrationTests {
 
     @Test func appearanceChangeRefreshesBackgroundWithoutExplicitThemeRefresh() throws {
         _ = NSApplication.shared
-        let counter = ReaderPageCounterView(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
+        let container = PDFContainerView()
+        container.embedPDFView(NSView())
+        let counter = container.pageCounterView
         counter.update(pageIndex: 0, pageCount: 10, displayMode: .singlePage)
-        counter.appearance = NSAppearance(named: .aqua)
+        counter.isHidden = false
+        container.appearance = NSAppearance(named: .aqua)
         try assertCounterColors(counter)
-        counter.appearance = NSAppearance(named: .darkAqua)
+        container.appearance = NSAppearance(named: .darkAqua)
         try assertCounterColors(counter)
+    }
+
+    @Test func lockSharesBottomCornerAndStaysVisibleWithoutPageNumbers() throws {
+        let (store, controller, split) = try makeWindow()
+        defer { controller.close() }
+        let reader = split.readerWorkspaceViewController.activeReaderViewController()
+        let counter = try #require(counters(in: reader.view).first)
+        let bar = try #require(counter.superview as? NSStackView)
+        let lock = try #require(bar.arrangedSubviews.first as? NSImageView)
+        let original = bar.frame
+        #expect(lock.isHidden)
+        #expect(original.width == counter.frame.width)
+        reader.setHorizontalPanLockEnabled(true)
+        controller.window?.layoutIfNeeded()
+        #expect(!lock.isHiddenOrHasHiddenAncestor)
+        #expect(lock.frame.maxX < counter.frame.minX)
+        #expect(lock.frame.midY == counter.frame.midY)
+        #expect(bar.frame.maxX == original.maxX)
+        #expect(bar.frame.minY == original.minY)
+        #expect(counter.frame.width == original.width)
+        counter.beginEditing()
+        var config = store.appConfiguration
+        config.reader.showPageCounter = false
+        store.updateAppConfiguration(config)
+        controller.window?.layoutIfNeeded()
+        #expect(!counter.isEditing && counter.isHidden)
+        #expect(!lock.isHiddenOrHasHiddenAncestor)
+        #expect(bar.frame.width == bar.frame.height)
+        reader.setPresentationEnabled(true)
+        #expect(lock.isHiddenOrHasHiddenAncestor)
+        reader.setPresentationEnabled(false)
+        #expect(!lock.isHiddenOrHasHiddenAncestor)
+        reader.setHorizontalPanLockEnabled(false)
+        controller.window?.layoutIfNeeded()
+        #expect(bar.isHidden || bar.frame.width == 0)
     }
 
     @Test func clickingReaderCounterAndPressingReturnNavigatesPDF() throws {
@@ -132,7 +170,7 @@ struct ReaderPageCounterIntegrationTests {
         let theme = ThemeManager.shared.snapshot.descriptor(for: appearance)
         let button = try #require(counter.subviews.compactMap { $0 as? NSButton }.first)
         let field = try #require(counter.subviews.compactMap { $0 as? NSTextField }.first)
-        let background = try #require(counter.layer?.backgroundColor)
+        let background = try #require(counter.superview?.layer?.backgroundColor)
         #expect(abs(background.alpha - 0.92) < 0.001)
         func matches(_ actual: NSColor?, _ role: ThemeColorRole) {
             appearance.performAsCurrentDrawingAppearance {

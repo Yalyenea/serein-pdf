@@ -14,6 +14,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
 
 ### Reading
+- Group presentation tools in a single compact row. Hover over a tool to see its shortcut.
 - Keep the PDF at the top of the reading pane when either sidebar closes in vertical tab mode. Window buttons float over the page, and the PDF remains interactive between them. Horizontal tabs share a single 36 pt row with the window controls.
 - Align the window buttons, workspace selector and sidebar controls. The close button is centered 18 pt from both the top and left edges.
 - Release cached PDFs 30 seconds after their windows close when no open workspace uses them and they have no unsaved edits or undo history. Reopening during the grace period cancels the release.
@@ -23,7 +24,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Replace PDFKit's default context menu with actions for the clicked text, image, annotation, link, or page. Keep Open in Browser and Copy Link, group text markup in a submenu, and hide unrelated actions and automatic Services/Writing Tools entries.
 - Bind menu actions to their source selection, page, and document. Preserve PDFKit text clipboard formats, prevent stale selections from affecting other targets, and keep Control-click from changing the Shift-selection anchor or adding highlights.
 - Switch between current-PDF lock (`L`) and Global Lock (`Shift+L`) with either shortcut; repeat the current scope's shortcut to unlock. Clear the active PDF's overlapping local lock when changing Global Lock, and fix native menu matching for Shift-only letter shortcuts.
-- Show an outline lock for the current PDF and a filled lock for Global Lock, with theme-aware colors and accessibility labels. Remove the letter indicator and hover tooltip.
+- Show the lock beside the page counter in the lower-right corner of each pane. An outline lock marks the current PDF and a filled lock marks Global Lock. The lock stays visible when page numbers are hidden.
 - Add an optional Auto Lock after Fit Text Width setting. Lock when entering text fit and unlock when switching to another zoom mode; preserve manual unlocks during page and viewport refits, and keep Global Lock independent.
 - Allow narrow reader layouts by applying the search bar's width constraint only while it is visible. Cover both tab presentations, 795- and 560-point windows, and empty, PDF, search, and blank-tab transitions.
 - Truncate long file names in the PDF switch toast instead of widening the reader and window. On narrow screens, a long name without spaces had pushed the page right of center, cut off the right side in Fit Width, and left the window too wide for other PDFs.
@@ -32,6 +33,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Keep hanging reference numbers inside single-column previews and fit a lone bibliography column without letting running headers or distant page content widen it.
 
 ### Sidebars
+- Match the floating outline’s search field and rows to the sidebar. With Liquid Glass enabled, only the expanded panel uses glass. The collapsed view shows just the chapter marks.
 - Raise the default left sidebar minimum width from 36 to 180 points. Startup restoration and divider dragging use the configured minimum; existing configuration files retain their explicit value.
 - Hide or show vertical tabs with `⌘B` without changing tab placement. Toggle the right sidebar independently with `⌥⌘B`. Remove sidebar swapping and the recent documents list from the left sidebar.
 - Keep sidebar tools aligned while opening and closing the sidebar. Preserve the reading position during transitions and fit whole tabs into narrow windows.

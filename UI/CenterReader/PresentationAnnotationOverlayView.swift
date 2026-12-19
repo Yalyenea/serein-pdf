@@ -28,11 +28,11 @@ final class PresentationAnnotationOverlayView: NSView {
 
     static let laserLifetime: TimeInterval = 0.45
     private let toolbar = NSView()
-    private let toolbarPinButton = NSButton()
+    private let toolbarPinButton = PresentationToolButton()
     private let toolbarRevealButton = NSButton()
     private var isToolbarRevealed = false
-    private var buttons: [NSButton] = []
-    private var shortcutViews: [ShortcutSequenceView] = []
+    private var buttons: [PresentationToolButton] = []
+    private var dividers: [NSView] = []
     private var tracking: NSTrackingArea?
     private var activeStrokeIndex: Int?
     private var needsNewSegment = false
@@ -60,7 +60,7 @@ final class PresentationAnnotationOverlayView: NSView {
 
     override func layout() {
         super.layout()
-        toolbar.frame = NSRect(x: (bounds.width - 284) / 2, y: 12, width: 284, height: 54)
+        toolbar.setFrameOrigin(NSPoint(x: (bounds.midX - toolbar.frame.width / 2).rounded(), y: 12))
         toolbarRevealButton.frame = NSRect(x: bounds.midX - 18, y: 8, width: 36, height: 16)
         refreshGeometry()
     }
@@ -218,12 +218,14 @@ final class PresentationAnnotationOverlayView: NSView {
 
     func refreshThemeAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            toolbar.layer?.backgroundColor = NightModeStyle.paneBackgroundColor
-                .withAlphaComponent(0.58).cgColor
-            toolbar.layer?.borderColor = NightModeStyle.chromeStrokeColor.withAlphaComponent(0.18).cgColor
-            toolbarRevealButton.layer?.backgroundColor = NightModeStyle.paneBackgroundColor
-                .withAlphaComponent(0.36).cgColor
-            toolbarRevealButton.contentTintColor = NightModeStyle.tertiaryTextColor
+            let surface = NightModeStyle.readerBackdropColor.withAlphaComponent(0.96).cgColor
+            let edge = NightModeStyle.primaryTextColor.withAlphaComponent(0.14).cgColor
+            toolbar.layer?.backgroundColor = surface
+            toolbar.layer?.borderColor = edge
+            for divider in dividers { divider.layer?.backgroundColor = edge }
+            toolbarRevealButton.layer?.backgroundColor = surface
+            toolbarRevealButton.layer?.borderColor = edge
+            toolbarRevealButton.contentTintColor = NightModeStyle.secondaryTextColor
         }
         updateButtons()
     }
@@ -232,7 +234,7 @@ final class PresentationAnnotationOverlayView: NSView {
         isToolbarPinned = pinned
         isToolbarRevealed = false
         applyToolbarVisibility()
-        updateButtons()
+        refreshPin()
     }
 
     func updateToolbarVisibility(at point: NSPoint?) {
@@ -444,83 +446,84 @@ final class PresentationAnnotationOverlayView: NSView {
         }
     }
 
-    private var items: [(String, String, String)] {
-        [("cursorarrow", L10n.text("Pointer (V)", "指针（V）"), "V"), ("pencil.tip", L10n.text("Temporary Pen (P)", "临时画笔（P）"), "P"),
-                     ("scope", L10n.text("Laser Pointer (R)", "激光笔（R）"), "R"), ("arrow.uturn.backward", L10n.text("Undo Stroke (⌘Z)", "撤销笔画（⌘Z）"), "⌘Z"),
-                     ("trash", L10n.text("Clear Page (E)", "清空当前页（E）"), "E")]
+    private var items: [(symbol: String, size: CGFloat, label: String)] {
+        [
+            ("cursorarrow", 14, L10n.text("Pointer (V)", "指针（V）")),
+            ("pencil", 15, L10n.text("Temporary Pen (P)", "临时画笔（P）")),
+            ("scope", 12, L10n.text("Laser Pointer (R)", "激光笔（R）")),
+            ("arrow.uturn.backward", 13, L10n.text("Undo Stroke (⌘Z)", "撤销笔画（⌘Z）")),
+            ("eraser", 14, L10n.text("Clear Page (E)", "清空当前页（E）")),
+        ]
     }
 
     func refreshLanguage() {
         for (button, item) in zip(buttons, items) {
-            button.toolTip = item.1
-            button.setAccessibilityLabel(item.1)
+            button.toolTip = item.label
+            button.setAccessibilityLabel(item.label)
         }
         toolbarRevealButton.toolTip = L10n.text("Show presentation tools", "显示演示工具")
         toolbarRevealButton.setAccessibilityLabel(toolbarRevealButton.toolTip)
+        refreshPin()
     }
 
     private func configureToolbar() {
         toolbar.wantsLayer = true
-        toolbar.layer?.cornerRadius = 7
+        toolbar.layer?.cornerCurve = .continuous
+        toolbar.layer?.cornerRadius = 11
         toolbar.layer?.borderWidth = 0.5
         addSubview(toolbar)
+
         for (index, item) in items.enumerated() {
-            let button = PresentationToolButton(frame: NSRect(x: 6 + index * 48, y: 4, width: 46, height: 46))
-            button.title = ""
-            let icon = NSImageView()
-            icon.translatesAutoresizingMaskIntoConstraints = false
-            icon.image = NSImage(systemSymbolName: item.0, accessibilityDescription: item.1)?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .regular))
-            button.addSubview(icon)
-            let shortcut = ShortcutSequenceView()
-            shortcut.configure(sequences: [KeyboardShortcutSequence([
-                KeyboardShortcut(key: index == 3 ? "z" : item.2, modifiers: index == 3 ? [.command] : [])
-            ])])
-            button.addSubview(shortcut)
-            shortcutViews.append(shortcut)
-            NSLayoutConstraint.activate([
-                icon.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-                icon.topAnchor.constraint(equalTo: button.topAnchor, constant: 2),
-                icon.heightAnchor.constraint(equalToConstant: 16),
-                shortcut.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-                shortcut.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -2),
-            ])
-            button.bezelStyle = .recessed
-            button.setButtonType(index < 3 ? .toggle : .momentaryPushIn)
-            button.isBordered = false
-            button.wantsLayer = true
-            button.layer?.cornerRadius = 5
-            button.toolTip = item.1
-            button.setAccessibilityLabel(item.1)
-            button.identifier = NSUserInterfaceItemIdentifier("presentation-\(index)")
+            let button = PresentationToolButton()
+            button.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+            button.symbolConfiguration = .init(pointSize: item.size, weight: .regular)
+            button.identifier = .init("presentation-\(index)")
             button.tag = index
-            button.target = self
             button.action = #selector(toolbarAction(_:))
-            toolbar.addSubview(button)
+            if Tool(rawValue: index) != nil { button.setAccessibilityRole(.radioButton) }
             buttons.append(button)
         }
-        toolbarPinButton.frame = NSRect(x: 250, y: 13, width: 28, height: 28)
-        toolbarPinButton.imagePosition = .imageOnly
-        toolbarPinButton.isBordered = false
-        toolbarPinButton.identifier = NSUserInterfaceItemIdentifier("presentation-toolbar-pin")
-        toolbarPinButton.target = self
-        toolbarPinButton.action = #selector(toggleToolbarPin(_:))
-        toolbar.addSubview(toolbarPinButton)
 
-        toolbarRevealButton.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: L10n.text("Show presentation tools", "显示演示工具"))?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .medium))
+        toolbarPinButton.identifier = .init("presentation-toolbar-pin")
+        toolbarPinButton.symbolConfiguration = .init(pointSize: 12, weight: .regular)
+        toolbarPinButton.action = #selector(toggleToolbarPin(_:))
+        let size = TabChrome.toolbarButtonSize
+        let padding: CGFloat = 3
+        var x = padding
+        for (index, button) in (buttons + [toolbarPinButton]).enumerated() {
+            if index == 3 || button === toolbarPinButton {
+                let divider = NSView()
+                dividers.append(divider)
+                divider.wantsLayer = true
+                divider.setAccessibilityElement(false)
+                divider.frame = NSRect(x: x + 4, y: padding + (size - 14) / 2, width: 1, height: 14)
+                toolbar.addSubview(divider)
+                x += 9
+            }
+            button.frame = NSRect(x: x, y: padding, width: size, height: size)
+            button.title = ""
+            button.bezelStyle = .regularSquare
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.target = self
+            toolbar.addSubview(button)
+            x += size
+        }
+        toolbar.setFrameSize(NSSize(width: x + padding, height: size + padding * 2))
+
+        toolbarRevealButton.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: nil)
+        toolbarRevealButton.symbolConfiguration = .init(pointSize: 9, weight: .medium)
         toolbarRevealButton.imagePosition = .imageOnly
         toolbarRevealButton.isBordered = false
-        toolbarRevealButton.contentTintColor = NightModeStyle.tertiaryTextColor
         toolbarRevealButton.wantsLayer = true
-        toolbarRevealButton.layer?.cornerRadius = 4
-        toolbarRevealButton.toolTip = L10n.text("Show presentation tools", "显示演示工具")
-        toolbarRevealButton.setAccessibilityLabel(L10n.text("Show presentation tools", "显示演示工具"))
-        toolbarRevealButton.identifier = NSUserInterfaceItemIdentifier("presentation-toolbar-reveal")
+        toolbarRevealButton.layer?.cornerRadius = 8
+        toolbarRevealButton.layer?.borderWidth = 0.5
+        toolbarRevealButton.identifier = .init("presentation-toolbar-reveal")
         toolbarRevealButton.target = self
         toolbarRevealButton.action = #selector(revealToolbar(_:))
         toolbarRevealButton.isHidden = true
         addSubview(toolbarRevealButton)
+        refreshLanguage()
     }
 
     private func updateButtons() {
@@ -529,26 +532,19 @@ final class PresentationAnnotationOverlayView: NSView {
         for (index, button) in buttons.enumerated() {
             button.state = index == tool.rawValue ? .on : .off
             button.isEnabled = isPresentationEnabled && page != nil && (index < 3 || hasMarks)
-            shortcutViews[index].refreshChromeColors()
-            shortcutViews[index].alphaValue = button.isEnabled ? 1 : 0.4
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                button.contentTintColor = index == tool.rawValue
-                    ? NightModeStyle.primaryTextColor : NightModeStyle.secondaryTextColor
-                for icon in button.subviews.compactMap({ $0 as? NSImageView }) {
-                    icon.contentTintColor = button.contentTintColor
-                    icon.alphaValue = button.isEnabled ? 1 : 0.4
-                }
-                button.layer?.backgroundColor = index == tool.rawValue
-                    ? NightModeStyle.selectedChromeBackgroundColor.cgColor
-                    : NSColor.clear.cgColor
-            }
+            button.contentTintColor = button.state == .on
+                ? NightModeStyle.primaryTextColor : NightModeStyle.secondaryTextColor
+            button.needsDisplay = true
         }
-        let pinLabel = isToolbarPinned ? L10n.text("Auto-hide toolbar", "自动隐藏工具栏") : L10n.text("Keep toolbar visible", "保持工具栏可见")
-        toolbarPinButton.image = NSImage(systemSymbolName: isToolbarPinned ? "pin.fill" : "pin", accessibilityDescription: pinLabel)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .regular))
         toolbarPinButton.contentTintColor = NightModeStyle.secondaryTextColor
-        toolbarPinButton.toolTip = pinLabel
-        toolbarPinButton.setAccessibilityLabel(pinLabel)
+        toolbarPinButton.needsDisplay = true
+    }
+
+    private func refreshPin() {
+        let label = isToolbarPinned ? L10n.text("Auto-hide toolbar", "自动隐藏工具栏") : L10n.text("Keep toolbar visible", "保持工具栏可见")
+        toolbarPinButton.image = NSImage(systemSymbolName: isToolbarPinned ? "pin.fill" : "pin", accessibilityDescription: nil)
+        toolbarPinButton.toolTip = label
+        toolbarPinButton.setAccessibilityLabel(label)
     }
 
     private func focusInteraction() {
@@ -576,7 +572,31 @@ final class PresentationAnnotationOverlayView: NSView {
 }
 
 private final class PresentationToolButton: NSButton {
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
+    private var hoverArea: NSTrackingArea?
+    private var hovered = false { didSet { needsDisplay = true } }
+
+    override func updateTrackingAreas() {
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        super.updateTrackingAreas()
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        hovered = false
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if state == .on || (hovered && isEnabled) {
+            NightModeStyle.primaryTextColor.withAlphaComponent(state == .on ? 0.13 : 0.06).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        }
+        super.draw(dirtyRect)
     }
 }

@@ -3,6 +3,10 @@ import AppKit
 final class PDFContainerView: NSView {
     let readingFocusOverlay = ReadingFocusOverlayView()
     let presentationOverlay = PresentationAnnotationOverlayView()
+    let statusBar = NSStackView()
+    let panLockIndicator = NSImageView()
+    private let divider = NSView()
+    private var isGlobalLock = false
     let pageCounterView = ReaderPageCounterView()
     let areaSelectionOverlay = ReaderAreaSelectionView()
 
@@ -41,12 +45,7 @@ final class PDFContainerView: NSView {
             presentationOverlay.topAnchor.constraint(equalTo: topAnchor),
             presentationOverlay.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        pageCounterView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(pageCounterView)
-        NSLayoutConstraint.activate([
-            pageCounterView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            pageCounterView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-        ])
+        configureStatusBar()
         areaSelectionOverlay.translatesAutoresizingMaskIntoConstraints = false
         addSubview(areaSelectionOverlay)
         NSLayoutConstraint.activate([
@@ -56,6 +55,61 @@ final class PDFContainerView: NSView {
             areaSelectionOverlay.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         (view as? ReaderPDFView)?.areaSelectionOverlay = areaSelectionOverlay
+    }
+
+    private func configureStatusBar() {
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.orientation = .horizontal
+        statusBar.alignment = .centerY
+        statusBar.spacing = 0
+        statusBar.wantsLayer = true
+        statusBar.layer?.cornerCurve = .continuous
+        statusBar.layer?.cornerRadius = 8
+        statusBar.layer?.borderWidth = 0.5
+        statusBar.isHidden = true
+        panLockIndicator.identifier = .init("panLockIndicator")
+        panLockIndicator.symbolConfiguration = .init(pointSize: 11, weight: .medium)
+        panLockIndicator.isHidden = true
+        divider.wantsLayer = true
+        divider.isHidden = true
+        divider.setAccessibilityElement(false)
+        for item in [panLockIndicator, divider, pageCounterView] {
+            statusBar.addArrangedSubview(item)
+        }
+        addSubview(statusBar)
+        NSLayoutConstraint.activate([
+            statusBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            statusBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            statusBar.heightAnchor.constraint(equalToConstant: 24),
+            panLockIndicator.widthAnchor.constraint(equalToConstant: 24),
+            divider.widthAnchor.constraint(equalToConstant: 1),
+            divider.heightAnchor.constraint(equalToConstant: 12),
+        ])
+        refreshStatusColors()
+    }
+
+    func updatePanLock(locked: Bool, global: Bool) {
+        divider.isHidden = !locked || pageCounterView.isHidden
+        panLockIndicator.isHidden = !locked
+        guard locked, panLockIndicator.image == nil || isGlobalLock != global else { return }
+        isGlobalLock = global
+        panLockIndicator.image = NSImage(systemSymbolName: global ? "lock.fill" : "lock", accessibilityDescription: nil)
+        refreshStatusLanguage()
+    }
+
+    func refreshStatusLanguage() {
+        pageCounterView.refreshLanguage()
+        panLockIndicator.setAccessibilityLabel(isGlobalLock ? L10n.text("Global Lock", "全局锁定") : L10n.text("Locked", "已锁定"))
+    }
+
+    private func refreshStatusColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            statusBar.layer?.backgroundColor = NightModeStyle.readerBackdropColor.withAlphaComponent(0.92).cgColor
+            statusBar.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.10).cgColor
+            divider.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.16).cgColor
+            panLockIndicator.contentTintColor = NightModeStyle.secondaryTextColor
+        }
+        pageCounterView.refreshThemeAppearance()
     }
 
     func setReadingFocusEnabled(_ isEnabled: Bool) {
@@ -72,7 +126,7 @@ final class PDFContainerView: NSView {
             layer?.backgroundColor = backgroundColor.cgColor
         }
         readingFocusOverlay.setNightModeEnabled(isEnabled)
-        pageCounterView.refreshThemeAppearance()
+        refreshStatusColors()
         areaSelectionOverlay.refreshThemeAppearance()
     }
 }
