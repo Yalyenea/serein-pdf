@@ -773,6 +773,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         titlebar.updateLayout()
     }
 
+    func windowDidUpdate(_ notification: Notification) {
+        titlebar.alignWindowButtons()
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         cancelTabTransfer()
     }

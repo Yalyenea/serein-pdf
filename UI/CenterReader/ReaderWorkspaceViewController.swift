@@ -126,7 +126,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var panelBottom: NSLayoutConstraint!
     private var topToWindow: NSLayoutConstraint!
     private var topToTitlebar: NSLayoutConstraint!
-    private var contentTops: [NSLayoutConstraint] = []
     private let contentContainer = ReaderWorkspaceContainerView()
     private let zoomContainer = ReaderWorkspaceContainerView()
     private var renderedRoot: NSView?
@@ -164,12 +163,10 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         for child in [contentContainer, zoomContainer] {
             child.translatesAutoresizingMaskIntoConstraints = false
             panel.addSubview(child)
-            let top = child.topAnchor.constraint(equalTo: panel.topAnchor)
-            contentTops.append(top)
             NSLayoutConstraint.activate([
                 child.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
                 child.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
-                top,
+                child.topAnchor.constraint(equalTo: panel.topAnchor),
                 child.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
             ])
         }
@@ -206,20 +203,8 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         (showsTitlebar ? topToWindow : topToTitlebar).isActive = false
         topToWindow.constant = inset
         topToTitlebar.constant = TabChrome.headerSpacing
-        contentTops.forEach { $0.constant = 0 }
         (showsTitlebar ? topToTitlebar : topToWindow).isActive = true
         panel.apply(style)
-    }
-
-    func updatePanelClearance(leftVisible: CGFloat, rightVisible: CGFloat) {
-        // Keep the paper aligned with its side margins. Only the PDF content
-        // needs clearance when a sidebar uncovers its window controls.
-        let controlsBottom = surface.safeAreaInsets.top
-        let exposed = 1 - min(leftVisible, rightVisible)
-        let contentInset = (max(0, controlsBottom - topToWindow.constant) * exposed).rounded()
-        for constraint in contentTops where constraint.constant != contentInset {
-            constraint.constant = contentInset
-        }
     }
 
     override func viewDidLoad() {

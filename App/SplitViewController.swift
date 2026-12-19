@@ -147,7 +147,6 @@ final class SplitViewController: NSSplitViewController {
         chromeView.paneStyle = paneStyle
         func updatePanel() {
             readerWorkspaceViewController.setPanelLayout(showsTitlebar: showsTitlebar, style: paneStyle)
-            updatePanelClearance()
         }
         if isApplyingChromeLayout {
             readerWorkspaceViewController.prepareReadersForChromeLayoutChange()
@@ -158,18 +157,6 @@ final class SplitViewController: NSSplitViewController {
                 view.layoutSubtreeIfNeeded()
             }
         }
-    }
-
-    private func updatePanelClearance() {
-        guard !chromeView.showsTitlebar else { return }
-        func revealedFraction(_ pane: NSView) -> CGFloat {
-            guard !pane.isHiddenOrHasHiddenAncestor, pane.bounds.width > 0 else { return 0 }
-            return pane.visibleRect.intersection(pane.bounds).width / pane.bounds.width
-        }
-        readerWorkspaceViewController.updatePanelClearance(
-            leftVisible: revealedFraction(verticalTabsViewController.view),
-            rightVisible: revealedFraction(rightSidebarViewController.view)
-        )
     }
 
     override func viewDidLoad() {
@@ -233,7 +220,6 @@ final class SplitViewController: NSSplitViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        updatePanelClearance()
         scheduleSidebarWidthApply()
     }
 
@@ -246,7 +232,6 @@ final class SplitViewController: NSSplitViewController {
     override func splitViewDidResizeSubviews(_ notification: Notification) {
         super.splitViewDidResizeSubviews(notification)
         chromeView.needsDisplay = true
-        updatePanelClearance()
         onSplitGeometryChanged?()
         defer {
             if !isApplyingChromeLayout, !isApplyingSidebarWidths {

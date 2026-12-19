@@ -73,7 +73,7 @@ final class ReaderTitlebarView: NSView {
         addSubview(strip)
         NSLayoutConstraint.activate([
             leftButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            leftButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            leftButton.centerYAnchor.constraint(equalTo: rightButton.centerYAnchor),
             rightButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             rightButton.bottomAnchor.constraint(equalTo: bottomAnchor),
             strip.leadingAnchor.constraint(equalTo: leftButton.leadingAnchor),
@@ -110,13 +110,38 @@ final class ReaderTitlebarView: NSView {
         updateLayout()
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard hit === self, tabs.view.isHidden, let superview, let window, !window.styleMask.contains(.fullScreen),
+              let content = window.contentView else { return hit }
+        // Returning nil leaves the accessory's container in front of the PDF.
+        return content.hitTest(superview.convert(point, to: content.superview))
+    }
+
     func updateLayout() {
         guard let window, !isHidden, bounds.width > 0 else { return }
         let fullscreen = window.styleMask.contains(.fullScreen)
+        alignWindowButtons()
         sidebar.setHeaderHost(fullscreen ? nil : toolsClip)
         let toolsEnd = bounds.width - TabChrome.toolbarButtonSize - inset
         let tabsEnd = layoutTools(endingAt: toolsEnd, fullscreen: fullscreen)
         tabs.setAvailableSize(width: tabsEnd - inset, height: bounds.height)
+    }
+
+    // AppKit resets the button frames on resize and title changes. Move the group as one.
+    func alignWindowButtons() {
+        guard let window, !isHidden, !window.styleMask.contains(.fullScreen),
+              let close = window.standardWindowButton(.closeButton), close.window === window else { return }
+        let centerInset = (bounds.height + TabChrome.headerSpacing) / 2
+        let frame = close.convert(close.bounds, to: nil)
+        let dx = centerInset - frame.midX
+        let dy = window.frame.height - centerInset - frame.midY
+        guard dx != 0 || dy != 0 else { return }
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let button = window.standardWindowButton(type), let parent = button.superview else { continue }
+            let target = button.convert(button.bounds, to: nil).offsetBy(dx: dx, dy: dy)
+            button.setFrameOrigin(parent.convert(target, from: nil).origin)
+        }
     }
 
     private func layoutTools(endingAt end: CGFloat, fullscreen: Bool) -> CGFloat {

@@ -149,7 +149,7 @@ final class TitlebarTabsController: NSViewController {
         let stripStack = NSStackView(views: [workspaceSelector, scrollView])
         stripStack.orientation = .horizontal
         stripStack.spacing = workspaceSpacing
-        stripStack.alignment = .centerY
+        stripStack.alignment = .bottom
         stripStack.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(stripStack)
 

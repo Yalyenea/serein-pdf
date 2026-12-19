@@ -76,7 +76,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let toggle = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: chrome))
         let red = try XCTUnwrap(window.standardWindowButton(.closeButton))
         XCTAssertNil(window.toolbar)
-        XCTAssertEqual(toggle.convert(toggle.bounds, to: nil).midY, red.convert(red.bounds, to: nil).midY - 2, accuracy: 1)
+        XCTAssertEqual(toggle.convert(toggle.bounds, to: nil).midY, red.convert(red.bounds, to: nil).midY, accuracy: 0.5)
         XCTAssertTrue(tools.isHiddenOrHasHiddenAncestor)
         for leftVisible in [true, false] {
             controller.toggleDocumentSidebar()
@@ -90,9 +90,10 @@ final class SidebarChromeRegressionTests: XCTestCase {
             let panelFrame = panel.convert(panel.bounds, to: nil)
             XCTAssertEqual(store.isLeftSidebarVisible, leftVisible)
             XCTAssertEqual(panelFrame.maxY, split.view.bounds.maxY - 4, accuracy: 1)
-            let buttonBottom = toggle.convert(toggle.bounds, to: nil).midY - TabChrome.toolbarButtonSize / 2
-            XCTAssertLessThanOrEqual(pdfFrame.maxY, buttonBottom + 1)
-            XCTAssertEqual(pdfFrame.maxY, window.contentLayoutRect.maxY, accuracy: 1)
+            XCTAssertEqual(pdfFrame.maxY, panelFrame.maxY, accuracy: 0.5)
+            let root = try XCTUnwrap(window.contentView?.superview)
+            let point = NSPoint(x: pdfFrame.midX, y: pdfFrame.maxY - 10)
+            XCTAssertTrue(root.hitTest(root.convert(point, from: nil))?.isDescendant(of: reader) == true)
         }
     }
 
@@ -144,8 +145,13 @@ final class SidebarChromeRegressionTests: XCTestCase {
                                                             .layerMinXMaxYCorner, .layerMaxXMaxYCorner])
                 XCTAssertNil(window.toolbar)
                 XCTAssertEqual(area.maxY - window.contentLayoutRect.maxY, 32, accuracy: 1)
-                for control in [tools, rightToggle] {
-                    XCTAssertEqual(area.maxY - control.convert(control.bounds, to: nil).midY, 18, accuracy: 0.5)
+                let leading = try XCTUnwrap(horizontal ? findView(identifier: "workspaceMenuButton", in: tabs) : documentSidebarButton(in: window))
+                let close = try XCTUnwrap(window.standardWindowButton(.closeButton))
+                let red = close.convert(close.bounds, to: nil)
+                XCTAssertEqual(red.midX, area.maxY - red.midY, accuracy: 0.5)
+                XCTAssertEqual(red.midX, 18, accuracy: 0.5)
+                for control in [leading, tools, rightToggle] {
+                    XCTAssertEqual(control.convert(control.bounds, to: nil).midY, red.midY, accuracy: 0.5)
                 }
                 if horizontal {
                     XCTAssertEqual(window.toolbarStyle, .unifiedCompact)
@@ -429,12 +435,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
             XCTAssertEqual(split.splitViewItems[0].isCollapsed, !expectedVisible)
             let pdfView = split.readerViewController.pdfView
             let pdfTop = pdfView.convert(pdfView.bounds, to: nil).maxY
-            if expectedVisible && store.isRightSidebarVisible {
-                XCTAssertEqual(pdfTop, contentTop, accuracy: 1)
-            } else {
-                XCTAssertLessThanOrEqual(pdfTop, buttonFrame.minY + 1)
-                XCTAssertGreaterThanOrEqual(pdfTop, window.contentLayoutRect.maxY)
-            }
+            XCTAssertEqual(pdfTop, contentTop, accuracy: 1)
             XCTAssertLessThanOrEqual((window.contentView?.bounds.maxY ?? 0) - window.contentLayoutRect.maxY, TabChrome.titlebarHeight + 1)
             XCTAssertTrue(button.isDescendant(of: chrome))
             XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)

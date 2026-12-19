@@ -14,6 +14,8 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
 
 ### Reading
+- Keep the PDF at the top of the reading pane when either sidebar closes in vertical tab mode. Window buttons float over the page, and the PDF remains interactive between them. Horizontal tabs share a single 36 pt row with the window controls.
+- Align the window buttons, workspace selector and sidebar controls. The close button is centered 18 pt from both the top and left edges.
 - Release cached PDFs 30 seconds after their windows close when no open workspace uses them and they have no unsaved edits or undo history. Reopening during the grace period cancels the release.
 - Preserve the saved page and scroll position when switching PDF tabs in Fit Text Width mode; prevent the temporary first-page viewport during restoration from overwriting reading progress.
 - Copy embedded images from the context menu, preserving their appearance, rotation, clipping, and transparency.
