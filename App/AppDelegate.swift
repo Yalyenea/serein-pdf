@@ -1,62 +1,30 @@
 import AppKit
-import UniformTypeIdentifiers
-
-private enum SharePayloadKind: Int, CaseIterable {
-    case originalPDF
-    case cleanPDFCopy
-    case highlightsMarkdown
-
-    var title: String {
-        switch self {
-        case .originalPDF:
-            L10n.text("Original PDF", "原始 PDF")
-        case .cleanPDFCopy:
-            L10n.text("Clean PDF Copy", "纯净 PDF 副本")
-        case .highlightsMarkdown:
-            L10n.text("Highlights Markdown", "高亮 Markdown")
-        }
-    }
-}
-
-private enum ShareDocumentError: Error, LocalizedError {
-    case noHighlights
-    case missingShareAnchor
-
-    var errorDescription: String? {
-        switch self {
-        case .noHighlights:
-            L10n.text("The current PDF has no highlights to share.", "当前 PDF 没有可分享的高亮。")
-        case .missingShareAnchor:
-            L10n.text("Unable to find a window for the share picker.", "无法找到用于分享的窗口。")
-        }
-    }
-}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private static let recentFilesCleanupInterval: TimeInterval = 60 * 60 * 24
     private static let recentFilesCleanupDateKey = "Serein.RecentFilesCleanup.lastDate"
-    private var mainWindowControllers: [UUID: MainWindowController] = [:]
-    private var settingsWindowController: SettingsWindowController?
-    private var documentStore: DocumentStore!
-    private var appConfiguration: AppConfiguration = .default
-    private var configStore: AppConfigurationStore?
-    private var appearanceObservation: NSKeyValueObservation?
+    var mainWindowControllers: [UUID: MainWindowController] = [:]
+    var settingsWindowController: SettingsWindowController?
+    var documentStore: DocumentStore!
+    var appConfiguration: AppConfiguration = .default
+    var configStore: AppConfigurationStore?
+    var appearanceObservation: NSKeyValueObservation?
     private(set) var temporaryAppearanceMode: AppearanceMode?
-    private var readerShortcutsController: ReaderShortcutsController?
-    private var commandPaletteController: CommandPaletteController?
-    private var recentFilesPaletteController: RecentFilesPaletteController?
-    private var recentFilesPaletteWindowID: UUID?
-    private var libraryPaletteController: PDFLibraryPaletteController?
-    private var openTabsPaletteController: OpenTabsPaletteController?
-    private var openTabsPaletteWindowID: UUID?
-    private var sharingServicePicker: NSSharingServicePicker?
-    private var temporaryShareDirectories: [URL] = []
-    private var displayedRecentDocumentURLs: [URL]?
-    private lazy var menus = LocalizedMenus()
+    var readerShortcutsController: ReaderShortcutsController?
+    var commandPaletteController: CommandPaletteController?
+    var recentFilesPaletteController: RecentFilesPaletteController?
+    var recentFilesPaletteWindowID: UUID?
+    var libraryPaletteController: PDFLibraryPaletteController?
+    var openTabsPaletteController: OpenTabsPaletteController?
+    var openTabsPaletteWindowID: UUID?
+    var sharingServicePicker: NSSharingServicePicker?
+    var temporaryShareDirectories: [URL] = []
+    var displayedRecentDocumentURLs: [URL]?
+    lazy var menus = LocalizedMenus()
 
     @MainActor
-    private struct LocalizedMenus {
+    struct LocalizedMenus {
         let recentFilesMenu = NSMenu(title: L10n.text("Recent", "最近"))
         let windowMenu = NSMenu(title: L10n.text("Window", "窗口"))
         let moveCurrentPDFToWindowMenu = NSMenu(title: L10n.text("Move Current PDF to Window", "将当前 PDF 移至窗口"))
@@ -70,23 +38,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let openWithMenu = NSMenu(title: L10n.text("Open With", "打开方式"))
         let openWithItem = NSMenuItem(title: L10n.text("Open With", "打开方式"), action: nil, keyEquivalent: "")
     }
-    private var autoSaveTimer: Timer?
-    private var isAutoSaveRunning = false
-    private var lastRecentFilesCleanupDate: Date?
-    private var reportedAutoSaveFailureURLs: Set<URL> = []
-    private var pendingOpenURLs: [URL] = []
-    private let sereinOpenURLResolver = SereinOpenURLResolver()
-    private let openDocumentSelectionResolver = OpenDocumentSelectionResolver()
-    private let securityScopedAccessController = SecurityScopedAccessController()
-    private let codexShareCoordinator = CodexShareCoordinator()
-    private let externalApplicationService = ExternalApplicationService()
-    private var cachedShortcutHandlerMap: [ShortcutCommand: ReaderShortcutsController.ShortcutHandler]?
-    private struct CommandWindowContext {
+    var autoSaveTimer: Timer?
+    var isAutoSaveRunning = false
+    var lastRecentFilesCleanupDate: Date?
+    var reportedAutoSaveFailureURLs: Set<URL> = []
+    var pendingOpenURLs: [URL] = []
+    let sereinOpenURLResolver = SereinOpenURLResolver()
+    let openDocumentSelectionResolver = OpenDocumentSelectionResolver()
+    let securityScopedAccessController = SecurityScopedAccessController()
+    let codexShareCoordinator = CodexShareCoordinator()
+    let externalApplicationService = ExternalApplicationService()
+    var cachedShortcutHandlerMap: [ShortcutCommand: ReaderShortcutsController.ShortcutHandler]?
+    struct CommandWindowContext {
         let windowID: UUID?
     }
-    private var commandWindowContext: CommandWindowContext?
-    private var appUpdateCoordinator: AppUpdateCoordinator?
-    private var mainWindowController: MainWindowController? {
+    var commandWindowContext: CommandWindowContext?
+    var appUpdateCoordinator: AppUpdateCoordinator?
+    var mainWindowController: MainWindowController? {
         currentWindowController()
     }
 
@@ -204,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         appUpdateCoordinator?.scheduleLaunchCheck()
     }
 
-    private func startAutoSaveTimer() {
+    func startAutoSaveTimer() {
         autoSaveTimer?.invalidate()
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -215,7 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         autoSaveTimer = timer
     }
 
-    private func runAutoSave() {
+    func runAutoSave() {
         runRecentFilesCleanupIfNeeded()
         guard isAutoSaveRunning == false else { return }
         let prepared = documentStore.prepareAutoSaveJobs()
@@ -233,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    private func reportAutoSaveErrors(_ errors: [URL: Error]) {
+    func reportAutoSaveErrors(_ errors: [URL: Error]) {
         if errors.isEmpty == false {
             let freshErrors = errors.filter { reportedAutoSaveFailureURLs.contains($0.key) == false }
             if freshErrors.isEmpty == false {
@@ -244,7 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    private func runRecentFilesCleanupIfNeeded() {
+    func runRecentFilesCleanupIfNeeded() {
         let now = Date()
         let lastCleanupDate = lastRecentFilesCleanupDate
             ?? UserDefaults.standard.object(forKey: Self.recentFilesCleanupDateKey) as? Date
@@ -337,7 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return true
     }
 
-    private func openExternalURLs(_ urls: [URL]) {
+    func openExternalURLs(_ urls: [URL]) {
         mainWindowController?.hideFindBar()
         let targetWindowID = mainWindowController?.windowID ?? documentStore.defaultWindowID
         do {
@@ -350,7 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         NSApp.activate()
     }
 
-    private func requestDefaultUsersAccessIfNeeded() {
+    func requestDefaultUsersAccessIfNeeded() {
         guard let configStore,
               let usersURL = appConfiguration.access.rootURLs.first(where: { $0.standardizedFileURL.path == "/Users" }),
               appConfiguration.access.rootBookmarkData[usersURL.standardizedFileURL.path] == nil else { return }
@@ -388,7 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    private func presentUsersAccessSelectionError(expectedURL: URL, selectedURL: URL) {
+    func presentUsersAccessSelectionError(expectedURL: URL, selectedURL: URL) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.text("Choose /Users to keep broad file access", "选择 /Users 以保留文件访问权限")
@@ -397,7 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         alert.runModal()
     }
 
-    private func presentUsersAccessBookmarkError(for url: URL) {
+    func presentUsersAccessBookmarkError(for url: URL) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.text("Unable to keep access to /Users", "无法保留 /Users 的访问权限")
@@ -407,7 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func handleDocumentStoreDidChange(_ notification: Notification) {
+    func handleDocumentStoreDidChange(_ notification: Notification) {
         guard notification.isLightweightStoreChange == false else { return }
         let change = notification.documentStoreChange
         if change.contains(.annotations) {
@@ -420,7 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         refreshManagedMenuState()
     }
 
-    private func observeMenuStateChanges() {
+    func observeMenuStateChanges() {
         NotificationCenter.default.addObserver(
             self, selector: #selector(handleDocumentStoreDidChange),
             name: .documentStoreDidChange, object: documentStore
@@ -432,7 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func handleWindowDidBecomeKey(_ notification: Notification) {
+    func handleWindowDidBecomeKey(_ notification: Notification) {
         if let reader = controller(for: notification.object as? NSWindow) {
             settingsWindowController?.followReaderWindow(reader)
         }
@@ -450,7 +418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         refreshManagedMenuState(in: menu)
     }
 
-    private func shortcutHandlerMap() -> [ShortcutCommand: ReaderShortcutsController.ShortcutHandler] {
+    func shortcutHandlerMap() -> [ShortcutCommand: ReaderShortcutsController.ShortcutHandler] {
         if let cachedShortcutHandlerMap {
             return cachedShortcutHandlerMap
         }
@@ -546,7 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return map
     }
 
-    private func makeWindowController(windowID: UUID) -> MainWindowController {
+    func makeWindowController(windowID: UUID) -> MainWindowController {
         if let existing = mainWindowControllers[windowID] {
             return existing
         }
@@ -588,7 +556,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return controller
     }
 
-    private func currentWindowController() -> MainWindowController? {
+    func currentWindowController() -> MainWindowController? {
         if let commandWindowContext {
             return commandWindowContext.windowID.flatMap { mainWindowControllers[$0] }
         }
@@ -603,7 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return NSApp.orderedWindows.lazy.compactMap { self.controller(for: $0) }.first
     }
 
-    private func withCommandWindowContext<Result>(
+    func withCommandWindowContext<Result>(
         _ windowID: UUID?,
         perform action: () -> Result
     ) -> Result {
@@ -613,12 +581,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return action()
     }
 
-    private func controller(for window: NSWindow?) -> MainWindowController? {
-        guard let window else { return nil }
-        return mainWindowControllers.values.first { $0.window === window }
+    func controller(for window: NSWindow?) -> MainWindowController? {
+        guard let controller = window?.windowController as? MainWindowController,
+              mainWindowControllers[controller.windowID] === controller else { return nil }
+        return controller
     }
 
-    private func handleWindowShouldClose(_ controller: MainWindowController) -> Bool {
+    func handleWindowShouldClose(_ controller: MainWindowController) -> Bool {
         controller.flushPendingReadingPositions()
         controller.flushWindowFrame()
         let isLastWindow = mainWindowControllers.count <= 1
@@ -630,14 +599,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return true
     }
 
-    private func handleWindowDidClose(_ controller: MainWindowController) {
+    func handleWindowDidClose(_ controller: MainWindowController) {
         mainWindowControllers.removeValue(forKey: controller.windowID)
         if settingsWindowController?.readerWindowID == controller.windowID {
             settingsWindowController?.followReaderWindow(currentWindowController())
         }
     }
 
-    private func bringWindowToFront(_ windowID: UUID?) {
+    func bringWindowToFront(_ windowID: UUID?) {
         guard let windowID else { return }
         let controller = makeWindowController(windowID: windowID)
         controller.showWindow(nil)
@@ -651,7 +620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         presentOpenPanel(preferredWindowID: targetWindowID)
     }
 
-    private func presentOpenPanel(preferredWindowID targetWindowID: UUID) {
+    func presentOpenPanel(preferredWindowID targetWindowID: UUID) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.pdf]
         panel.canChooseFiles = true
@@ -670,721 +639,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    private func installMainMenu() {
-        let mainMenu = NSMenu()
-        mainMenu.addItem(buildApplicationMenuItem())
-        mainMenu.addItem(buildFileMenuItem())
-        let recentItem = NSMenuItem(title: menus.recentFilesMenu.title, action: nil, keyEquivalent: "")
-        recentItem.submenu = menus.recentFilesMenu
-        mainMenu.addItem(recentItem)
-        mainMenu.addItem(buildTabsMenuItem())
-        mainMenu.addItem(buildAnnotateMenuItem())
-        mainMenu.addItem(buildViewMenuItem())
-        mainMenu.addItem(buildNavigateMenuItem())
-        mainMenu.addItem(buildWindowMenuItem())
-        NSApp.mainMenu = mainMenu
-        NSApp.windowsMenu = menus.windowMenu
-    }
-
-    private func buildApplicationMenuItem() -> NSMenuItem {
-        let appMenuItem = NSMenuItem(title: "Serein", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu()
-        let settingsItem = NSMenuItem(
-            title: L10n.text("Settings…", "设置…"),
-            action: #selector(openSettingsWindow(_:)),
-            keyEquivalent: ","
-        )
-        settingsItem.keyEquivalentModifierMask = [.command]
-        settingsItem.target = self
-        let commandPaletteItem = NSMenuItem(
-            title: L10n.text("Command Palette…", "命令面板…"),
-            action: #selector(showCommandPalette(_:)),
-            keyEquivalent: ShortcutCommand.commandPaletteShortcut.menuKeyEquivalent
-        )
-        commandPaletteItem.keyEquivalentModifierMask = ShortcutCommand.commandPaletteShortcut.modifierMask
-        commandPaletteItem.target = self
-        let librarySettingsItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.openLibrarySettings.menuTitle,
-            command: .openLibrarySettings,
-            action: #selector(openLibrarySettings(_:))
-        )
-        let shortcutSettingsItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.openShortcutSettings.menuTitle,
-            command: .openShortcutSettings,
-            action: #selector(openShortcutSettings(_:))
-        )
-        appMenu.addItem(settingsItem)
-        appMenu.addItem(commandPaletteItem)
-        appMenu.addItem(librarySettingsItem)
-        appMenu.addItem(shortcutSettingsItem)
-        appMenu.addItem(.separator())
-        let checkUpdatesItem = NSMenuItem(
-            title: L10n.text("Check for Updates…", "检查更新…"),
-            action: #selector(checkForUpdates(_:)),
-            keyEquivalent: ""
-        )
-        checkUpdatesItem.target = self
-        appMenu.addItem(checkUpdatesItem)
-        appMenu.addItem(.separator())
-        let hideItem = NSMenuItem(
-            title: L10n.text("Hide Serein", "隐藏 Serein"),
-            action: #selector(NSApplication.hide(_:)),
-            keyEquivalent: "h"
-        )
-        hideItem.keyEquivalentModifierMask = [.command]
-        hideItem.target = NSApp
-        let hideOthersItem = NSMenuItem(
-            title: L10n.text("Hide Others", "隐藏其他应用"),
-            action: #selector(NSApplication.hideOtherApplications(_:)),
-            keyEquivalent: "h"
-        )
-        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
-        hideOthersItem.target = NSApp
-        let showAllItem = NSMenuItem(
-            title: L10n.text("Show All", "全部显示"),
-            action: #selector(NSApplication.unhideAllApplications(_:)),
-            keyEquivalent: ""
-        )
-        showAllItem.target = NSApp
-        appMenu.addItem(hideItem)
-        appMenu.addItem(hideOthersItem)
-        appMenu.addItem(showAllItem)
-        appMenu.addItem(.separator())
-        let quitItem = appMenu.addItem(
-            withTitle: L10n.text("Quit Serein", "退出 Serein"),
-            action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
-        )
-        quitItem.target = NSApp
-        for item in makeEditingShortcutItems() {
-            appMenu.addItem(item)
-        }
-        appMenuItem.submenu = appMenu
-        return appMenuItem
-    }
-
-    private func buildFileMenuItem() -> NSMenuItem {
-        let fileMenuItem = NSMenuItem(title: L10n.text("File", "文件"), action: nil, keyEquivalent: "")
-        let fileMenu = managedMenu(title: L10n.text("File", "文件"))
-        let settingsItem = NSMenuItem(
-            title: L10n.text("Settings…", "设置…"),
-            action: #selector(openSettingsWindow(_:)),
-            keyEquivalent: ","
-        )
-        settingsItem.keyEquivalentModifierMask = [.command]
-        settingsItem.target = self
-        let newWindowItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.newWindow.menuTitle,
-            command: .newWindow,
-            action: #selector(newWindow(_:))
-        )
-        let newBlankTabItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.newBlankTab.menuTitle,
-            command: .newBlankTab,
-            action: #selector(newBlankTab(_:))
-        )
-        let openItem = NSMenuItem(
-            title: L10n.text("Open…", "打开…"),
-            action: #selector(openDocument(_:)),
-            keyEquivalent: "o"
-        )
-        let quickOpenRecentItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.showRecentFilesPalette.menuTitle,
-            command: .showRecentFilesPalette,
-            action: #selector(showRecentFilesPalette(_:))
-        )
-        let openLibraryItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.openLibraryPDF.menuTitle,
-            command: .openLibraryPDF,
-            action: #selector(showLibraryPalette(_:))
-        )
-        let refreshLibraryItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.refreshLibraryIndex.menuTitle,
-            command: .refreshLibraryIndex,
-            action: #selector(refreshLibraryIndex(_:))
-        )
-        let openContainingFolderItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.openContainingFolder.menuTitle,
-            command: .openContainingFolder,
-            action: #selector(openContainingFolder(_:))
-        )
-        let copyCurrentPDFPathItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.copyCurrentPDFPath.menuTitle,
-            command: .copyCurrentPDFPath,
-            action: #selector(copyCurrentPDFPath(_:))
-        )
-        let copyCurrentPageAsImageItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.copyCurrentPageAsImage.menuTitle,
-            command: .copyCurrentPageAsImage,
-            action: #selector(copyCurrentPageAsImage(_:))
-        )
-        menus.openWithMenu.autoenablesItems = false
-        menus.openWithMenu.delegate = self
-        menus.openWithItem.submenu = menus.openWithMenu
-        let sendContextToCodexItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.sendContextToCodex.menuTitle,
-            command: .sendContextToCodex,
-            action: #selector(sendContextToCodex(_:))
-        )
-        let sendCurrentPDFToCodexItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.sendCurrentPDFToCodex.menuTitle,
-            command: .sendCurrentPDFToCodex,
-            action: #selector(sendCurrentPDFToCodex(_:))
-        )
-        menus.sendToCodexMenu.autoenablesItems = false
-        menus.sendToCodexMenu.delegate = self
-        menus.sendToCodexMenu.items = [
-            sendContextToCodexItem,
-            sendCurrentPDFToCodexItem,
-        ]
-        menus.sendToCodexItem.submenu = menus.sendToCodexMenu
-        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
-        let findItem = NSMenuItem(
-            title: L10n.text("Find…", "查找…"),
-            action: #selector(findInCurrentDocument(_:)),
-            keyEquivalent: "f"
-        )
-        let findAllOpenItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.findAllOpen.menuTitle,
-            command: .findAllOpen,
-            action: #selector(findInAllOpenDocuments(_:))
-        )
-        let findNextItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.findNextMatch.menuTitle,
-            command: .findNextMatch,
-            action: #selector(findNextMatchAction(_:))
-        )
-        let findPreviousItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.findPreviousMatch.menuTitle,
-            command: .findPreviousMatch,
-            action: #selector(findPreviousMatchAction(_:))
-        )
-        let closeItem = makeConfiguredMenuItem(
-            title: L10n.text("Close Current Tab", "关闭当前标签页"),
-            command: .closeCurrentTab,
-            action: #selector(closeCurrentTab(_:))
-        )
-        let closeWindowItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.closeCurrentWindow.menuTitle,
-            command: .closeCurrentWindow,
-            action: #selector(closeCurrentWindow(_:))
-        )
-        let saveAnnotationsItem = makeConfiguredMenuItem(
-            title: L10n.text("Save Annotations", "保存批注"),
-            command: .saveAnnotations,
-            action: #selector(saveAnnotations(_:))
-        )
-        let shareDocumentItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.shareDocument.menuTitle,
-            command: .shareDocument,
-            action: #selector(shareDocument(_:))
-        )
-        let exportCleanCopyItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.exportCleanCopy.menuTitle,
-            command: .exportCleanCopy,
-            action: #selector(exportCleanCopy(_:))
-        )
-        let printDocumentItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.printDocument.menuTitle,
-            command: .printDocument,
-            action: #selector(printDocument(_:))
-        )
-        let exportHighlightsItem = NSMenuItem(
-            title: L10n.text("Export Highlights…", "导出高亮…"),
-            action: #selector(exportHighlights(_:)),
-            keyEquivalent: ""
-        )
-        exportHighlightsItem.target = self
-        let exportAllOpenHighlightsItem = NSMenuItem(
-            title: L10n.text("Export All Open Highlights…", "导出所有已打开文档的高亮…"),
-            action: #selector(exportAllOpenHighlights(_:)),
-            keyEquivalent: ""
-        )
-        exportAllOpenHighlightsItem.target = self
-        let copyHighlightsMarkdownItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.copyHighlightsMarkdown.menuTitle,
-            command: .copyHighlightsMarkdown,
-            action: #selector(copyHighlightsMarkdown(_:))
-        )
-        let reopenClosedItem = makeConfiguredMenuItem(
-            title: L10n.text("Reopen Closed Tab", "重新打开已关闭标签页"),
-            command: .reopenLastClosed,
-            action: #selector(reopenLastClosed(_:))
-        )
-
-        settingsItem.keyEquivalentModifierMask = [.command]
-        settingsItem.target = self
-        openItem.keyEquivalentModifierMask = [.command]
-        openItem.target = self
-        findItem.keyEquivalentModifierMask = [.command]
-        findItem.target = self
-        fileMenu.items = [
-            settingsItem,
-            .separator(),
-            newBlankTabItem,
-            newWindowItem,
-            openItem,
-            quickOpenRecentItem,
-            openLibraryItem,
-            refreshLibraryItem,
-            openContainingFolderItem,
-            menus.openWithItem,
-            copyCurrentPDFPathItem,
-            copyCurrentPageAsImageItem,
-            reopenClosedItem,
-            findItem,
-            findAllOpenItem,
-            findNextItem,
-            findPreviousItem,
-            saveAnnotationsItem,
-            shareDocumentItem,
-            menus.sendToCodexItem,
-            exportCleanCopyItem,
-            exportHighlightsItem,
-            exportAllOpenHighlightsItem,
-            copyHighlightsMarkdownItem,
-            .separator(),
-            printDocumentItem,
-            .separator(),
-            closeItem,
-            closeWindowItem,
-        ]
-        fileMenuItem.submenu = fileMenu
-        return fileMenuItem
-    }
-
-    private func makeEditingShortcutItems() -> [NSMenuItem] {
-        let cutItem = NSMenuItem(title: L10n.text("Cut", "剪切"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        let copyItem = NSMenuItem(title: L10n.text("Copy", "复制"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        let pasteItem = NSMenuItem(title: L10n.text("Paste", "粘贴"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        let selectAllItem = NSMenuItem(title: L10n.text("Select All", "全选"), action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
-
-        let items = [cutItem, copyItem, pasteItem, selectAllItem]
-        for item in items {
-            item.keyEquivalentModifierMask = [.command]
-            item.target = nil
-            // AppKit routes standard editing shortcuts through menu items, even without a visible Edit menu.
-            item.isHidden = true
-            item.allowsKeyEquivalentWhenHidden = true
-        }
-        return items
-    }
-
-    private func buildTabsMenuItem() -> NSMenuItem {
-        let tabsMenuItem = NSMenuItem(title: L10n.text("Tabs", "标签页"), action: nil, keyEquivalent: "")
-        let tabsMenu = managedMenu(title: L10n.text("Tabs", "标签页"))
-        tabsMenu.items = [
-            makeConfiguredMenuItem(
-                title: L10n.text("Previous Tab", "上一个标签页"),
-                command: .previousTab,
-                action: #selector(activatePreviousTab(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Next Tab", "下一个标签页"),
-                command: .nextTab,
-                action: #selector(activateNextTab(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.showAllTabs.menuTitle,
-                command: .showAllTabs,
-                action: #selector(showAllTabs(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleContinuousReading.menuTitle,
-                command: .toggleContinuousReading,
-                action: #selector(toggleContinuousReading(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: L10n.text("Use Sidebar Tabs", "使用侧栏标签页"),
-                command: .useSidebarTabs,
-                action: #selector(useSidebarTabs(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Use Titlebar Tabs", "使用标题栏标签页"),
-                command: .useTitlebarTabs,
-                action: #selector(useTitlebarTabs(_:))
-            ),
-        ]
-        tabsMenuItem.submenu = tabsMenu
-        return tabsMenuItem
-    }
-
-    private func buildAnnotateMenuItem() -> NSMenuItem {
-        let annotateMenuItem = NSMenuItem(title: L10n.text("Annotate", "批注"), action: nil, keyEquivalent: "")
-        let annotateMenu = managedMenu(title: L10n.text("Annotate", "批注"))
-        let markupItems = ShortcutCommand.allCases.compactMap { command in
-            command.annotationMarkupType.map { _ in
-                makeConfiguredMenuItem(
-                    title: command.menuTitle,
-                    command: command,
-                    action: #selector(applyAnnotationCommand(_:))
-                )
-            }
-        }
-
-        annotateMenu.items = markupItems + [
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.addComment.menuTitle,
-                command: .addComment,
-                action: #selector(addOrEditComment(_:))
-            ),
-            makeConfiguredMenuItem(title: ShortcutCommand.translateSelection.menuTitle,
-                                   command: .translateSelection, action: #selector(translateSelection(_:))),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.exitHighlightMode.menuTitle,
-                command: .exitHighlightMode,
-                action: #selector(exitHighlightMode(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.highlightColorPink.menuTitle,
-                command: .highlightColorPink,
-                action: #selector(setHighlightColorPink(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.highlightColorYellow.menuTitle,
-                command: .highlightColorYellow,
-                action: #selector(setHighlightColorYellow(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.highlightColorGreen.menuTitle,
-                command: .highlightColorGreen,
-                action: #selector(setHighlightColorGreen(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.removeHighlight.menuTitle,
-                command: .removeHighlight,
-                action: #selector(removeHighlightUnderCursorAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.undoLastHighlight.menuTitle,
-                command: .undoLastHighlight,
-                action: #selector(undoLastHighlightAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.redoLastHighlight.menuTitle,
-                command: .redoLastHighlight,
-                action: #selector(redoLastHighlightAction(_:))
-            ),
-        ]
-
-        annotateMenuItem.submenu = annotateMenu
-        return annotateMenuItem
-    }
-
-    private func buildViewMenuItem() -> NSMenuItem {
-        let viewMenuItem = NSMenuItem(title: L10n.text("View", "显示"), action: nil, keyEquivalent: "")
-        let viewMenu = managedMenu(title: L10n.text("View", "显示"))
-        let sideBySideSplitItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.splitCurrentPDFRight.menuTitle,
-            command: .splitCurrentPDFRight,
-            action: #selector(splitCurrentPDFRight(_:))
-        )
-        let stackedSplitItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.splitCurrentPDFDown.menuTitle,
-            command: .splitCurrentPDFDown,
-            action: #selector(splitCurrentPDFDown(_:))
-        )
-
-        viewMenu.items = [
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleSeamlessPages.menuTitle,
-                command: .toggleSeamlessPages,
-                action: #selector(toggleSeamlessPagesAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Toggle Left Sidebar", "切换左侧栏"),
-                command: .toggleLeftSidebar,
-                action: #selector(toggleLeftSidebar(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Toggle Right Sidebar", "切换右侧栏"),
-                command: .toggleRightSidebar,
-                action: #selector(toggleRightSidebar(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Toggle Night Mode", "切换夜间模式"),
-                command: .toggleNightMode,
-                action: #selector(toggleNightMode(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleReadingFocus.menuTitle,
-                command: .toggleReadingFocus,
-                action: #selector(toggleReadingFocusModeAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.adjustReadingFocus.menuTitle,
-                command: .adjustReadingFocus,
-                action: #selector(showReadingFocusControlsAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleGlobalHorizontalPanLock.menuTitle,
-                command: .toggleGlobalHorizontalPanLock,
-                action: #selector(toggleGlobalHorizontalPanLockAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleHorizontalPanLock.menuTitle,
-                command: .toggleHorizontalPanLock,
-                action: #selector(toggleHorizontalPanLockAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.switchCurrentTheme.menuTitle,
-                command: .switchCurrentTheme,
-                action: #selector(switchCurrentTheme(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: L10n.text("Fit Width", "适应宽度"),
-                command: .fitWidth,
-                action: #selector(fitReaderToWidth(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.fitTextWidth.menuTitle,
-                command: .fitTextWidth,
-                action: #selector(fitReaderToTextWidth(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.fitHeight.menuTitle,
-                command: .fitHeight,
-                action: #selector(fitReaderToHeight(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Zoom In", "放大"),
-                command: .zoomIn,
-                action: #selector(zoomInReader(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Zoom Out", "缩小"),
-                command: .zoomOut,
-                action: #selector(zoomOutReader(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: ReaderDisplayMode.singlePage.menuTitle,
-                command: .singlePage,
-                action: #selector(useSinglePage(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ReaderDisplayMode.singlePageContinuous.menuTitle,
-                command: .singlePageContinuous,
-                action: #selector(useSinglePageContinuous(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: ReaderDisplayMode.twoUp.menuTitle,
-                command: .twoUp,
-                action: #selector(useTwoUp(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ReaderDisplayMode.twoUpContinuous.menuTitle,
-                command: .twoUpContinuous,
-                action: #selector(useTwoUpContinuous(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: ReaderDisplayMode.book.menuTitle,
-                command: .book,
-                action: #selector(useBook(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ReaderDisplayMode.bookContinuous.menuTitle,
-                command: .bookContinuous,
-                action: #selector(useBookContinuous(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleDisplayModeContinuity.menuTitle,
-                command: .toggleDisplayModeContinuity,
-                action: #selector(toggleDisplayModeContinuity(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: L10n.text("All Pages Overview", "所有页面概览"),
-                command: .toggleAllPagesOverview,
-                action: #selector(toggleAllPagesOverview(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleDemoMode.menuTitle,
-                command: .toggleDemoMode,
-                action: #selector(toggleDemoModeAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleImmersiveMode.menuTitle,
-                command: .toggleImmersiveMode,
-                action: #selector(toggleImmersiveModeAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleReaderSplit.menuTitle,
-                command: .toggleReaderSplit,
-                action: #selector(toggleReaderSplitAction(_:))
-            ),
-            sideBySideSplitItem,
-            stackedSplitItem,
-            makeConfiguredMenuItem(title: ShortcutCommand.togglePaneZoom.menuTitle,
-                                   command: .togglePaneZoom, action: #selector(togglePaneZoom(_:))),
-            makeConfiguredMenuItem(title: ShortcutCommand.focusPaneLeft.menuTitle,
-                                   command: .focusPaneLeft, action: #selector(focusPaneLeft(_:))),
-            makeConfiguredMenuItem(title: ShortcutCommand.focusPaneDown.menuTitle,
-                                   command: .focusPaneDown, action: #selector(focusPaneDown(_:))),
-            makeConfiguredMenuItem(title: ShortcutCommand.focusPaneUp.menuTitle,
-                                   command: .focusPaneUp, action: #selector(focusPaneUp(_:))),
-            makeConfiguredMenuItem(title: ShortcutCommand.focusPaneRight.menuTitle,
-                                   command: .focusPaneRight, action: #selector(focusPaneRight(_:))),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.toggleRightSidebarMode.menuTitle,
-                command: .toggleRightSidebarMode,
-                action: #selector(toggleRightSidebarModeAction(_:))
-            ),
-        ]
-        viewMenuItem.submenu = viewMenu
-        return viewMenuItem
-    }
-
-    private func buildNavigateMenuItem() -> NSMenuItem {
-        let navigateMenuItem = NSMenuItem(title: L10n.text("Navigate", "导航"), action: nil, keyEquivalent: "")
-        let navigateMenu = managedMenu(title: L10n.text("Navigate", "导航"))
-
-        navigateMenu.items = [
-            makeConfiguredMenuItem(title: ShortcutCommand.quickOutline.menuTitle,
-                                   command: .quickOutline, action: #selector(showQuickOutline(_:))),
-            makeConfiguredMenuItem(
-                title: L10n.text("Next Page", "下一页"),
-                command: .pageDown,
-                action: #selector(goToNextPageAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Previous Page", "上一页"),
-                command: .pageUp,
-                action: #selector(goToPreviousPageAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.halfPageDown.menuTitle,
-                command: .halfPageDown,
-                action: #selector(scrollHalfPageDownAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.halfPageUp.menuTitle,
-                command: .halfPageUp,
-                action: #selector(scrollHalfPageUpAction(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.goToFirstPage.menuTitle,
-                command: .goToFirstPage,
-                action: #selector(goToFirstPageAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.goToLastPage.menuTitle,
-                command: .goToLastPage,
-                action: #selector(goToLastPageAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Go to Page…", "跳转页面…"),
-                command: .gotoPage,
-                action: #selector(showGotoPageDialog(_:))
-            ),
-            .separator(),
-            makeConfiguredMenuItem(
-                title: L10n.text("Back", "后退"),
-                command: .navigateBack,
-                action: #selector(navigateBackAction(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: L10n.text("Forward", "前进"),
-                command: .navigateForward,
-                action: #selector(navigateForwardAction(_:))
-            ),
-        ]
-
-        navigateMenuItem.submenu = navigateMenu
-        return navigateMenuItem
-    }
-
-    private func buildWindowMenuItem() -> NSMenuItem {
-        let windowMenuItem = NSMenuItem(title: L10n.text("Window", "窗口"), action: nil, keyEquivalent: "")
-        menus.windowMenu.delegate = self
-        menus.moveCurrentPDFToWindowMenu.autoenablesItems = false
-        menus.moveCurrentPDFToWindowMenu.delegate = self
-        menus.moveCurrentPDFToWindowItem.submenu = menus.moveCurrentPDFToWindowMenu
-        let minimizeItem = NSMenuItem(
-            title: L10n.text("Minimize", "最小化"),
-            action: #selector(NSWindow.performMiniaturize(_:)),
-            keyEquivalent: "m"
-        )
-        minimizeItem.keyEquivalentModifierMask = [.command]
-        minimizeItem.target = nil
-
-        let zoomItem = NSMenuItem(
-            title: L10n.text("Zoom", "缩放"),
-            action: #selector(NSWindow.performZoom(_:)),
-            keyEquivalent: ""
-        )
-        zoomItem.target = nil
-
-        let bringAllToFrontItem = NSMenuItem(
-            title: L10n.text("Bring All to Front", "前置所有窗口"),
-            action: #selector(NSApplication.arrangeInFront(_:)),
-            keyEquivalent: ""
-        )
-        bringAllToFrontItem.target = NSApp
-        let mergeAllWindowsItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.mergeAllWindows.menuTitle,
-            command: .mergeAllWindows,
-            action: #selector(mergeAllWindows(_:))
-        )
-        let moveCurrentPDFItem = makeConfiguredMenuItem(
-            title: ShortcutCommand.moveCurrentPDFToNewWindow.menuTitle,
-            command: .moveCurrentPDFToNewWindow,
-            action: #selector(moveCurrentPDFToNewWindow(_:))
-        )
-
-        menus.windowMenu.items = [
-            minimizeItem,
-            zoomItem,
-            .separator(),
-            mergeAllWindowsItem,
-            menus.moveCurrentPDFToWindowItem,
-            moveCurrentPDFItem,
-            .separator(),
-            bringAllToFrontItem,
-        ]
-        windowMenuItem.submenu = menus.windowMenu
-        return windowMenuItem
-    }
-
-    private func makeConfiguredMenuItem(
-        title: String,
-        command: ShortcutCommand,
-        action: Selector
-    ) -> NSMenuItem {
-        let item = NSMenuItem(title: menuTitle(title, for: command), action: action, keyEquivalent: "")
-        item.target = self
-        item.representedObject = command
-
-        if let shortcut = appConfiguration.shortcuts.bindings[command],
-           shouldExposeMenuKeyEquivalent(shortcut, for: command) {
-            item.keyEquivalent = shortcut.menuKeyEquivalent
-            item.keyEquivalentModifierMask = shortcut.modifierMask
-        }
-
-        return item
-    }
-
-    private func managedMenu(title: String) -> NSMenu {
-        let menu = NSMenu(title: title)
-        menu.autoenablesItems = false
-        menu.delegate = self
-        return menu
-    }
-
-    private func menuTitle(_ title: String, for command: ShortcutCommand) -> String {
-        guard let builtInChordDisplay = command.builtInChordDisplay else { return title }
-        return "\(title) (\(builtInChordDisplay))"
-    }
-
     @objc
-    private func closeCurrentTab(_ sender: Any?) {
+    func closeCurrentTab(_ sender: Any?) {
         if commandWindowContext == nil,
            let keyWindow = NSApp.keyWindow,
            controller(for: keyWindow) == nil {
@@ -1400,7 +656,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func closeCurrentWindow(_ sender: Any?) {
+    func closeCurrentWindow(_ sender: Any?) {
         if let commandWindowContext {
             if let windowID = commandWindowContext.windowID {
                 mainWindowControllers[windowID]?.window?.performClose(sender)
@@ -1417,31 +673,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func activatePreviousTab(_ sender: Any?) {
+    func activatePreviousTab(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
         documentStore.activatePreviousSession(in: controller.windowID)
     }
 
     @objc
-    private func activateNextTab(_ sender: Any?) {
+    func activateNextTab(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
         documentStore.activateNextSession(in: controller.windowID)
     }
 
     @objc
-    private func useSidebarTabs(_ sender: Any?) {
+    func useSidebarTabs(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
         controller.chooseTabPresentationMode(.verticalSidebar)
     }
 
     @objc
-    private func useTitlebarTabs(_ sender: Any?) {
+    func useTitlebarTabs(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
         controller.chooseTabPresentationMode(.horizontalTitlebar)
     }
 
     @objc
-    private func newBlankTab(_ sender: Any?) {
+    func newBlankTab(_ sender: Any?) {
         let controller: MainWindowController
         if let currentController = mainWindowController {
             controller = currentController
@@ -1457,7 +713,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func newWindow(_ sender: Any?) {
+    func newWindow(_ sender: Any?) {
         let sourceWindowID = mainWindowController?.windowID
         let windowID = documentStore.createWindow(copyingFrom: sourceWindowID)
         let controller = makeWindowController(windowID: windowID)
@@ -1466,7 +722,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func mergeAllWindows(_ sender: Any?) {
+    func mergeAllWindows(_ sender: Any?) {
         guard let targetController = mainWindowController else { return }
         let closingControllers = mainWindowControllers.values.filter { $0.windowID != targetController.windowID }
         guard closingControllers.isEmpty == false else { return }
@@ -1479,7 +735,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func moveCurrentPDFToNewWindow(_ sender: Any?) {
+    func moveCurrentPDFToNewWindow(_ sender: Any?) {
         guard let sourceController = mainWindowController,
               let windowID = documentStore.moveActiveSessionToNewWindow(from: sourceController.windowID) else { return }
         let controller = makeWindowController(windowID: windowID)
@@ -1488,7 +744,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func moveCurrentPDFToExistingWindow(_ sender: NSMenuItem) {
+    func moveCurrentPDFToExistingWindow(_ sender: NSMenuItem) {
         guard let destinationWindowIDString = sender.representedObject as? String,
               let destinationWindowID = UUID(uuidString: destinationWindowIDString),
               let sourceController = mainWindowController,
@@ -1502,256 +758,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         bringWindowToFront(destinationWindowID)
     }
 
-    private func rebuildMoveCurrentPDFToWindowMenu() {
-        menus.moveCurrentPDFToWindowMenu.removeAllItems()
-        guard let sourceController = mainWindowController,
-              let activeSession = documentStore.activeSession(in: sourceController.windowID),
-              activeSession.isBlank == false else {
-            menus.moveCurrentPDFToWindowItem.isEnabled = false
-            addUnavailableWindowMoveItem(title: L10n.text("No PDF to Move", "没有可移动的 PDF"))
-            return
-        }
-
-        let windowIDs = documentStore.windowIDs()
-        let destinations = windowIDs.filter { $0 != sourceController.windowID }
-        menus.moveCurrentPDFToWindowItem.isEnabled = destinations.isEmpty == false
-        guard destinations.isEmpty == false else {
-            addUnavailableWindowMoveItem(title: L10n.text("No Other Windows", "没有其他窗口"))
-            return
-        }
-
-        for destinationWindowID in destinations {
-            let windowNumber = (windowIDs.firstIndex(of: destinationWindowID) ?? 0) + 1
-            let destinationTitle = documentStore.activeSession(in: destinationWindowID)
-                .flatMap { $0.isBlank ? nil : $0.title }
-                ?? L10n.text("Empty Window", "空窗口")
-            let item = NSMenuItem(
-                title: L10n.text("Window \(windowNumber): \(destinationTitle)", "窗口 \(windowNumber)：\(destinationTitle)"),
-                action: #selector(moveCurrentPDFToExistingWindow(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = destinationWindowID.uuidString
-            menus.moveCurrentPDFToWindowMenu.addItem(item)
-        }
-    }
-
-    private func addUnavailableWindowMoveItem(title: String) {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.isEnabled = false
-        menus.moveCurrentPDFToWindowMenu.addItem(item)
-    }
-
-    @objc
-    private func showCommandPalette(_ sender: Any?) {
-        if commandPaletteController?.window?.isVisible == true {
-            commandPaletteController?.dismiss(
-                restoreParent: commandPaletteController?.window?.isKeyWindow == true
-            )
-            return
-        }
-
-        if commandPaletteController == nil {
-            commandPaletteController = CommandPaletteController(
-                onInvokeCommand: { [weak self] command, windowID in
-                    guard let self else { return }
-                    self.withCommandWindowContext(windowID) {
-                        self.shortcutHandlerMap()[command]?()
-                    }
-                },
-                onVisibilityChange: { [weak self] _ in
-                    self?.refreshMenuShortcuts()
-                }
-            )
-        }
-        let targetWindowID = commandPaletteTargetWindowID()
-        let availableCommands = availableCommandPaletteCommands(targetWindowID: targetWindowID)
-        recentFilesPaletteController?.close()
-        libraryPaletteController?.close()
-        closeOpenTabsPalette()
-        commandPaletteController?.show(
-            commands: availableCommands.map(\.command),
-            bindings: appConfiguration.shortcuts.bindings,
-            titles: Dictionary(uniqueKeysWithValues: availableCommands.map { ($0.command, $0.title) }),
-            targetWindowID: targetWindowID,
-            relativeTo: NSApp.keyWindow ?? mainWindowController?.window
-        )
-    }
-
-    private func commandPaletteTargetWindowID() -> UUID? {
-        if let keyWindow = NSApp.keyWindow,
-           let controller = controller(for: keyWindow) {
-            return controller.windowID
-        }
-        if let mainWindow = NSApp.mainWindow,
-           let controller = controller(for: mainWindow) {
-            return controller.windowID
-        }
-        return NSApp.orderedWindows.lazy.compactMap { self.controller(for: $0)?.windowID }.first
-    }
-
-    private func availableCommandPaletteCommands(
-        targetWindowID: UUID?
-    ) -> [(command: ShortcutCommand, title: String)] {
-        guard let mainMenu = NSApp.mainMenu else { return [] }
-        return withCommandWindowContext(targetWindowID) {
-            ShortcutCommand.allCases.compactMap { command in
-                guard let item = configuredMenuItem(for: command, in: mainMenu),
-                      validateMenuItem(item) else { return nil }
-                let title = switch command {
-                case .closeCurrentTab, .sendContextToCodex:
-                    item.title
-                default:
-                    command.menuTitle
-                }
-                return (command, title)
-            }
-        }
-    }
-
-    private func configuredMenuItem(for command: ShortcutCommand, in menu: NSMenu) -> NSMenuItem? {
-        for item in menu.items {
-            if item.representedObject as? ShortcutCommand == command {
-                return item
-            }
-            if let submenu = item.submenu,
-               let match = configuredMenuItem(for: command, in: submenu) {
-                return match
-            }
-        }
-        return nil
-    }
-
-    @objc
-    private func showRecentFilesPalette(_ sender: Any?) {
-        commandPaletteController?.dismiss(restoreParent: false)
-        runRecentFilesCleanupIfNeeded()
-        recentFilesPaletteWindowID = mainWindowController?.windowID
-        if recentFilesPaletteController == nil {
-            recentFilesPaletteController = RecentFilesPaletteController(
-                onSplitURL: { [weak self] url, layout in
-                    guard let self, let windowID = self.recentFilesPaletteWindowID,
-                          let controller = self.mainWindowControllers[windowID] else { return }
-                    do {
-                        _ = try controller.splitDocument(at: url, layout: layout)
-                        self.bringWindowToFront(windowID)
-                    } catch { self.presentOpenError(error) }
-                },
-                onOpenURLs: { [weak self] urls in
-                    guard let self else { return }
-                    self.openRecentDocuments(urls, preferredWindowID: self.recentFilesPaletteWindowID)
-                }
-            )
-        }
-        configurePaletteSplitShortcuts()
-        recentFilesPaletteController?.show(
-            with: documentStore.recentDocumentURLs,
-            relativeTo: mainWindowController?.window
-        )
-    }
-
-    @objc
-    private func showLibraryPalette(_ sender: Any?) {
-        commandPaletteController?.dismiss(restoreParent: false)
-        guard appConfiguration.library.folderURLs.isEmpty == false else {
-            presentLibraryMessage(
-                title: L10n.text("No PDF library folders", "未设置 PDF 库文件夹"),
-                message: L10n.text("Add folders in Settings > Library, then use Cmd+K, Cmd+O again.", "在“设置 > 文档库”中添加文件夹，再按 ⌘K、⌘O。")
-            )
-            return
-        }
-
-        if libraryPaletteController == nil {
-            libraryPaletteController = PDFLibraryPaletteController { [weak self] url in
-                self?.openRecentDocuments([url])
-            }
-        }
-        libraryPaletteController?.show(
-            folderURLs: appConfiguration.library.folderURLs,
-            relativeTo: mainWindowController?.window
-        )
-    }
-
-    @objc
-    private func refreshLibraryIndex(_ sender: Any?) {
-        libraryPaletteController?.invalidateCatalogCache()
-        showLibraryPalette(sender)
-    }
-
-    @objc
-    private func showAllTabs(_ sender: Any?) {
-        commandPaletteController?.dismiss(restoreParent: false)
-        let currentEvent = NSApp.currentEvent
-        let heldControl = currentEvent?.type == .keyDown && currentEvent?.modifierFlags.contains(.control) == true
-        let reverse = currentEvent?.modifierFlags.contains(.shift) == true
-        if openTabsPaletteController?.window?.isVisible == true {
-            if heldControl { openTabsPaletteController?.advance(reverse: reverse) }
-            else { closeOpenTabsPalette() }
-            return
-        }
-        guard let controller = mainWindowController else { return }
-        let entries = documentStore.recentDocumentEntries(in: controller.windowID)
-        guard entries.isEmpty == false else { return }
-        openTabsPaletteWindowID = controller.windowID
-
-        if openTabsPaletteController == nil {
-            openTabsPaletteController = OpenTabsPaletteController { [weak self] sessionID, layout in
-                guard let self, let windowID = self.openTabsPaletteWindowID,
-                      self.documentStore.sessions(in: windowID).contains(where: { $0.id == sessionID }) else { return }
-                guard let layout else {
-                    self.mainWindowControllers[windowID]?.activateDocumentEntry(sessionID)
-                    return
-                }
-                _ = self.mainWindowControllers[windowID]?.splitCurrentPDF(layout: layout, sessionID: sessionID)
-            }
-        }
-        let activeID = documentStore.activeSessionID(in: controller.windowID).flatMap {
-            documentStore.publicSessionID(forDisplayedSessionID: $0, in: controller.windowID)
-        }
-        configurePaletteSplitShortcuts()
-        openTabsPaletteController?.show(
-            items: entries.map {
-                OpenTabsPaletteItem(session: $0, isActive: $0.id == activeID)
-            },
-            activationMode: heldControl ? .heldControl(reverse: reverse) : .explicitSelection,
-            relativeTo: controller.window
-        )
-    }
-
-    private func closeOpenTabsPalette() {
-        openTabsPaletteController?.close()
-        openTabsPaletteWindowID = nil
-    }
-
-    private func configurePaletteSplitShortcuts() {
-        let right = appConfiguration.shortcuts.bindings[.paletteSplitRight]
-        let down = appConfiguration.shortcuts.bindings[.paletteSplitDown]
-        recentFilesPaletteController?.configureSplitShortcuts(right: right, down: down)
-        openTabsPaletteController?.configureSplitShortcuts(right: right, down: down)
-    }
-
-    @objc private func translateSelection(_ sender: Any?) { mainWindowController?.translateSelection() }
-    @objc private func showQuickOutline(_ sender: Any?) { mainWindowController?.showQuickOutline() }
-    @objc private func splitCurrentPDFRight(_ sender: Any?) {
+    @objc func translateSelection(_ sender: Any?) { mainWindowController?.translateSelection() }
+    @objc func showQuickOutline(_ sender: Any?) { mainWindowController?.showQuickOutline() }
+    @objc func splitCurrentPDFRight(_ sender: Any?) {
         mainWindowController?.showSplitPicker(layout: .sideBySide)
     }
-    @objc private func splitCurrentPDFDown(_ sender: Any?) {
+    @objc func splitCurrentPDFDown(_ sender: Any?) {
         mainWindowController?.showSplitPicker(layout: .stacked)
     }
-    @objc private func focusPaneLeft(_ sender: Any?) { mainWindowController?.focusReaderPane(.left) }
-    @objc private func focusPaneDown(_ sender: Any?) { mainWindowController?.focusReaderPane(.down) }
-    @objc private func focusPaneUp(_ sender: Any?) { mainWindowController?.focusReaderPane(.up) }
-    @objc private func focusPaneRight(_ sender: Any?) { mainWindowController?.focusReaderPane(.right) }
-    @objc private func togglePaneZoom(_ sender: Any?) { mainWindowController?.toggleReaderPaneZoom() }
+    @objc func focusPaneLeft(_ sender: Any?) { mainWindowController?.focusReaderPane(.left) }
+    @objc func focusPaneDown(_ sender: Any?) { mainWindowController?.focusReaderPane(.down) }
+    @objc func focusPaneUp(_ sender: Any?) { mainWindowController?.focusReaderPane(.up) }
+    @objc func focusPaneRight(_ sender: Any?) { mainWindowController?.focusReaderPane(.right) }
+    @objc func togglePaneZoom(_ sender: Any?) { mainWindowController?.toggleReaderPaneZoom() }
 
     @objc
-    private func toggleContinuousReading(_ sender: Any?) {
+    func toggleContinuousReading(_ sender: Any?) {
         guard let controller = mainWindowController else { return }
         _ = documentStore.toggleContinuousReadingFromSelection(in: controller.windowID)
     }
 
     @objc
-    private func applyAnnotationCommand(_ sender: Any?) {
+    func applyAnnotationCommand(_ sender: Any?) {
         let command = (sender as? NSMenuItem)?.representedObject as? ShortcutCommand
             ?? sender as? ShortcutCommand
         guard let type = command?.annotationMarkupType else { return }
@@ -1759,37 +787,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func addOrEditComment(_ sender: Any?) {
+    func addOrEditComment(_ sender: Any?) {
         _ = mainWindowController?.addOrEditComment()
     }
 
     @objc
-    private func exitHighlightMode(_ sender: Any?) {
+    func exitHighlightMode(_ sender: Any?) {
         _ = mainWindowController?.exitTransientReaderState()
     }
 
     @objc
-    private func toggleAllPagesOverview(_ sender: Any?) {
+    func toggleAllPagesOverview(_ sender: Any?) {
         _ = mainWindowController?.toggleAllPagesOverview()
     }
 
     @objc
-    private func toggleDemoModeAction(_ sender: Any?) {
+    func toggleDemoModeAction(_ sender: Any?) {
         mainWindowController?.toggleDemoMode()
     }
 
     @objc
-    private func toggleImmersiveModeAction(_ sender: Any?) {
+    func toggleImmersiveModeAction(_ sender: Any?) {
         mainWindowController?.toggleImmersiveMode()
     }
 
     @objc
-    private func toggleReadingFocusModeAction(_ sender: Any?) {
+    func toggleReadingFocusModeAction(_ sender: Any?) {
         mainWindowController?.toggleReadingFocusMode()
     }
 
     @objc
-    private func toggleGlobalHorizontalPanLockAction(_ sender: Any?) {
+    func toggleGlobalHorizontalPanLockAction(_ sender: Any?) {
         var configuration = appConfiguration
         configuration.reader.globalHorizontalPanLock.toggle()
         guard applyUpdatedConfiguration(configuration) else { return }
@@ -1801,14 +829,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func toggleSeamlessPagesAction(_ sender: Any?) {
+    func toggleSeamlessPagesAction(_ sender: Any?) {
         var configuration = appConfiguration
         configuration.reader.seamlessPages.toggle()
         applyUpdatedConfiguration(configuration)
     }
 
     @objc
-    private func toggleHorizontalPanLockAction(_ sender: Any?) {
+    func toggleHorizontalPanLockAction(_ sender: Any?) {
         guard let controller = mainWindowController,
               let session = documentStore.activeSession(in: controller.windowID),
               !session.isBlank, !session.displayMode.usesBookLayout else { return }
@@ -1823,57 +851,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func showReadingFocusControlsAction(_ sender: Any?) {
+    func showReadingFocusControlsAction(_ sender: Any?) {
         mainWindowController?.showReadingFocusControls()
     }
 
     @objc
-    private func toggleRightSidebarModeAction(_ sender: Any?) {
+    func toggleRightSidebarModeAction(_ sender: Any?) {
         mainWindowController?.toggleRightSidebarMode()
     }
 
     @objc
-    private func toggleReaderSplitAction(_ sender: Any?) {
+    func toggleReaderSplitAction(_ sender: Any?) {
         mainWindowController?.toggleReaderSplit()
     }
 
     @objc
-    private func setHighlightColorPink(_ sender: Any?) {
+    func setHighlightColorPink(_ sender: Any?) {
         mainWindowController?.setHighlightColor(.pink)
     }
 
     @objc
-    private func setHighlightColorYellow(_ sender: Any?) {
+    func setHighlightColorYellow(_ sender: Any?) {
         mainWindowController?.setHighlightColor(.yellow)
     }
 
     @objc
-    private func setHighlightColorGreen(_ sender: Any?) {
+    func setHighlightColorGreen(_ sender: Any?) {
         mainWindowController?.setHighlightColor(.green)
     }
 
     @objc
-    private func removeHighlightUnderCursorAction(_ sender: Any?) {
+    func removeHighlightUnderCursorAction(_ sender: Any?) {
         _ = mainWindowController?.removeHighlightUnderCursor()
     }
 
     @objc
-    private func undoLastHighlightAction(_ sender: Any?) {
+    func undoLastHighlightAction(_ sender: Any?) {
         _ = mainWindowController?.undoLastHighlight()
     }
 
     @objc
-    private func redoLastHighlightAction(_ sender: Any?) {
+    func redoLastHighlightAction(_ sender: Any?) {
         _ = mainWindowController?.redoLastHighlight()
     }
 
     @objc
-    private func toggleLeftSidebar(_ sender: Any?) {
+    func toggleLeftSidebar(_ sender: Any?) {
         mainWindowController?.toggleDocumentSidebar()
     }
 
     @objc
-    private func toggleRightSidebar(_ sender: Any?) {
+    func toggleRightSidebar(_ sender: Any?) {
         mainWindowController?.toggleRightSidebar()
     }
 
@@ -1895,7 +923,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func switchCurrentTheme(_ sender: Any?) {
+    func switchCurrentTheme(_ sender: Any?) {
         let currentIsDark = (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         var updatedConfiguration = appConfiguration
         if currentIsDark {
@@ -1907,72 +935,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func fitReaderToWidth(_ sender: Any?) {
+    func fitReaderToWidth(_ sender: Any?) {
         mainWindowController?.fitReaderToWidth()
     }
 
     @objc
-    private func fitReaderToTextWidth(_ sender: Any?) {
+    func fitReaderToTextWidth(_ sender: Any?) {
         mainWindowController?.fitReaderToTextWidth()
     }
 
     @objc
-    private func fitReaderToHeight(_ sender: Any?) {
+    func fitReaderToHeight(_ sender: Any?) {
         mainWindowController?.fitReaderToHeight()
     }
 
     @objc
-    private func zoomInReader(_ sender: Any?) {
+    func zoomInReader(_ sender: Any?) {
         mainWindowController?.zoomIn()
     }
 
     @objc
-    private func zoomOutReader(_ sender: Any?) {
+    func zoomOutReader(_ sender: Any?) {
         mainWindowController?.zoomOut()
     }
 
     @objc
-    private func goToNextPageAction(_ sender: Any?) {
+    func goToNextPageAction(_ sender: Any?) {
         mainWindowController?.goToNextPage()
     }
 
     @objc
-    private func goToPreviousPageAction(_ sender: Any?) {
+    func goToPreviousPageAction(_ sender: Any?) {
         mainWindowController?.goToPreviousPage()
     }
 
     @objc
-    private func scrollHalfPageDownAction(_ sender: Any?) {
+    func scrollHalfPageDownAction(_ sender: Any?) {
         mainWindowController?.scrollHalfPageDown()
     }
 
     @objc
-    private func scrollHalfPageUpAction(_ sender: Any?) {
+    func scrollHalfPageUpAction(_ sender: Any?) {
         mainWindowController?.scrollHalfPageUp()
     }
 
     @objc
-    private func goToFirstPageAction(_ sender: Any?) {
+    func goToFirstPageAction(_ sender: Any?) {
         mainWindowController?.goToFirstPage()
     }
 
     @objc
-    private func goToLastPageAction(_ sender: Any?) {
+    func goToLastPageAction(_ sender: Any?) {
         mainWindowController?.goToLastPage()
     }
 
     @objc
-    private func navigateBackAction(_ sender: Any?) {
+    func navigateBackAction(_ sender: Any?) {
         mainWindowController?.navigateBack()
     }
 
     @objc
-    private func navigateForwardAction(_ sender: Any?) {
+    func navigateForwardAction(_ sender: Any?) {
         mainWindowController?.navigateForward()
     }
 
     @objc
-    private func showGotoPageDialog(_ sender: Any?) {
+    func showGotoPageDialog(_ sender: Any?) {
         guard let mainWindowController,
               documentStore.activeSession(in: mainWindowController.windowID) != nil else { return }
 
@@ -2008,44 +1036,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func useSinglePage(_ sender: Any?) {
+    func useSinglePage(_ sender: Any?) {
         setActiveReaderDisplayMode(.singlePage)
     }
 
     @objc
-    private func useSinglePageContinuous(_ sender: Any?) {
+    func useSinglePageContinuous(_ sender: Any?) {
         setActiveReaderDisplayMode(.singlePageContinuous)
     }
 
     @objc
-    private func toggleDisplayModeContinuity(_ sender: Any?) {
+    func toggleDisplayModeContinuity(_ sender: Any?) {
         guard let controller = mainWindowController,
               let sessionID = documentStore.activeSessionID(in: controller.windowID) else { return }
         documentStore.toggleDisplayModeContinuity(for: sessionID)
     }
 
     @objc
-    private func useTwoUp(_ sender: Any?) {
+    func useTwoUp(_ sender: Any?) {
         setActiveReaderDisplayMode(.twoUp)
     }
 
     @objc
-    private func useTwoUpContinuous(_ sender: Any?) {
+    func useTwoUpContinuous(_ sender: Any?) {
         setActiveReaderDisplayMode(.twoUpContinuous)
     }
 
     @objc
-    private func useBook(_ sender: Any?) {
+    func useBook(_ sender: Any?) {
         setActiveReaderDisplayMode(.book)
     }
 
     @objc
-    private func useBookContinuous(_ sender: Any?) {
+    func useBookContinuous(_ sender: Any?) {
         setActiveReaderDisplayMode(.bookContinuous)
     }
 
     @objc
-    private func saveAnnotations(_ sender: Any?) {
+    func saveAnnotations(_ sender: Any?) {
         do {
             try mainWindowController?.saveAnnotations()
         } catch {
@@ -2053,520 +1081,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    @objc
-    private func printDocument(_ sender: Any?) {
-        guard let controller = mainWindowController,
-              let window = controller.window,
-              window.attachedSheet == nil,
-              let session = documentStore.activeSession(in: controller.windowID),
-              session.isBlank == false else { return }
-
-        do {
-            let document = try documentStore.pdfDocument(for: session.id)
-            guard document.isLocked == false, document.allowsPrinting, document.pageCount > 0 else { return }
-            guard let operation = document.printOperation(
-                for: NSPrintInfo.shared.copy() as? NSPrintInfo,
-                scalingMode: .pageScaleDownToFit,
-                autoRotate: true
-            ) else {
-                throw CocoaError(.featureUnsupported)
-            }
-            operation.jobTitle = session.title
-            operation.showsPrintPanel = true
-            operation.showsProgressPanel = true
-            operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
-        } catch {
-            let alert = NSAlert(error: error)
-            alert.messageText = L10n.text("Unable to print PDF", "无法打印 PDF")
-            alert.beginSheetModal(for: window)
-        }
-    }
-
-    @objc
-    private func shareDocument(_ sender: Any?) {
-        guard let context = currentPDFShareContext() else { return }
-        guard saveBeforeSharingIfNeeded(context.session) else { return }
-        guard let refreshedContext = currentPDFShareContext() else { return }
-        guard let payload = promptForSharePayload(
-            hasHighlights: documentStore.hasHighlights(for: refreshedContext.session.id)
-        ) else { return }
-
-        do {
-            let items = try shareItems(for: payload, session: refreshedContext.session)
-            try presentSharingPicker(items: items, from: refreshedContext.controller)
-        } catch {
-            presentShareError(error)
-        }
-    }
-
-    @objc
-    private func exportCleanCopy(_ sender: Any?) {
-        guard let context = currentPDFShareContext() else { return }
-        guard saveBeforeSharingIfNeeded(context.session) else { return }
-        guard let refreshedContext = currentPDFShareContext() else { return }
-
-        let panel = NSSavePanel()
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = cleanCopyFilename(for: refreshedContext.session)
-        panel.allowedContentTypes = [.pdf]
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-
-        do {
-            try documentStore.writeCleanCopy(for: refreshedContext.session.id, to: url)
-        } catch {
-            presentShareError(error)
-        }
-    }
-
-    @objc
-    private func exportHighlights(_ sender: Any?) {
-        guard let context = currentHighlightExportContext() else { return }
-        guard let format = promptForHighlightExportFormat() else { return }
-
-        let panel = NSSavePanel()
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = HighlightExporter.defaultFilename(
-            for: context.documentTitle,
-            format: format
-        )
-        panel.allowedContentTypes = [contentType(for: format)]
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-
-        do {
-            let data = try HighlightExporter.export(context.groups, format: format)
-            try data.write(to: url)
-        } catch {
-            presentExportError(error)
-        }
-    }
-
-    @objc
-    private func exportAllOpenHighlights(_ sender: Any?) {
-        guard let documents = currentAllOpenHighlightExportContext() else { return }
-        guard let format = promptForHighlightExportFormat() else { return }
-
-        let panel = NSSavePanel()
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = HighlightExporter.defaultAllOpenFilename(format: format)
-        panel.allowedContentTypes = [contentType(for: format)]
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-
-        do {
-            let data = try HighlightExporter.exportAllOpen(documents, format: format)
-            try data.write(to: url)
-        } catch {
-            presentExportError(error)
-        }
-    }
-
-    @objc
-    private func copyHighlightsMarkdown(_ sender: Any?) {
-        guard let context = currentHighlightExportContext() else { return }
-
-        do {
-            let data = try HighlightExporter.export(context.groups, format: .markdown)
-            guard let string = String(data: data, encoding: .utf8) else { return }
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(string, forType: .string)
-        } catch {
-            presentExportError(error)
-        }
-    }
-
-    @objc
-    private func copyCurrentPDFPath(_ sender: Any?) {
-        guard let windowID = mainWindowController?.windowID ?? mainWindowControllers.values.first?.windowID,
-              let activeSession = documentStore.activeSession(in: windowID),
-              activeSession.isBlank == false else { return }
-
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(activeSession.url.path, forType: .string)
-    }
-
-    @objc
-    private func copyCurrentPageAsImage(_ sender: Any?) {
-        guard let session = currentPageImageSession(),
-              let image = try? documentStore.currentPageImage(for: session.id) else { return }
-        PDFPageImageService.copyToPasteboard(image)
-    }
-
-    @objc
-    private func sendContextToCodex(_ sender: Any?) {
-        guard appConfiguration.integrations.codexEnabled else { return }
-        if let text = mainWindowController?.selectedReaderText {
-            openTextInCodex(text)
-            return
-        }
-        sendCurrentPageToCodex()
-    }
-
-    private func sendCurrentPageToCodex() {
-        guard let session = currentPageImageSession() else { return }
-
-        do {
-            let image = try documentStore.currentPageImage(for: session.id)
-            openPageImageInCodex(
-                image,
-                pageNumber: session.currentPageIndex + 1,
-                documentTitle: session.title
-            )
-        } catch {
-            presentCodexShareError(error)
-        }
-    }
-
-    @objc
-    private func sendCurrentPDFToCodex(_ sender: Any?) {
-        guard appConfiguration.integrations.codexEnabled,
-              let session = currentPublicPDFSession(),
-              saveBeforeSharingIfNeeded(session) else { return }
-        openFilesInCodex([session.url])
-    }
-
-    private func openTextInCodex(_ text: String) {
-        guard appConfiguration.integrations.codexEnabled else { return }
-        do {
-            try codexShareCoordinator.openText(text)
-        } catch {
-            presentCodexShareError(error)
-        }
-    }
-
-    private func openPageImageInCodex(_ image: NSImage, pageNumber: Int, windowID: UUID) {
-        guard appConfiguration.integrations.codexEnabled else { return }
-        guard let session = focusedPDFSession(in: windowID) else { return }
-        openPageImageInCodex(image, pageNumber: pageNumber, documentTitle: session.title)
-    }
-
-    private func openPageImageInCodex(_ image: NSImage, pageNumber: Int, documentTitle: String) {
-        do {
-            let url = try codexShareCoordinator.writePageImage(
-                image,
-                documentTitle: documentTitle,
-                pageNumber: pageNumber
-            )
-            openFilesInCodex([url])
-        } catch {
-            presentCodexShareError(error)
-        }
-    }
-
-    private func openFilesInCodex(_ urls: [URL]) {
-        guard appConfiguration.integrations.codexEnabled else { return }
-        do {
-            try codexShareCoordinator.openFiles(urls) { [weak self] error in
-                guard let error else { return }
-                self?.presentCodexShareError(error)
-            }
-        } catch {
-            presentCodexShareError(error)
-        }
-    }
-
-    private func currentPageImageSession() -> DocumentSession? {
-        guard let windowID = mainWindowController?.windowID ?? mainWindowControllers.values.first?.windowID else {
-            return nil
-        }
-        return focusedPDFSession(in: windowID)
-    }
-
-    private func focusedPDFSession(in windowID: UUID) -> DocumentSession? {
-        let pane = documentStore.isSplitEnabled(in: windowID)
-            ? documentStore.focusedPane(in: windowID)
-            : .primary
-        guard let sessionID = documentStore.displayedSessionID(for: pane, in: windowID),
-              let session = documentStore.session(for: sessionID),
-              session.isBlank == false else {
-            return nil
-        }
-        return session
-    }
-
-    private func currentPublicPDFSession() -> DocumentSession? {
-        guard let windowID = mainWindowController?.windowID,
-              let focusedSession = focusedPDFSession(in: windowID),
-              let publicSessionID = documentStore.publicSessionID(
-                forDisplayedSessionID: focusedSession.id,
-                in: windowID
-              ) else { return nil }
-        return documentStore.session(for: publicSessionID)
-    }
-
-    private func makeOpenWithMenu(for sessionID: UUID, in windowID: UUID) -> NSMenu? {
-        guard let publicSessionID = documentStore.publicSessionID(
-            forDisplayedSessionID: sessionID,
-            in: windowID
-        ),
-        let session = documentStore.session(for: publicSessionID),
-        session.isBlank == false else { return nil }
-
-        let menu = NSMenu(title: L10n.text("Open With", "打开方式"))
-        menu.autoenablesItems = false
-        populateOpenWithMenu(menu, session: session)
-        return menu
-    }
-
-    private func revealPDFInFinder(for sessionID: UUID, in windowID: UUID) {
-        guard let publicSessionID = documentStore.publicSessionID(
-            forDisplayedSessionID: sessionID,
-            in: windowID
-        ),
-        let session = documentStore.session(for: publicSessionID),
-        session.isBlank == false else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([session.url])
-    }
-
-    private func rebuildOpenWithMenu() {
-        menus.openWithMenu.removeAllItems()
-        guard let session = currentPublicPDFSession() else {
-            addUnavailableOpenWithItem(to: menus.openWithMenu, title: L10n.text("No PDF Open", "未打开 PDF"))
-            return
-        }
-        populateOpenWithMenu(menus.openWithMenu, session: session)
-    }
-
-    private func populateOpenWithMenu(_ menu: NSMenu, session: DocumentSession) {
-        let applications = externalApplicationService.applications(for: session.url)
-        guard applications.isEmpty == false else {
-            addUnavailableOpenWithItem(to: menu, title: L10n.text("No Compatible Applications", "没有兼容的应用"))
-            return
-        }
-
-        for application in applications {
-            let item = NSMenuItem(
-                title: application.name,
-                action: #selector(openPDFWithApplication(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.image = application.icon
-            item.representedObject = OpenWithRequest(
-                sessionID: session.id,
-                applicationURL: application.url
-            )
-            menu.addItem(item)
-        }
-    }
-
-    private func addUnavailableOpenWithItem(to menu: NSMenu, title: String) {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.isEnabled = false
-        menu.addItem(item)
-    }
-
-    @objc
-    private func openPDFWithApplication(_ sender: NSMenuItem) {
-        guard let request = sender.representedObject as? OpenWithRequest,
-              let session = documentStore.session(for: request.sessionID),
-              saveBeforeOpeningExternallyIfNeeded(session) else { return }
-
-        externalApplicationService.open(
-            documentURL: session.url,
-            with: request.applicationURL
-        ) { [weak self] error in
-            guard let error else { return }
-            self?.presentExternalApplicationError(error)
-        }
-    }
-
-    private func currentPDFShareContext() -> (controller: MainWindowController, session: DocumentSession)? {
-        guard let controller = mainWindowController,
-              let session = documentStore.activeSession(in: controller.windowID),
-              session.isBlank == false else { return nil }
-        return (controller, session)
-    }
-
-    private func saveBeforeSharingIfNeeded(_ session: DocumentSession) -> Bool {
-        saveAnnotationsIfNeeded(
-            session,
-            title: L10n.text("Save Before Sharing", "分享前保存"),
-            message: L10n.text("This PDF has unsaved annotations. Save them before sharing or exporting a clean copy.", "此 PDF 有未保存的批注，请先保存再分享或导出纯净副本。")
-        )
-    }
-
-    private func saveBeforeOpeningExternallyIfNeeded(_ session: DocumentSession) -> Bool {
-        saveAnnotationsIfNeeded(
-            session,
-            title: L10n.text("Save Before Opening", "打开前保存"),
-            message: L10n.text("This PDF has unsaved annotations. Save them before opening it in another application.", "此 PDF 有未保存的批注，请先保存再用其他应用打开。")
-        )
-    }
-
-    private func saveAnnotationsIfNeeded(
-        _ session: DocumentSession,
-        title: String,
-        message: String
-    ) -> Bool {
-        guard session.isDirty else { return true }
-
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: L10n.text("Save", "保存"))
-        alert.addButton(withTitle: L10n.text("Cancel", "取消"))
-
-        guard alert.runModal() == .alertFirstButtonReturn else { return false }
-
-        do {
-            try documentStore.saveAnnotations(for: session.id)
-            return true
-        } catch {
-            presentSaveError(error)
-            return false
-        }
-    }
-
-    private func promptForSharePayload(hasHighlights: Bool) -> SharePayloadKind? {
-        let alert = NSAlert()
-        alert.messageText = L10n.text("Share", "分享")
-        alert.informativeText = L10n.text("Choose what to share.", "选择分享内容。")
-        alert.addButton(withTitle: L10n.text("Share", "分享"))
-        alert.addButton(withTitle: L10n.text("Cancel", "取消"))
-
-        let popUp = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 240, height: 26), pullsDown: false)
-        for payload in SharePayloadKind.allCases {
-            popUp.addItem(withTitle: payload.title)
-            guard let item = popUp.itemArray.last else { continue }
-            item.tag = payload.rawValue
-            if payload == .highlightsMarkdown && hasHighlights == false {
-                item.isEnabled = false
-            }
-        }
-        popUp.selectItem(at: 0)
-        alert.accessoryView = popUp
-
-        guard alert.runModal() == .alertFirstButtonReturn,
-              let selectedItem = popUp.selectedItem else { return nil }
-        return SharePayloadKind(rawValue: selectedItem.tag)
-    }
-
-    private func shareItems(for payload: SharePayloadKind, session: DocumentSession) throws -> [Any] {
-        switch payload {
-        case .originalPDF:
-            return [session.url]
-        case .cleanPDFCopy:
-            let url = try temporaryCleanCopyURL(for: session)
-            try documentStore.writeCleanCopy(for: session.id, to: url)
-            return [url]
-        case .highlightsMarkdown:
-            let groups = documentStore.annotationGroups(for: session.id)
-            guard groups.isEmpty == false else { throw ShareDocumentError.noHighlights }
-            let data = try HighlightExporter.export(groups, format: .markdown)
-            guard let markdown = String(data: data, encoding: .utf8) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            return [markdown]
-        }
-    }
-
-    private func temporaryCleanCopyURL(for session: DocumentSession) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SereinShare-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        temporaryShareDirectories.append(directory)
-        return directory.appendingPathComponent(cleanCopyFilename(for: session))
-    }
-
-    private func cleanCopyFilename(for session: DocumentSession) -> String {
-        let baseName = session.url.deletingPathExtension().lastPathComponent
-        let sanitized = baseName.map { character in
-            character == "/" || character == ":" ? "-" : character
-        }
-        let cleanBaseName = String(sanitized).isEmpty ? L10n.text("Clean Copy", "纯净副本") : String(sanitized)
-        return "\(cleanBaseName)-clean.pdf"
-    }
-
-    private func presentSharingPicker(items: [Any], from controller: MainWindowController) throws {
-        guard let view = controller.window?.contentView else {
-            throw ShareDocumentError.missingShareAnchor
-        }
-
-        let picker = NSSharingServicePicker(items: items)
-        sharingServicePicker = picker
-        picker.show(
-            relativeTo: NSRect(x: view.bounds.midX, y: view.bounds.maxY, width: 1, height: 1),
-            of: view,
-            preferredEdge: .maxY
-        )
-    }
-
-    private func cleanupTemporaryShareDirectories() {
-        for url in temporaryShareDirectories {
-            try? FileManager.default.removeItem(at: url)
-        }
-        temporaryShareDirectories.removeAll()
-    }
-
-    private func setActiveReaderDisplayMode(_ mode: ReaderDisplayMode) {
+    func setActiveReaderDisplayMode(_ mode: ReaderDisplayMode) {
         guard let controller = mainWindowController,
               let sessionID = documentStore.activeSessionID(in: controller.windowID) else { return }
         documentStore.setDisplayMode(mode, for: sessionID)
     }
 
-    private func updateRecentFilesMenu() {
-        let recentDocumentURLs = documentStore.recentDocumentURLs
-        guard displayedRecentDocumentURLs != recentDocumentURLs else { return }
-        displayedRecentDocumentURLs = recentDocumentURLs
-        menus.recentFilesMenu.removeAllItems()
-
-        if recentDocumentURLs.isEmpty {
-            let emptyItem = NSMenuItem(title: L10n.text("No Recent Files", "没有最近文件"), action: nil, keyEquivalent: "")
-            emptyItem.isEnabled = false
-            menus.recentFilesMenu.addItem(emptyItem)
-            return
-        }
-
-        for url in recentDocumentURLs {
-            let item = NSMenuItem(
-                title: url.deletingPathExtension().lastPathComponent,
-                action: #selector(openRecentDocument(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.toolTip = url.path
-            item.representedObject = url
-            menus.recentFilesMenu.addItem(item)
-        }
-    }
-
     @objc
-    private func findInCurrentDocument(_ sender: Any?) {
+    func findInCurrentDocument(_ sender: Any?) {
         guard let controller = mainWindowController,
               documentStore.activeSession(in: controller.windowID) != nil else { return }
         mainWindowController?.showFindBar(scope: .currentDocument)
     }
 
     @objc
-    private func findInAllOpenDocuments(_ sender: Any?) {
+    func findInAllOpenDocuments(_ sender: Any?) {
         guard let controller = mainWindowController,
               documentStore.activeSession(in: controller.windowID) != nil else { return }
         mainWindowController?.showFindBar(scope: .allOpen)
     }
 
     @objc
-    private func findNextMatchAction(_ sender: Any?) {
+    func findNextMatchAction(_ sender: Any?) {
         _ = mainWindowController?.findNextMatch()
     }
 
     @objc
-    private func findPreviousMatchAction(_ sender: Any?) {
+    func findPreviousMatchAction(_ sender: Any?) {
         _ = mainWindowController?.findPreviousMatch()
     }
 
     @objc
-    private func openRecentDocument(_ sender: NSMenuItem) {
+    func openRecentDocument(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         openRecentDocuments([url])
     }
 
     @objc
-    private func openContainingFolder(_ sender: Any?) {
+    func openContainingFolder(_ sender: Any?) {
         guard let windowID = mainWindowController?.windowID ?? mainWindowControllers.values.first?.windowID,
               let activeSession = documentStore.activeSession(in: windowID),
               activeSession.isBlank == false else { return }
@@ -2575,27 +1127,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @discardableResult
-    private func openResolvedDocumentURLs(_ urls: [URL], in targetWindowID: UUID) throws -> UUID? {
+    func openResolvedDocumentURLs(_ urls: [URL], in targetWindowID: UUID) throws -> UUID? {
         let resolvedURLs = try openDocumentSelectionResolver.resolve(urls)
         return try openOrActivateDocumentURLs(resolvedURLs, in: targetWindowID)
     }
 
     @discardableResult
-    private func openOrActivateDocumentURLs(_ urls: [URL], in targetWindowID: UUID) throws -> UUID? {
+    func openOrActivateDocumentURLs(_ urls: [URL], in targetWindowID: UUID) throws -> UUID? {
         guard !urls.isEmpty else { return nil }
         _ = try documentStore.open(documentsAt: urls, in: targetWindowID)
         return targetWindowID
     }
 
-    private func openRecentDocuments(_ urls: [URL], preferredWindowID: UUID? = nil) {
+    func openRecentDocuments(_ urls: [URL], preferredWindowID: UUID? = nil) {
         openDocuments(urls, preferredWindowID: preferredWindowID, open: openOrActivateDocumentURLs)
     }
 
-    private func openDroppedDocuments(_ urls: [URL], preferredWindowID: UUID? = nil) {
+    func openDroppedDocuments(_ urls: [URL], preferredWindowID: UUID? = nil) {
         openDocuments(urls, preferredWindowID: preferredWindowID, open: openResolvedDocumentURLs)
     }
 
-    private func openDocuments(
+    func openDocuments(
         _ urls: [URL],
         preferredWindowID: UUID?,
         open: ([URL], UUID) throws -> UUID?
@@ -2616,7 +1168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func reopenLastClosed(_ sender: Any?) {
+    func reopenLastClosed(_ sender: Any?) {
         guard let controller = mainWindowController,
               let url = documentStore.popRecentlyClosed(in: controller.windowID) else { return }
         controller.hideFindBar()
@@ -2629,26 +1181,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    private func openSettingsWindow(_ sender: Any?) {
+    func openSettingsWindow(_ sender: Any?) {
         openSettingsWindow(sender, selecting: nil)
     }
 
     @objc
-    private func checkForUpdates(_ sender: Any?) {
+    func checkForUpdates(_ sender: Any?) {
         appUpdateCoordinator?.checkForUpdatesFromMenu(sender)
     }
 
     @objc
-    private func openLibrarySettings(_ sender: Any?) {
+    func openLibrarySettings(_ sender: Any?) {
         openSettingsWindow(sender, selecting: .library)
     }
 
     @objc
-    private func openShortcutSettings(_ sender: Any?) {
+    func openShortcutSettings(_ sender: Any?) {
         openSettingsWindow(sender, selecting: .shortcuts)
     }
 
-    private func openSettingsWindow(_ sender: Any?, selecting page: SettingsPage?) {
+    func openSettingsWindow(_ sender: Any?, selecting page: SettingsPage?) {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(
                 configuration: appConfiguration,
@@ -2671,7 +1223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @discardableResult
-    private func applyUpdatedConfiguration(_ configuration: AppConfiguration) -> Bool {
+    func applyUpdatedConfiguration(_ configuration: AppConfiguration) -> Bool {
         guard let configStore else { return false }
         let previousConfiguration = appConfiguration
         var newConfiguration = configuration
@@ -2709,7 +1261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    private func applyLanguage(_ language: AppLanguage) {
+    func applyLanguage(_ language: AppLanguage) {
         L10n.configure(language)
         menus = LocalizedMenus()
         installMainMenu()
@@ -2723,7 +1275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshLanguage() }
     }
 
-    private func applyApplicationAppearance() {
+    func applyApplicationAppearance() {
         ThemeManager.shared.apply(
             light: appConfiguration.appearance.lightTheme,
             dark: appConfiguration.appearance.darkTheme,
@@ -2741,7 +1293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         openTabsPaletteController?.refreshChromeColors()
     }
 
-    private func refreshThemeChromeIfFollowingSystem() {
+    func refreshThemeChromeIfFollowingSystem() {
         guard temporaryAppearanceMode == nil,
               appConfiguration.appearance.mode == .system else { return }
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
@@ -2753,460 +1305,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         openTabsPaletteController?.refreshChromeColors()
     }
 
-    private func refreshMenuShortcuts() {
-        configurePaletteSplitShortcuts()
-        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
-        guard let menu = NSApp.mainMenu else { return }
-        refreshMenuShortcuts(in: menu)
-        refreshManagedMenuState(in: menu)
-    }
-
-    private func shouldExposeMenuKeyEquivalent(_ shortcut: KeyboardShortcut, for command: ShortcutCommand) -> Bool {
-        // A disabled menu equivalent still consumes native Control editing keys.
-        if ReaderShortcutsController.windowRoutedCommands.contains(command),
-           controller(for: NSApp.keyWindow) == nil {
-            return false
-        }
-        guard commandPaletteController?.window?.isVisible == true else { return true }
-        return ShortcutCommand.allCases.contains { command in
-            command.builtInShortcutSequence?.strokes.last == shortcut
-        } == false
-    }
-
-    private func refreshMenuShortcuts(in menu: NSMenu) {
-        for item in menu.items {
-            if let command = item.representedObject as? ShortcutCommand {
-                item.title = menuTitle(command.menuTitle, for: command)
-                if let shortcut = appConfiguration.shortcuts.bindings[command],
-                   shouldExposeMenuKeyEquivalent(shortcut, for: command) {
-                    item.keyEquivalent = shortcut.menuKeyEquivalent
-                    item.keyEquivalentModifierMask = shortcut.modifierMask
-                } else {
-                    item.keyEquivalent = ""
-                    item.keyEquivalentModifierMask = []
-                }
-            }
-
-            if let submenu = item.submenu {
-                refreshMenuShortcuts(in: submenu)
-            }
-        }
-    }
-
-    private func refreshManagedMenuState() {
-        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
-        guard let menu = NSApp.mainMenu else { return }
-        refreshManagedMenuState(in: menu)
-    }
-
-    private func refreshManagedMenuState(in menu: NSMenu) {
-        for item in menu.items {
-            if let target = item.target, target === self {
-                item.isEnabled = validateMenuItem(item)
-            }
-
-            if let submenu = item.submenu {
-                refreshManagedMenuState(in: submenu)
-            }
-        }
-    }
-
-    private func presentOpenError(_ error: Error) {
-        let alert = NSAlert(error: error)
-        alert.messageText = L10n.text("Failed to open documents", "无法打开文档")
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func presentCodexShareError(_ error: Error) {
-        let alert = NSAlert(error: error)
-        alert.messageText = L10n.text("Failed to send to Codex", "无法发送到 Codex")
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func presentExternalApplicationError(_ error: Error) {
-        let alert = NSAlert(error: error)
-        alert.messageText = L10n.text("Failed to open PDF", "无法打开 PDF")
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func presentConfigurationError(_ error: Error) {
-        let alert = NSAlert()
-        alert.alertStyle = .critical
-        alert.messageText = L10n.text("Failed to load Serein config", "无法载入 Serein 配置")
-        alert.informativeText = error.localizedDescription
-        alert.runModal()
-    }
-
-    private func presentConfigurationSaveError(_ error: Error) {
-        let alert = NSAlert(error: error)
-        alert.messageText = L10n.text("Failed to save Serein settings", "无法保存 Serein 设置")
-        if let window = settingsWindowController?.window ?? mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func presentSaveError(_ error: Error) {
-        let alert = NSAlert(error: error)
-        alert.messageText = L10n.text("Failed to save annotations", "无法保存批注")
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func presentExportError(_ error: Error) {
-        let alert = NSAlert(error: error)
-        alert.messageText = L10n.text("Failed to export highlights", "无法导出高亮")
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func presentShareError(_ error: Error) {
-        let alert = NSAlert(error: error)
-        alert.messageText = L10n.text("Failed to share or export document", "无法分享或导出文档")
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func currentHighlightExportContext() -> (documentTitle: String, groups: [DocumentHighlightGroup])? {
-        guard let windowID = mainWindowController?.windowID,
-              let session = documentStore.activeSession(in: windowID) else { return nil }
-        let groups = documentStore.annotationGroups(for: session.id)
-        guard groups.isEmpty == false else { return nil }
-        return (session.title, groups)
-    }
-
-    private func currentAllOpenHighlightExportContext() -> [HighlightExporter.DocumentGroups]? {
-        guard let windowID = mainWindowController?.windowID else { return nil }
-        let documents = documentStore.sessions(in: windowID).compactMap { session -> HighlightExporter.DocumentGroups? in
-            guard session.isBlank == false else { return nil }
-            let groups = documentStore.annotationGroups(for: session.id)
-            guard groups.isEmpty == false else { return nil }
-            return (documentTitle: session.title, groups: groups)
-        }
-        return documents.isEmpty ? nil : documents
-    }
-
-    /// Menu validation must remain metadata-only. An unloaded annotation cache is
-    /// treated as potentially containing highlights; the explicit export action
-    /// resolves the exact groups after the user chooses it.
-    private func mayHaveHighlights(_ session: DocumentSession) -> Bool {
-        guard session.isBlank == false else { return false }
-        guard session.isAnnotationCacheLoaded else { return true }
-        return session.annotationCache.groups.isEmpty == false
-    }
-
-    private func promptForHighlightExportFormat() -> HighlightExportFormat? {
-        let alert = NSAlert()
-        alert.messageText = L10n.text("Export Highlights", "导出高亮")
-        alert.informativeText = L10n.text("Choose the output format.", "选择输出格式。")
-        let buttons: [(String, HighlightExportFormat)] = [
-            ("Markdown", .markdown),
-            (L10n.text("Plain Text", "纯文本"), .plainText),
-            ("JSON", .json),
-        ]
-        buttons.forEach { alert.addButton(withTitle: $0.0) }
-        alert.addButton(withTitle: L10n.text("Cancel", "取消"))
-
-        let response = alert.runModal()
-        let index = Int(response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue)
-        guard buttons.indices.contains(index) else { return nil }
-        return buttons[index].1
-    }
-
-    private func contentType(for format: HighlightExportFormat) -> UTType {
-        switch format {
-        case .markdown:
-            return UTType(filenameExtension: "md") ?? .plainText
-        case .plainText:
-            return .plainText
-        case .json:
-            return .json
-        }
-    }
-
-    private func presentAutoSaveErrors(_ errors: [URL: Error]) {
-        let sortedFiles = errors.keys.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        let fileList = sortedFiles.map(\.lastPathComponent).joined(separator: "\n")
-
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = L10n.text("Auto-save failed", "自动保存失败")
-        alert.informativeText = L10n.text("These PDFs still have unsaved highlights:\n\(fileList)", "以下 PDF 仍有未保存的高亮：\n\(fileList)")
-        alert.addButton(withTitle: L10n.text("OK", "好"))
-
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func presentLibraryMessage(title: String, message: String) {
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: L10n.text("OK", "好"))
-
-        if let window = mainWindowController?.window ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
-    }
-
-    private func activeEditableTextResponder() -> NSTextView? {
-        let window = NSApp.keyWindow ?? NSApp.mainWindow
-        guard let textView = window?.firstResponder as? NSTextView,
-              textView.isEditable else { return nil }
-        return textView
-    }
-
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        let controller = mainWindowController
-        let windowID = controller?.windowID
-        let activeSession = windowID.flatMap { documentStore.activeSession(in: $0) }
-        let activePDFSession = activeSession?.isBlank == false ? activeSession : nil
-        let canUseReaderShortcuts = (commandWindowContext != nil || NSApp.keyWindow === controller?.window)
-            && ReaderShortcutsController.shouldHandlePlainShortcut(for: controller?.window?.firstResponder)
-
-        switch menuItem.action {
-        case #selector(newBlankTab(_:)):
-            return true
-        case #selector(newWindow(_:)):
-            return true
-        case #selector(mergeAllWindows(_:)):
-            return mainWindowControllers.count > 1
-        case #selector(moveCurrentPDFToNewWindow(_:)):
-            return activePDFSession != nil
-        case #selector(moveCurrentPDFToExistingWindow(_:)):
-            guard let destinationWindowIDString = menuItem.representedObject as? String,
-                  let destinationWindowID = UUID(uuidString: destinationWindowIDString),
-                  let sourceWindowID = windowID else { return false }
-            return activePDFSession != nil &&
-                destinationWindowID != sourceWindowID &&
-                documentStore.windowIDs().contains(destinationWindowID)
-        case #selector(refreshLibraryIndex(_:)), #selector(showLibraryPalette(_:)):
-            return appConfiguration.library.folderURLs.isEmpty == false
-        case #selector(openLibrarySettings(_:)), #selector(openShortcutSettings(_:)):
-            return true
-        case #selector(applyAnnotationCommand(_:)), #selector(addOrEditComment(_:)):
-            return activePDFSession != nil
-        case #selector(exitHighlightMode(_:)):
-            menuItem.state = controller?.isAnnotationModeEnabled == true ? .on : .off
-            return controller?.isAnnotationModeEnabled == true
-        case #selector(toggleNightMode(_:)):
-            menuItem.state = controller?.isNightModeEnabled == true ? .on : .off
-            return activePDFSession != nil
-        case #selector(toggleReadingFocusModeAction(_:)):
-            menuItem.state = controller?.isReadingFocusModeEnabled == true ? .on : .off
-            return activePDFSession != nil
-        case #selector(toggleGlobalHorizontalPanLockAction(_:)):
-            menuItem.state = appConfiguration.reader.globalHorizontalPanLock ? .on : .off
-            return true
-        case #selector(toggleSeamlessPagesAction(_:)):
-            menuItem.state = appConfiguration.reader.seamlessPages ? .on : .off
-            return true
-        case #selector(toggleHorizontalPanLockAction(_:)):
-            menuItem.state = !appConfiguration.reader.globalHorizontalPanLock
-                && controller?.isHorizontalPanLocked == true ? .on : .off
-            return activePDFSession.map { $0.displayMode.usesBookLayout == false } == true
-        case #selector(showReadingFocusControlsAction(_:)):
-            return activePDFSession != nil
-        case #selector(saveAnnotations(_:)):
-            return activePDFSession?.isDirty == true
-        case #selector(shareDocument(_:)), #selector(exportCleanCopy(_:)):
-            return activePDFSession != nil
-        case #selector(printDocument(_:)):
-            guard controller?.window?.attachedSheet == nil,
-                  let session = activePDFSession,
-                  let document = documentStore.loadedPDFDocument(for: session.id) else { return false }
-            return document.isLocked == false && document.allowsPrinting && document.pageCount > 0
-        case #selector(exportHighlights(_:)), #selector(copyHighlightsMarkdown(_:)):
-            return activePDFSession.map(mayHaveHighlights) == true
-        case #selector(exportAllOpenHighlights(_:)):
-            guard let windowID else { return false }
-            return documentStore.sessions(in: windowID).contains(where: mayHaveHighlights)
-        case #selector(removeHighlightUnderCursorAction(_:)):
-            return activePDFSession != nil
-        case #selector(undoLastHighlightAction(_:)):
-            guard activeEditableTextResponder() == nil else { return false }
-            return controller?.hasUndoableHighlight == true
-        case #selector(redoLastHighlightAction(_:)):
-            guard activeEditableTextResponder() == nil else { return false }
-            return controller?.hasRedoableHighlight == true
-        case #selector(setHighlightColorPink(_:)):
-            menuItem.state = controller?.currentHighlightColor == .pink ? .on : .off
-            return controller != nil
-        case #selector(setHighlightColorYellow(_:)):
-            menuItem.state = controller?.currentHighlightColor == .yellow ? .on : .off
-            return controller != nil
-        case #selector(setHighlightColorGreen(_:)):
-            menuItem.state = controller?.currentHighlightColor == .green ? .on : .off
-            return controller != nil
-        case #selector(findInCurrentDocument(_:)), #selector(findInAllOpenDocuments(_:)):
-            return activePDFSession != nil
-        case #selector(showRecentFilesPalette(_:)):
-            return documentStore.recentDocumentURLs.isEmpty == false
-        case #selector(showAllTabs(_:)):
-            return windowID.map { documentStore.recentDocumentEntries(in: $0).isEmpty == false } == true
-        case #selector(translateSelection(_:)):
-            return canUseReaderShortcuts && controller?.selectedReaderText != nil
-        case #selector(showQuickOutline(_:)), #selector(splitCurrentPDFRight(_:)), #selector(splitCurrentPDFDown(_:)):
-            return canUseReaderShortcuts && activePDFSession != nil
-        case #selector(focusPaneLeft(_:)), #selector(focusPaneDown(_:)),
-             #selector(focusPaneUp(_:)), #selector(focusPaneRight(_:)):
-            return canUseReaderShortcuts && controller?.isReaderSplitEnabled == true
-        case #selector(togglePaneZoom(_:)):
-            menuItem.state = windowID.flatMap { documentStore.zoomedPane(in: $0) } != nil ? .on : .off
-            return controller?.isReaderSplitEnabled == true
-        case #selector(toggleContinuousReading(_:)):
-            if let windowID {
-                menuItem.state = documentStore.isContinuousReadingEnabled(in: windowID) ? .on : .off
-                return documentStore.isContinuousReadingEnabled(in: windowID)
-                    || documentStore.selectedSessionIDs(in: windowID).count > 1
-            }
-            return false
-        case #selector(openContainingFolder(_:)), #selector(copyCurrentPDFPath(_:)):
-            return activePDFSession != nil
-        case #selector(copyCurrentPageAsImage(_:)):
-            return currentPageImageSession() != nil
-        case #selector(sendContextToCodex(_:)):
-            let dynamicTitle = controller?.selectedReaderText == nil
-                ? L10n.text("Send Page Image to Codex", "发送页面图片到 Codex")
-                : L10n.text("Send Selection to Codex", "发送选中文字到 Codex")
-            menuItem.title = menuTitle(dynamicTitle, for: .sendContextToCodex)
-            return appConfiguration.integrations.codexEnabled && currentPageImageSession() != nil
-        case #selector(sendCurrentPDFToCodex(_:)):
-            return appConfiguration.integrations.codexEnabled && currentPublicPDFSession() != nil
-        case #selector(findNextMatchAction(_:)), #selector(findPreviousMatchAction(_:)):
-            return controller?.isFindBarVisible == true
-        case #selector(useSidebarTabs(_:)):
-            menuItem.state = windowID.map { documentStore.tabPresentationMode(in: $0) == .verticalSidebar } == true ? .on : .off
-            return controller != nil
-        case #selector(useTitlebarTabs(_:)):
-            menuItem.state = windowID.map { documentStore.tabPresentationMode(in: $0) == .horizontalTitlebar } == true ? .on : .off
-            return controller != nil
-        case #selector(toggleLeftSidebar(_:)):
-            menuItem.state = windowID.map { documentStore.isLeftSidebarVisible(in: $0) } == true ? .on : .off
-            return windowID.map { documentStore.tabPresentationMode(in: $0) == .verticalSidebar } == true
-        case #selector(toggleRightSidebar(_:)):
-            menuItem.state = windowID.map { documentStore.isRightSidebarVisible(in: $0) } == true ? .on : .off
-            return controller != nil
-        case #selector(closeCurrentTab(_:)):
-            if controller?.isReaderSplitEnabled == true {
-                menuItem.title = menuTitle(L10n.text("Close Focused Pane", "关闭当前阅读区"), for: .closeCurrentTab)
-            } else if let windowID,
-               documentStore.selectedSessionIDs(in: windowID).count > 1 {
-                menuItem.title = menuTitle(L10n.text("Close Selected Tabs", "关闭选中标签页"), for: .closeCurrentTab)
-            } else {
-                menuItem.title = menuTitle(L10n.text("Close Current Tab", "关闭当前标签页"), for: .closeCurrentTab)
-            }
-            return controller != nil
-        case #selector(closeCurrentWindow(_:)):
-            return NSApp.keyWindow != nil || controller != nil
-        case #selector(activatePreviousTab(_:)), #selector(activateNextTab(_:)):
-            return windowID.map { documentStore.sessionCount(in: $0) > 1 } == true
-        case #selector(fitReaderToWidth(_:)):
-            menuItem.state = activePDFSession?.scaleMode == .fitWidth ? .on : .off
-            return activePDFSession != nil
-        case #selector(fitReaderToHeight(_:)):
-            menuItem.state = activePDFSession?.scaleMode == .fitHeight ? .on : .off
-            return activePDFSession != nil
-        case #selector(toggleDisplayModeContinuity(_:)):
-            return activePDFSession != nil
-        case #selector(fitReaderToTextWidth(_:)):
-            menuItem.state = activePDFSession?.scaleMode == .fitTextWidth ? .on : .off
-            return activePDFSession != nil
-        case #selector(zoomInReader(_:)), #selector(zoomOutReader(_:)):
-            return activePDFSession != nil
-        case #selector(goToNextPageAction(_:)),
-             #selector(goToPreviousPageAction(_:)),
-             #selector(scrollHalfPageDownAction(_:)),
-             #selector(scrollHalfPageUpAction(_:)):
-            return activePDFSession != nil
-        case #selector(goToFirstPageAction(_:)), #selector(goToLastPageAction(_:)):
-            return activePDFSession != nil && (controller?.currentPageCount ?? 0) > 0
-        case #selector(navigateBackAction(_:)):
-            return controller?.canGoBack == true
-        case #selector(navigateForwardAction(_:)):
-            return controller?.canGoForward == true
-        case #selector(showGotoPageDialog(_:)):
-            return activePDFSession != nil && (controller?.currentPageCount ?? 0) > 0
-        case #selector(reopenLastClosed(_:)):
-            return windowID.map { documentStore.recentlyClosedURLs(in: $0).isEmpty == false } == true
-        case #selector(toggleAllPagesOverview(_:)):
-            menuItem.state = controller?.isAllPagesOverviewActive == true ? .on : .off
-            return activePDFSession != nil
-        case #selector(toggleDemoModeAction(_:)):
-            menuItem.state = controller?.isDemoModeEnabled == true ? .on : .off
-            return activePDFSession != nil
-        case #selector(toggleImmersiveModeAction(_:)):
-            menuItem.state = controller?.isImmersiveModeEnabled == true ? .on : .off
-            return activePDFSession != nil
-        case #selector(toggleReaderSplitAction(_:)):
-            menuItem.state = controller?.isReaderSplitEnabled == true ? .on : .off
-            return activePDFSession != nil
-        case #selector(toggleRightSidebarModeAction(_:)):
-            return windowID.map { documentStore.isRightSidebarVisible(in: $0) } == true
-        case #selector(useSinglePage(_:)):
-            menuItem.state = activePDFSession?.displayMode == .singlePage ? .on : .off
-            return activePDFSession != nil
-        case #selector(useSinglePageContinuous(_:)):
-            menuItem.state = activePDFSession?.displayMode == .singlePageContinuous ? .on : .off
-            return activePDFSession != nil
-        case #selector(useTwoUp(_:)):
-            menuItem.state = activePDFSession?.displayMode == .twoUp ? .on : .off
-            return activePDFSession != nil
-        case #selector(useTwoUpContinuous(_:)):
-            menuItem.state = activePDFSession?.displayMode == .twoUpContinuous ? .on : .off
-            return activePDFSession != nil
-        case #selector(useBook(_:)):
-            menuItem.state = activePDFSession?.displayMode == .book ? .on : .off
-            return activePDFSession != nil
-        case #selector(useBookContinuous(_:)):
-            menuItem.state = activePDFSession?.displayMode == .bookContinuous ? .on : .off
-            return activePDFSession != nil
-        default:
-            return true
-        }
-    }
 }
-
-#if DEBUG
-extension AppDelegate {
-    func installMenuForTesting(
-        documentStore: DocumentStore, controllers: [MainWindowController],
-        configStore: AppConfigurationStore? = nil
-    ) {
-        self.documentStore = documentStore
-        self.configStore = configStore
-        appConfiguration = documentStore.appConfiguration
-        mainWindowControllers = Dictionary(uniqueKeysWithValues: controllers.map { ($0.windowID, $0) })
-        installMainMenu()
-        observeMenuStateChanges()
-    }
-}
-#endif

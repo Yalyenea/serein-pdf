@@ -243,8 +243,9 @@ final class ReadingFocusOverlayViewTests: XCTestCase {
         container.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(container.subviews.last === container.areaSelectionOverlay)
+        XCTAssertTrue(container.pageCounterView.isDescendant(of: container.statusBar))
         XCTAssertLessThan(
-            container.subviews.firstIndex(of: container.pageCounterView)!,
+            container.subviews.firstIndex(of: container.statusBar)!,
             container.subviews.firstIndex(of: container.areaSelectionOverlay)!
         )
         XCTAssertEqual(container.areaSelectionOverlay.frame, container.bounds)

@@ -358,7 +358,10 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 ```text
 App/                                      # AppKit 入口、窗口与设置/启动器
   AppMain.swift                           # @main 入口,构造 NSApplication 与 AppDelegate 并 run
-  AppDelegate.swift                       # 应用委托:菜单、窗口生命周期、配置加载、自动保存驱动
+  AppDelegate.swift                       # 应用委托:窗口生命周期、配置加载、自动保存与动作路由
+  AppDelegate+Menus.swift                 # 主菜单构建、快捷键同步与菜单项校验
+  AppDelegate+Palettes.swift              # 命令面板、最近文件、PDF 库与标签切换面板编排
+  AppDelegate+ExportAndShare.swift        # 打印、分享、纯净副本、高亮导出、Codex 与外部打开
   AppUpdateCoordinator.swift              # GitHub 更新:启动检查、菜单、下载进度、安装重启
   MainWindowController.swift              # 主窗口控制器:工具栏、titlebar tabs 宿主、demo/immersive 模式
   ReaderShortcutWindow.swift              # 自定义 NSWindow,拦截 keyDown 分发 reader 快捷键
@@ -388,7 +391,10 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   CleanPDFService.swift                   # 生成保留 Link / Widget、移除可见用户批注的 PDF 副本
   PDFPageImageService.swift               # 当前页与框选区域栅格化、原生剪贴板写入
   PDFEmbeddedImageService.swift           # 按页解析嵌入图片、变换与裁剪，按需生成复制图像
-  DocumentStore.swift                     # 多文档 + 多窗口中枢:sessions / windows / 命令入口
+  DocumentStore.swift                     # 多文档 + 多窗口中枢:状态、缓存、搜索、缩放与阅读位
+  DocumentStore+WindowsAndTabs.swift      # 多窗口增删合并、标签管理、连续阅读与嵌套分屏
+  DocumentStore+Annotations.swift         # 批注缓存、撤销/重做、dirty 跟踪与自动保存任务
+  DocumentStore+Persistence.swift         # 状态恢复、延迟合并快照落盘与错误定义
   DocumentStorePersistence.swift          # UserDefaults 编解码窗口、阅读状态与完整分屏布局
   DocumentSession.swift                   # 单文档会话:页码、缩放、显示模式、dirty、undo 栈等
   PDFFileMonitor.swift                    # 已打开 PDF 的外部改写监听与文件快照
@@ -419,7 +425,11 @@ UI/CenterReader/                          # 中栏阅读区
   ReaderSplitHostView.swift               # 局部分隔比例、最小尺寸与方向邻区几何
   ReaderPageCounterView.swift             # 各区实际页序 / 双页范围与就地输入跳页
   FloatingOutlineViewController.swift     # 右栏隐藏时的 Notion 式目录 rail + hover / 高度拖拽 overlay
-  ReaderViewController.swift              # 单 Reader:PDFView、find bar、高亮、全览 grid 等交互
+  ReaderViewController.swift              # 单 Reader 生命周期、刷新、查找条与批注入口
+  ReaderPDFView.swift                     # ReaderPDFView、PDFReaderClipView、空态字标与拖放视图
+  ReaderViewController+NavigationAndHistory.swift # 翻页、跳转、跨会话导航历史与内链路由
+  ReaderViewController+ScaleAndViewport.swift # 缩放适配、侧栏过渡预览、视口锚点与私图几何
+  ReaderViewController+OverviewAndInput.swift # 全览网格、触控板翻页/缩放改写与水平锁定
   OverviewGridView.swift                  # 全览页网格视图
   ReaderReferencePreviewController.swift  # 可固定 / 调整大小的连续内链预览、独立历史与当前位置分屏
   ReferenceLinkDestination.swift          # 内链目标解析与跳转结果

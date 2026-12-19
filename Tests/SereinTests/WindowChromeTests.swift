@@ -245,7 +245,9 @@ struct WindowChromeTests {
     @Test
     func nativeTitlebarHandlesTitlebarDragWithoutStealingPDFContent() throws {
         _ = NSApplication.shared
-        let controller = MainWindowController(documentStore: makeIsolatedDocumentStore())
+        let store = makeIsolatedDocumentStore()
+        _ = store.newBlankTab()
+        let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
         let window = try #require(controller.window as? ReaderShortcutWindow)
         let contentView = try #require(window.contentView)
@@ -1830,7 +1832,7 @@ struct WindowChromeTests {
         let live = try #require(splitController.readerViewController.testingCurrentReadingPosition)
         #expect(live.pageIndex == 1)
 
-        splitController.navigateBack()
+        splitController.readerWorkspaceViewController.navigateBack()
         flushLayout(controller.window)
         #expect(store.activeSession?.lastReadPosition == origin)
         #expect(splitController.readerViewController.testingCurrentReadingPosition?.pageIndex == origin.pageIndex)

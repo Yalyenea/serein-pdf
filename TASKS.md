@@ -22,7 +22,7 @@
 | M13.1 网站后续完善 | 待办 |
 | 多主题预设与自定义背景 | ✅ · 17 浅色 / 28 深色；见 CHANGELOG |
 | REVIEW 5.1 近期债 | ✅ |
-| REVIEW 5.2 中期重构 | 进行中（S2 / S3 已部分拆分） |
+| REVIEW 5.2 中期重构 | ✅（S1 / S2 / S3 / C1 / P1 / H2 已收口） |
 | 阅读跳转 / CI 侧栏 layout | ✅（已合 main） |
 | 阅读功能 71–83 | 已确认范围 ✅；72 暂缓，81 沿用现有能力；见 [完成记录](docs/archive/reader-workspaces-71-83-20260922.md) |
 
@@ -32,10 +32,10 @@
 
 ### 3.1 中期重构（REVIEW 5.2）
 
-- [ ] S1 拆 `AppDelegate`
-- [ ] S3 继续拆 `ReaderViewController` 的 scale / viewport / overview（annotation interaction 已提取）
-- [ ] S2 继续拆 `DocumentStore` 的 tab / annotation / persistence（search snapshot 与 P4 已收口）
-- [ ] C1 根治：config schema 表驱动
+- [x] S1 拆 `AppDelegate`
+- [x] S3 拆 `ReaderViewController`（PDFView / navigation & history / scale & viewport / overview & input）
+- [x] S2 拆 `DocumentStore`（windows & tabs / annotations / persistence）
+- [x] C1 根治：`[shortcuts]` 由 `ShortcutCommand.allCases` 单源驱动
 
 ### 3.2 产品候选（REVIEW 5.3）
 

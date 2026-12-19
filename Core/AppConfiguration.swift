@@ -666,162 +666,25 @@ enum AppConfigurationError: LocalizedError {
 }
 
 struct AppConfigurationFile {
-    static let defaultContents = """
-# Serein configuration
-# Location: ~/Library/Application Support/Serein/config.toml
-
-[appearance]
-language = "automatic"
-mode = "system"
-light_theme = "normal"
-dark_theme = "rose_pine_moon"
-light_page_background = ""
-light_window_background = ""
-dark_page_background = ""
-dark_window_background = ""
-
-[reader]
-default_display_mode = "single_page_continuous"
-fit_width_on_open = false
-show_page_counter = true
-seamless_pages = false
-scroll_speed = 1.0
-global_horizontal_pan_lock = false
-auto_lock_after_fit_text_width = false
-reading_focus_width = "page"
-reading_focus_custom_width = 0.72
-reading_focus_height = 96
-
-[annotations]
-auto_save = "after_10_minutes"
-
-[layout]
-pane_style = "compact"
-glass_enabled = false
-left_sidebar_width = 220
-left_sidebar_min_width = 180
-left_sidebar_max_width = 520
-right_sidebar_width = 320
-right_sidebar_min_width = 120
-right_sidebar_max_width = 720
-floating_outline_height = 360
-
-[library]
-folders = []
-
-[access]
-roots = ["/Users"]
-root_bookmarks = []
-
-[updates]
-auto_check = true
-# Required for private GitHub repos. classic PAT with repo scope, or fine-grained: Contents read + metadata.
-github_token = ""
-
-[integrations]
-codex_enabled = true
-
-[shortcuts]
-highlight_selection = "a"
-underline_selection = "u"
-strikethrough_selection = "s"
-add_comment = "m"
-translate_selection = "t"
-exit_highlight_mode = "escape"
-toggle_night_mode = "i"
-toggle_reading_focus = "f"
-adjust_reading_focus = "option+f"
-toggle_horizontal_pan_lock = "l"
-toggle_global_horizontal_pan_lock = "shift+l"
-toggle_seamless_pages = "command+option+p"
-# Cmd+K, Cmd+T is a built-in chord.
-switch_current_theme = "none"
-# Cmd+K, Cmd+O is a built-in chord.
-open_library_pdf = "none"
-# Cmd+K, Cmd+R is a built-in chord.
-refresh_library_index = "none"
-# Cmd+K, Cmd+L is a built-in chord.
-open_library_settings = "none"
-# Cmd+K, Cmd+S is a built-in chord.
-open_shortcut_settings = "none"
-save_annotations = "command+s"
-# Cmd+K, Cmd+E is a built-in chord.
-share_document = "none"
-print_document = "command+p"
-export_clean_copy = "none"
-copy_highlights_markdown = "command+shift+e"
-copy_current_pdf_path = "command+shift+c"
-copy_current_page_as_image = "command+option+c"
-send_context_to_codex = "command+control+c"
-send_current_pdf_to_codex = "command+control+shift+c"
-remove_highlight = "d"
-highlight_color_pink = "command+shift+p"
-highlight_color_yellow = "command+shift+y"
-highlight_color_green = "command+control+g"
-toggle_left_sidebar = "command+b"
-toggle_right_sidebar = "command+option+b"
-use_sidebar_tabs = "command+shift+1"
-use_titlebar_tabs = "command+shift+2"
-close_current_tab = "command+w"
-close_current_window = "command+shift+w"
-previous_tab = "command+shift+["
-next_tab = "command+shift+]"
-show_all_tabs = "control+tab"
-toggle_continuous_reading = "none"
-fit_height = "command+9"
-fit_width = "command+0"
-fit_text_width = "command+option+0"
-zoom_in = "command+="
-zoom_out = "command+-"
-single_page = "command+1"
-single_page_continuous = "command+2"
-two_up = "command+3"
-two_up_continuous = "command+4"
-book = "none"
-book_continuous = "none"
-toggle_display_mode_continuity = "c"
-page_down = "j"
-page_up = "k"
-half_page_down = "control+d"
-half_page_up = "control+u"
-go_to_first_page = "g"
-go_to_last_page = "shift+g"
-navigate_back = "command+["
-navigate_forward = "command+]"
-find_all_open = "command+shift+f"
-find_next_match = "command+g"
-find_previous_match = "command+shift+g"
-goto_page = "command+option+g"
-quick_outline = "o"
-show_recent_files_palette = "command+shift+space"
-palette_split_right = "option+return"
-palette_split_down = "shift+option+return"
-open_containing_folder = "command+r"
-reopen_last_closed = "command+shift+t"
-new_blank_tab = "command+option+t"
-new_window = "command+shift+n"
-# Cmd+K, Cmd+M is a built-in chord.
-merge_all_windows = "none"
-# Cmd+K, Cmd+N is a built-in chord.
-move_current_pdf_to_new_window = "none"
-toggle_all_pages_overview = "command+shift+o"
-toggle_demo_mode = "command+l"
-toggle_immersive_mode = "command+control+l"
-toggle_reader_split = "command+control+\\"
-split_current_pdf_right = "b"
-split_current_pdf_down = "shift+b"
-focus_pane_left = "control+h"
-focus_pane_down = "control+j"
-focus_pane_up = "control+k"
-focus_pane_right = "control+l"
-toggle_pane_zoom = "command+t"
-toggle_right_sidebar_mode = "command+shift+l"
-undo_last_highlight = "command+z"
-redo_last_highlight = "command+shift+z"
-"""
+    static let defaultContents: String = render(.default, includeComments: true)
 
     static func render(_ configuration: AppConfiguration) -> String {
-        """
+        render(configuration, includeComments: false)
+    }
+
+    private static func render(_ configuration: AppConfiguration, includeComments: Bool) -> String {
+        let tokenComment = includeComments
+            ? "# Required for private GitHub repos. classic PAT with repo scope, or fine-grained: Contents read + metadata.\n"
+            : ""
+        let shortcutLines = ShortcutCommand.allCases.map { command in
+            let assignment = "\(command.rawValue) = \"\(serializedShortcut(command, configuration: configuration))\""
+            if includeComments, let chord = command.builtInChordDisplay {
+                return "# \(chord) is a built-in chord.\n\(assignment)"
+            }
+            return assignment
+        }.joined(separator: "\n")
+
+        return """
 # Serein configuration
 # Location: ~/Library/Application Support/Serein/config.toml
 
@@ -870,100 +733,13 @@ root_bookmarks = \(serializedBookmarkArray(configuration.access.rootBookmarkData
 
 [updates]
 auto_check = \(configuration.updates.autoCheck ? "true" : "false")
-github_token = "\(escapedTOMLString(configuration.updates.githubToken))"
+\(tokenComment)github_token = "\(escapedTOMLString(configuration.updates.githubToken))"
 
 [integrations]
 codex_enabled = \(configuration.integrations.codexEnabled ? "true" : "false")
 
 [shortcuts]
-highlight_selection = "\(serializedShortcut(.highlightSelection, configuration: configuration))"
-underline_selection = "\(serializedShortcut(.underlineSelection, configuration: configuration))"
-strikethrough_selection = "\(serializedShortcut(.strikethroughSelection, configuration: configuration))"
-add_comment = "\(serializedShortcut(.addComment, configuration: configuration))"
-translate_selection = "\(serializedShortcut(.translateSelection, configuration: configuration))"
-exit_highlight_mode = "\(serializedShortcut(.exitHighlightMode, configuration: configuration))"
-toggle_night_mode = "\(serializedShortcut(.toggleNightMode, configuration: configuration))"
-toggle_reading_focus = "\(serializedShortcut(.toggleReadingFocus, configuration: configuration))"
-adjust_reading_focus = "\(serializedShortcut(.adjustReadingFocus, configuration: configuration))"
-toggle_horizontal_pan_lock = "\(serializedShortcut(.toggleHorizontalPanLock, configuration: configuration))"
-toggle_global_horizontal_pan_lock = "\(serializedShortcut(.toggleGlobalHorizontalPanLock, configuration: configuration))"
-toggle_seamless_pages = "\(serializedShortcut(.toggleSeamlessPages, configuration: configuration))"
-switch_current_theme = "\(serializedShortcut(.switchCurrentTheme, configuration: configuration))"
-open_library_pdf = "\(serializedShortcut(.openLibraryPDF, configuration: configuration))"
-refresh_library_index = "\(serializedShortcut(.refreshLibraryIndex, configuration: configuration))"
-open_library_settings = "\(serializedShortcut(.openLibrarySettings, configuration: configuration))"
-open_shortcut_settings = "\(serializedShortcut(.openShortcutSettings, configuration: configuration))"
-save_annotations = "\(serializedShortcut(.saveAnnotations, configuration: configuration))"
-share_document = "\(serializedShortcut(.shareDocument, configuration: configuration))"
-print_document = "\(serializedShortcut(.printDocument, configuration: configuration))"
-export_clean_copy = "\(serializedShortcut(.exportCleanCopy, configuration: configuration))"
-copy_highlights_markdown = "\(serializedShortcut(.copyHighlightsMarkdown, configuration: configuration))"
-copy_current_pdf_path = "\(serializedShortcut(.copyCurrentPDFPath, configuration: configuration))"
-copy_current_page_as_image = "\(serializedShortcut(.copyCurrentPageAsImage, configuration: configuration))"
-send_context_to_codex = "\(serializedShortcut(.sendContextToCodex, configuration: configuration))"
-send_current_pdf_to_codex = "\(serializedShortcut(.sendCurrentPDFToCodex, configuration: configuration))"
-remove_highlight = "\(serializedShortcut(.removeHighlight, configuration: configuration))"
-highlight_color_pink = "\(serializedShortcut(.highlightColorPink, configuration: configuration))"
-highlight_color_yellow = "\(serializedShortcut(.highlightColorYellow, configuration: configuration))"
-highlight_color_green = "\(serializedShortcut(.highlightColorGreen, configuration: configuration))"
-toggle_left_sidebar = "\(serializedShortcut(.toggleLeftSidebar, configuration: configuration))"
-toggle_right_sidebar = "\(serializedShortcut(.toggleRightSidebar, configuration: configuration))"
-use_sidebar_tabs = "\(serializedShortcut(.useSidebarTabs, configuration: configuration))"
-use_titlebar_tabs = "\(serializedShortcut(.useTitlebarTabs, configuration: configuration))"
-close_current_tab = "\(serializedShortcut(.closeCurrentTab, configuration: configuration))"
-close_current_window = "\(serializedShortcut(.closeCurrentWindow, configuration: configuration))"
-previous_tab = "\(serializedShortcut(.previousTab, configuration: configuration))"
-next_tab = "\(serializedShortcut(.nextTab, configuration: configuration))"
-show_all_tabs = "\(serializedShortcut(.showAllTabs, configuration: configuration))"
-toggle_continuous_reading = "\(serializedShortcut(.toggleContinuousReading, configuration: configuration))"
-fit_height = "\(serializedShortcut(.fitHeight, configuration: configuration))"
-fit_width = "\(serializedShortcut(.fitWidth, configuration: configuration))"
-fit_text_width = "\(serializedShortcut(.fitTextWidth, configuration: configuration))"
-zoom_in = "\(serializedShortcut(.zoomIn, configuration: configuration))"
-zoom_out = "\(serializedShortcut(.zoomOut, configuration: configuration))"
-single_page = "\(serializedShortcut(.singlePage, configuration: configuration))"
-single_page_continuous = "\(serializedShortcut(.singlePageContinuous, configuration: configuration))"
-two_up = "\(serializedShortcut(.twoUp, configuration: configuration))"
-two_up_continuous = "\(serializedShortcut(.twoUpContinuous, configuration: configuration))"
-book = "\(serializedShortcut(.book, configuration: configuration))"
-book_continuous = "\(serializedShortcut(.bookContinuous, configuration: configuration))"
-toggle_display_mode_continuity = "\(serializedShortcut(.toggleDisplayModeContinuity, configuration: configuration))"
-page_down = "\(serializedShortcut(.pageDown, configuration: configuration))"
-page_up = "\(serializedShortcut(.pageUp, configuration: configuration))"
-half_page_down = "\(serializedShortcut(.halfPageDown, configuration: configuration))"
-half_page_up = "\(serializedShortcut(.halfPageUp, configuration: configuration))"
-go_to_first_page = "\(serializedShortcut(.goToFirstPage, configuration: configuration))"
-go_to_last_page = "\(serializedShortcut(.goToLastPage, configuration: configuration))"
-navigate_back = "\(serializedShortcut(.navigateBack, configuration: configuration))"
-navigate_forward = "\(serializedShortcut(.navigateForward, configuration: configuration))"
-find_all_open = "\(serializedShortcut(.findAllOpen, configuration: configuration))"
-find_next_match = "\(serializedShortcut(.findNextMatch, configuration: configuration))"
-find_previous_match = "\(serializedShortcut(.findPreviousMatch, configuration: configuration))"
-goto_page = "\(serializedShortcut(.gotoPage, configuration: configuration))"
-quick_outline = "\(serializedShortcut(.quickOutline, configuration: configuration))"
-show_recent_files_palette = "\(serializedShortcut(.showRecentFilesPalette, configuration: configuration))"
-palette_split_right = "\(serializedShortcut(.paletteSplitRight, configuration: configuration))"
-palette_split_down = "\(serializedShortcut(.paletteSplitDown, configuration: configuration))"
-open_containing_folder = "\(serializedShortcut(.openContainingFolder, configuration: configuration))"
-reopen_last_closed = "\(serializedShortcut(.reopenLastClosed, configuration: configuration))"
-new_blank_tab = "\(serializedShortcut(.newBlankTab, configuration: configuration))"
-new_window = "\(serializedShortcut(.newWindow, configuration: configuration))"
-merge_all_windows = "\(serializedShortcut(.mergeAllWindows, configuration: configuration))"
-move_current_pdf_to_new_window = "\(serializedShortcut(.moveCurrentPDFToNewWindow, configuration: configuration))"
-toggle_all_pages_overview = "\(serializedShortcut(.toggleAllPagesOverview, configuration: configuration))"
-toggle_demo_mode = "\(serializedShortcut(.toggleDemoMode, configuration: configuration))"
-toggle_immersive_mode = "\(serializedShortcut(.toggleImmersiveMode, configuration: configuration))"
-toggle_reader_split = "\(serializedShortcut(.toggleReaderSplit, configuration: configuration))"
-split_current_pdf_right = "\(serializedShortcut(.splitCurrentPDFRight, configuration: configuration))"
-split_current_pdf_down = "\(serializedShortcut(.splitCurrentPDFDown, configuration: configuration))"
-focus_pane_left = "\(serializedShortcut(.focusPaneLeft, configuration: configuration))"
-focus_pane_down = "\(serializedShortcut(.focusPaneDown, configuration: configuration))"
-focus_pane_up = "\(serializedShortcut(.focusPaneUp, configuration: configuration))"
-focus_pane_right = "\(serializedShortcut(.focusPaneRight, configuration: configuration))"
-toggle_pane_zoom = "\(serializedShortcut(.togglePaneZoom, configuration: configuration))"
-toggle_right_sidebar_mode = "\(serializedShortcut(.toggleRightSidebarMode, configuration: configuration))"
-undo_last_highlight = "\(serializedShortcut(.undoLastHighlight, configuration: configuration))"
-redo_last_highlight = "\(serializedShortcut(.redoLastHighlight, configuration: configuration))"
+\(shortcutLines)
 """
     }
 
@@ -975,7 +751,7 @@ redo_last_highlight = "\(serializedShortcut(.redoLastHighlight, configuration: c
     }
 
     /// Keys that must appear in an existing config.toml; missing any triggers a re-render self-heal.
-    /// Keep in sync with `defaultContents` and `render` — covered by AppConfigurationTests.
+    /// Shortcut keys are derived from `ShortcutCommand.allCases` so templates, parser, and self-heal stay aligned.
     static let requiredKeys: [String] = [
         "[appearance]",
         "language",
@@ -1019,95 +795,7 @@ redo_last_highlight = "\(serializedShortcut(.redoLastHighlight, configuration: c
         "github_token",
         "[integrations]",
         "codex_enabled",
-        "highlight_selection",
-        "underline_selection",
-        "strikethrough_selection",
-        "add_comment",
-        "translate_selection",
-        "exit_highlight_mode",
-        "toggle_night_mode",
-        "toggle_reading_focus",
-        "adjust_reading_focus",
-        "toggle_horizontal_pan_lock",
-        "toggle_global_horizontal_pan_lock",
-        "toggle_seamless_pages",
-        "switch_current_theme",
-        "open_library_pdf",
-        "refresh_library_index",
-        "open_library_settings",
-        "open_shortcut_settings",
-        "save_annotations",
-        "share_document",
-        "print_document",
-        "export_clean_copy",
-        "copy_highlights_markdown",
-        "copy_current_pdf_path",
-        "copy_current_page_as_image",
-        "send_context_to_codex",
-        "send_current_pdf_to_codex",
-        "remove_highlight",
-        "highlight_color_pink",
-        "highlight_color_yellow",
-        "highlight_color_green",
-        "toggle_left_sidebar",
-        "toggle_right_sidebar",
-        "use_sidebar_tabs",
-        "use_titlebar_tabs",
-        "close_current_tab",
-        "close_current_window",
-        "previous_tab",
-        "next_tab",
-        "show_all_tabs",
-        "toggle_continuous_reading",
-        "fit_height",
-        "fit_width",
-        "fit_text_width",
-        "single_page",
-        "single_page_continuous",
-        "two_up",
-        "two_up_continuous",
-        "book",
-        "book_continuous",
-        "toggle_display_mode_continuity",
-        "zoom_in",
-        "zoom_out",
-        "page_down",
-        "page_up",
-        "half_page_down",
-        "half_page_up",
-        "go_to_first_page",
-        "go_to_last_page",
-        "navigate_back",
-        "navigate_forward",
-        "find_all_open",
-        "find_next_match",
-        "find_previous_match",
-        "goto_page",
-        "quick_outline",
-        "show_recent_files_palette",
-        "palette_split_right",
-        "palette_split_down",
-        "open_containing_folder",
-        "reopen_last_closed",
-        "new_blank_tab",
-        "new_window",
-        "merge_all_windows",
-        "move_current_pdf_to_new_window",
-        "toggle_all_pages_overview",
-        "toggle_demo_mode",
-        "toggle_immersive_mode",
-        "toggle_reader_split",
-        "split_current_pdf_right",
-        "split_current_pdf_down",
-        "focus_pane_left",
-        "focus_pane_down",
-        "focus_pane_up",
-        "focus_pane_right",
-        "toggle_pane_zoom",
-        "toggle_right_sidebar_mode",
-        "undo_last_highlight",
-        "redo_last_highlight",
-    ]
+    ] + ShortcutCommand.allCases.map(\.rawValue)
 
     private static func serializedDecimal(_ value: CGFloat) -> String {
         String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), Double(value))
@@ -1223,52 +911,6 @@ struct AppConfigurationParser {
             configuration.appearance.darkBackground.page = try parseBackground(rawValue)
         case ("appearance", "dark_window_background"):
             configuration.appearance.darkBackground.window = try parseBackground(rawValue)
-        case ("shortcuts", "highlight_selection"):
-            try applyShortcut(rawValue, command: .highlightSelection, to: &configuration)
-        case ("shortcuts", "underline_selection"):
-            try applyShortcut(rawValue, command: .underlineSelection, to: &configuration)
-        case ("shortcuts", "strikethrough_selection"):
-            try applyShortcut(rawValue, command: .strikethroughSelection, to: &configuration)
-        case ("shortcuts", "exit_highlight_mode"):
-            try applyShortcut(rawValue, command: .exitHighlightMode, to: &configuration)
-        case ("shortcuts", "toggle_night_mode"):
-            try applyShortcut(rawValue, command: .toggleNightMode, to: &configuration)
-        case ("shortcuts", "toggle_reading_focus"):
-            try applyShortcut(rawValue, command: .toggleReadingFocus, to: &configuration)
-        case ("shortcuts", "adjust_reading_focus"):
-            try applyShortcut(rawValue, command: .adjustReadingFocus, to: &configuration)
-        case ("shortcuts", "toggle_global_horizontal_pan_lock"):
-            try applyShortcut(rawValue, command: .toggleGlobalHorizontalPanLock, to: &configuration)
-        case ("shortcuts", "toggle_horizontal_pan_lock"):
-            try applyShortcut(rawValue, command: .toggleHorizontalPanLock, to: &configuration)
-        case ("shortcuts", "switch_current_theme"):
-            try applyShortcut(rawValue, command: .switchCurrentTheme, to: &configuration)
-        case ("shortcuts", "open_library_pdf"):
-            try applyShortcut(rawValue, command: .openLibraryPDF, to: &configuration)
-        case ("shortcuts", "refresh_library_index"):
-            try applyShortcut(rawValue, command: .refreshLibraryIndex, to: &configuration)
-        case ("shortcuts", "open_library_settings"):
-            try applyShortcut(rawValue, command: .openLibrarySettings, to: &configuration)
-        case ("shortcuts", "open_shortcut_settings"):
-            try applyShortcut(rawValue, command: .openShortcutSettings, to: &configuration)
-        case ("shortcuts", "save_annotations"):
-            try applyShortcut(rawValue, command: .saveAnnotations, to: &configuration)
-        case ("shortcuts", "share_document"):
-            try applyShortcut(rawValue, command: .shareDocument, to: &configuration)
-        case ("shortcuts", "print_document"):
-            try applyShortcut(rawValue, command: .printDocument, to: &configuration)
-        case ("shortcuts", "export_clean_copy"):
-            try applyShortcut(rawValue, command: .exportCleanCopy, to: &configuration)
-        case ("shortcuts", "copy_highlights_markdown"):
-            try applyShortcut(rawValue, command: .copyHighlightsMarkdown, to: &configuration)
-        case ("shortcuts", "copy_current_pdf_path"):
-            try applyShortcut(rawValue, command: .copyCurrentPDFPath, to: &configuration)
-        case ("shortcuts", "copy_current_page_as_image"):
-            try applyShortcut(rawValue, command: .copyCurrentPageAsImage, to: &configuration)
-        case ("shortcuts", "send_context_to_codex"):
-            try applyShortcut(rawValue, command: .sendContextToCodex, to: &configuration)
-        case ("shortcuts", "send_current_pdf_to_codex"):
-            try applyShortcut(rawValue, command: .sendCurrentPDFToCodex, to: &configuration)
         case ("integrations", "codex_enabled"):
             configuration.integrations.codexEnabled = try parseBool(rawValue)
         case ("reader", "default_display_mode"):
@@ -1292,8 +934,6 @@ struct AppConfigurationParser {
                 throw AppConfigurationError.invalidScrollSpeed(rawValue)
             }
             configuration.reader.scrollSpeed = CGFloat(speed)
-        case ("shortcuts", "toggle_seamless_pages"):
-            try applyShortcut(rawValue, command: .toggleSeamlessPages, to: &configuration)
         case ("reader", "reading_focus_width"):
             let value = parseString(rawValue)
             guard let widthMode = ReadingFocusWidthMode(rawValue: value) else {
@@ -1344,134 +984,12 @@ struct AppConfigurationParser {
             configuration.updates.autoCheck = try parseBool(rawValue)
         case ("updates", "github_token"):
             configuration.updates.githubToken = parseString(rawValue)
-        case ("shortcuts", "remove_highlight"):
-            try applyShortcut(rawValue, command: .removeHighlight, to: &configuration)
-        case ("shortcuts", "add_comment"):
-            try applyShortcut(rawValue, command: .addComment, to: &configuration)
-        case ("shortcuts", "translate_selection"):
-            try applyShortcut(rawValue, command: .translateSelection, to: &configuration)
-        case ("shortcuts", "highlight_color_pink"):
-            try applyShortcut(rawValue, command: .highlightColorPink, to: &configuration)
-        case ("shortcuts", "highlight_color_yellow"):
-            try applyShortcut(rawValue, command: .highlightColorYellow, to: &configuration)
-        case ("shortcuts", "highlight_color_green"):
-            try applyShortcut(rawValue, command: .highlightColorGreen, to: &configuration)
-        case ("shortcuts", "toggle_left_sidebar"):
-            try applyShortcut(rawValue, command: .toggleLeftSidebar, to: &configuration)
-        case ("shortcuts", "toggle_right_sidebar"):
-            try applyShortcut(rawValue, command: .toggleRightSidebar, to: &configuration)
-        case ("shortcuts", "use_sidebar_tabs"):
-            try applyShortcut(rawValue, command: .useSidebarTabs, to: &configuration)
-        case ("shortcuts", "use_titlebar_tabs"):
-            try applyShortcut(rawValue, command: .useTitlebarTabs, to: &configuration)
-        case ("shortcuts", "close_current_tab"):
-            try applyShortcut(rawValue, command: .closeCurrentTab, to: &configuration)
-        case ("shortcuts", "close_current_window"):
-            try applyShortcut(rawValue, command: .closeCurrentWindow, to: &configuration)
-        case ("shortcuts", "previous_tab"):
-            try applyShortcut(rawValue, command: .previousTab, to: &configuration)
-        case ("shortcuts", "next_tab"):
-            try applyShortcut(rawValue, command: .nextTab, to: &configuration)
-        case ("shortcuts", "show_all_tabs"):
-            try applyShortcut(rawValue, command: .showAllTabs, to: &configuration)
-        case ("shortcuts", "toggle_continuous_reading"):
-            try applyShortcut(rawValue, command: .toggleContinuousReading, to: &configuration)
-        case ("shortcuts", "fit_height"):
-            try applyShortcut(rawValue, command: .fitHeight, to: &configuration)
-        case ("shortcuts", "fit_width"):
-            try applyShortcut(rawValue, command: .fitWidth, to: &configuration)
-        case ("shortcuts", "fit_text_width"):
-            try applyShortcut(rawValue, command: .fitTextWidth, to: &configuration)
-        case ("shortcuts", "single_page"):
-            try applyShortcut(rawValue, command: .singlePage, to: &configuration)
-        case ("shortcuts", "single_page_continuous"):
-            try applyShortcut(rawValue, command: .singlePageContinuous, to: &configuration)
-        case ("shortcuts", "two_up"):
-            try applyShortcut(rawValue, command: .twoUp, to: &configuration)
-        case ("shortcuts", "two_up_continuous"):
-            try applyShortcut(rawValue, command: .twoUpContinuous, to: &configuration)
-        case ("shortcuts", "book"):
-            try applyShortcut(rawValue, command: .book, to: &configuration)
-        case ("shortcuts", "book_continuous"):
-            try applyShortcut(rawValue, command: .bookContinuous, to: &configuration)
-        case ("shortcuts", "toggle_display_mode_continuity"):
-            try applyShortcut(rawValue, command: .toggleDisplayModeContinuity, to: &configuration)
-        case ("shortcuts", "zoom_in"):
-            try applyShortcut(rawValue, command: .zoomIn, to: &configuration)
-        case ("shortcuts", "zoom_out"):
-            try applyShortcut(rawValue, command: .zoomOut, to: &configuration)
-        case ("shortcuts", "page_down"):
-            try applyShortcut(rawValue, command: .pageDown, to: &configuration)
-        case ("shortcuts", "page_up"):
-            try applyShortcut(rawValue, command: .pageUp, to: &configuration)
-        case ("shortcuts", "half_page_down"):
-            try applyShortcut(rawValue, command: .halfPageDown, to: &configuration)
-        case ("shortcuts", "half_page_up"):
-            try applyShortcut(rawValue, command: .halfPageUp, to: &configuration)
-        case ("shortcuts", "go_to_first_page"):
-            try applyShortcut(rawValue, command: .goToFirstPage, to: &configuration)
-        case ("shortcuts", "go_to_last_page"):
-            try applyShortcut(rawValue, command: .goToLastPage, to: &configuration)
-        case ("shortcuts", "navigate_back"):
-            try applyShortcut(rawValue, command: .navigateBack, to: &configuration)
-        case ("shortcuts", "navigate_forward"):
-            try applyShortcut(rawValue, command: .navigateForward, to: &configuration)
-        case ("shortcuts", "find_all_open"):
-            try applyShortcut(rawValue, command: .findAllOpen, to: &configuration)
-        case ("shortcuts", "find_next_match"):
-            try applyShortcut(rawValue, command: .findNextMatch, to: &configuration)
-        case ("shortcuts", "find_previous_match"):
-            try applyShortcut(rawValue, command: .findPreviousMatch, to: &configuration)
-        case ("shortcuts", "goto_page"):
-            try applyShortcut(rawValue, command: .gotoPage, to: &configuration)
-        case ("shortcuts", "quick_outline"):
-            try applyShortcut(rawValue, command: .quickOutline, to: &configuration)
-        case ("shortcuts", "show_recent_files_palette"):
-            try applyShortcut(rawValue, command: .showRecentFilesPalette, to: &configuration)
-        case ("shortcuts", "palette_split_right"):
-            try applyShortcut(rawValue, command: .paletteSplitRight, to: &configuration)
-        case ("shortcuts", "palette_split_down"):
-            try applyShortcut(rawValue, command: .paletteSplitDown, to: &configuration)
-        case ("shortcuts", "open_containing_folder"):
-            try applyShortcut(rawValue, command: .openContainingFolder, to: &configuration)
-        case ("shortcuts", "reopen_last_closed"):
-            try applyShortcut(rawValue, command: .reopenLastClosed, to: &configuration)
-        case ("shortcuts", "new_blank_tab"):
-            try applyShortcut(rawValue, command: .newBlankTab, to: &configuration)
-        case ("shortcuts", "new_window"):
-            try applyShortcut(rawValue, command: .newWindow, to: &configuration)
-        case ("shortcuts", "merge_all_windows"):
-            try applyShortcut(rawValue, command: .mergeAllWindows, to: &configuration)
-        case ("shortcuts", "move_current_pdf_to_new_window"):
-            try applyShortcut(rawValue, command: .moveCurrentPDFToNewWindow, to: &configuration)
-        case ("shortcuts", "toggle_all_pages_overview"):
-            try applyShortcut(rawValue, command: .toggleAllPagesOverview, to: &configuration)
-        case ("shortcuts", "toggle_demo_mode"):
-            try applyShortcut(rawValue, command: .toggleDemoMode, to: &configuration)
-        case ("shortcuts", "toggle_immersive_mode"):
-            try applyShortcut(rawValue, command: .toggleImmersiveMode, to: &configuration)
-        case ("shortcuts", "toggle_reader_split"):
-            try applyShortcut(rawValue, command: .toggleReaderSplit, to: &configuration)
-        case ("shortcuts", "split_current_pdf_right"):
-            try applyShortcut(rawValue, command: .splitCurrentPDFRight, to: &configuration)
-        case ("shortcuts", "split_current_pdf_down"):
-            try applyShortcut(rawValue, command: .splitCurrentPDFDown, to: &configuration)
-        case ("shortcuts", "focus_pane_left"):
-            try applyShortcut(rawValue, command: .focusPaneLeft, to: &configuration)
-        case ("shortcuts", "focus_pane_down"):
-            try applyShortcut(rawValue, command: .focusPaneDown, to: &configuration)
-        case ("shortcuts", "focus_pane_up"):
-            try applyShortcut(rawValue, command: .focusPaneUp, to: &configuration)
-        case ("shortcuts", "focus_pane_right"):
-            try applyShortcut(rawValue, command: .focusPaneRight, to: &configuration)
-        case ("shortcuts", "toggle_pane_zoom"):
-            try applyShortcut(rawValue, command: .togglePaneZoom, to: &configuration)
-        case ("shortcuts", "toggle_right_sidebar_mode"), ("shortcuts", "toggle_left_tabs_mode"):
+        case ("shortcuts", "toggle_left_tabs_mode"):
             try applyShortcut(rawValue, command: .toggleRightSidebarMode, to: &configuration)
-        case ("shortcuts", "undo_last_highlight"):
-            try applyShortcut(rawValue, command: .undoLastHighlight, to: &configuration)
-        case ("shortcuts", "redo_last_highlight"):
-            try applyShortcut(rawValue, command: .redoLastHighlight, to: &configuration)
+        case ("shortcuts", let shortcutKey):
+            if let command = ShortcutCommand(rawValue: shortcutKey) {
+                try applyShortcut(rawValue, command: command, to: &configuration)
+            }
         default:
             break
         }

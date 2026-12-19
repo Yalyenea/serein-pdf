@@ -585,68 +585,31 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.representedFilename = state.representedURL?.path ?? ""
     }
 
-    func fitReaderToWidth() {
-        splitViewController.fitToWidth()
+    private var readerWorkspace: ReaderWorkspaceViewController {
+        splitViewController.readerWorkspaceViewController
     }
 
-    func fitReaderToTextWidth() {
-        splitViewController.fitToTextWidth()
-    }
-
-    func fitReaderToHeight() {
-        splitViewController.fitToHeight()
-    }
-
-    func fitReaderToPage() {
-        splitViewController.fitToPage()
-    }
-
-    func zoomIn() {
-        splitViewController.zoomIn()
-    }
-
-    func zoomOut() {
-        splitViewController.zoomOut()
-    }
-
-    func goToNextPage() {
-        splitViewController.goToNextPage()
-    }
-
-    func goToPreviousPage() {
-        splitViewController.goToPreviousPage()
-    }
-
-    func scrollHalfPageDown() {
-        splitViewController.scrollHalfPageDown()
-    }
-
-    func scrollHalfPageUp() {
-        splitViewController.scrollHalfPageUp()
-    }
-
-    func goToFirstPage() {
-        splitViewController.goToFirstPage()
-    }
-
-    func goToLastPage() {
-        splitViewController.goToLastPage()
-    }
-
-    func navigateBack() {
-        splitViewController.navigateBack()
-    }
-
-    func navigateForward() {
-        splitViewController.navigateForward()
-    }
+    func fitReaderToWidth() { readerWorkspace.fitToWidth() }
+    func fitReaderToTextWidth() { readerWorkspace.fitToTextWidth() }
+    func fitReaderToHeight() { readerWorkspace.fitToHeight() }
+    func fitReaderToPage() { readerWorkspace.fitToPage() }
+    func zoomIn() { readerWorkspace.zoomIn() }
+    func zoomOut() { readerWorkspace.zoomOut() }
+    func goToNextPage() { readerWorkspace.goToNextPage() }
+    func goToPreviousPage() { readerWorkspace.goToPreviousPage() }
+    func scrollHalfPageDown() { readerWorkspace.scrollHalfPageDown() }
+    func scrollHalfPageUp() { readerWorkspace.scrollHalfPageUp() }
+    func goToFirstPage() { readerWorkspace.goToFirstPage() }
+    func goToLastPage() { readerWorkspace.goToLastPage() }
+    func navigateBack() { readerWorkspace.navigateBack() }
+    func navigateForward() { readerWorkspace.navigateForward() }
 
     var canGoBack: Bool { splitViewController.readerViewController.canGoBack }
     var canGoForward: Bool { splitViewController.readerViewController.canGoForward }
 
     @discardableResult
     func goToPage(_ pageIndex: Int) -> Bool {
-        splitViewController.goToPage(pageIndex)
+        readerWorkspace.goToPage(pageIndex)
     }
 
     var currentPageCount: Int { splitViewController.readerViewController.currentPageCount }
@@ -1026,7 +989,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func flushPendingReadingPositions() {
-        splitViewController.flushPendingReadingPositions()
+        readerWorkspace.flushPendingReadingPositions()
     }
 
     func prepareForApplicationTermination() -> Bool {
@@ -1118,12 +1081,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @discardableResult
     func triggerAnnotationShortcut(_ type: AnnotationMarkupType) -> Bool {
-        splitViewController.triggerAnnotationShortcut(type)
+        readerWorkspace.triggerAnnotationShortcut(type)
     }
 
     @discardableResult
     func addOrEditComment() -> Bool {
-        splitViewController.addOrEditComment()
+        readerWorkspace.addOrEditComment()
     }
 
     @discardableResult
@@ -1151,23 +1114,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         return false
     }
 
-    func exitHighlightMode() {
-        splitViewController.exitHighlightMode()
-    }
-
-    func setHighlightColor(_ color: HighlightColor) {
-        splitViewController.setHighlightColor(color)
-    }
+    func exitHighlightMode() { readerWorkspace.exitHighlightMode() }
+    func setHighlightColor(_ color: HighlightColor) { readerWorkspace.setHighlightColor(color) }
 
     @discardableResult
-    func removeHighlightUnderCursor() -> Bool {
-        splitViewController.removeHighlightUnderCursor()
-    }
+    func removeHighlightUnderCursor() -> Bool { readerWorkspace.removeHighlightUnderCursor() }
 
     @discardableResult
-    func undoLastHighlight() -> Bool {
-        splitViewController.undoLastHighlight()
-    }
+    func undoLastHighlight() -> Bool { readerWorkspace.undoLastHighlight() }
 
     var hasUndoableHighlight: Bool {
         splitViewController.readerViewController.hasUndoableHighlight
@@ -1177,9 +1131,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         splitViewController.readerViewController.hasRedoableHighlight
     }
 
-    func redoLastHighlight() -> Bool {
-        splitViewController.redoLastHighlight()
-    }
+    func redoLastHighlight() -> Bool { readerWorkspace.redoLastHighlight() }
 
     var currentHighlightColor: HighlightColor {
         splitViewController.readerViewController.currentHighlightColor
@@ -1202,7 +1154,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func saveAnnotations() throws {
-        try splitViewController.saveAnnotations()
+        try readerWorkspace.saveAnnotations()
     }
 
     func showFindBar(scope: SearchScope? = nil) {
@@ -1210,7 +1162,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func hideFindBar() {
-        splitViewController.hideFindBar()
+        readerWorkspace.hideFindBar()
     }
 
     var isFindBarVisible: Bool {

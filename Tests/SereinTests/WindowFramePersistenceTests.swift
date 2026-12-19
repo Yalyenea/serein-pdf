@@ -164,4 +164,18 @@ final class WindowFramePersistenceTests: XCTestCase {
         XCTAssertEqual(restoredWindow.frame.width, savedFrame.width, accuracy: 0.5)
         XCTAssertEqual(restoredWindow.frame.height, savedFrame.height, accuracy: 0.5)
     }
+
+    func testUpdatingSidebarWidthsPersistsWithoutOtherMutations() throws {
+        let persistence = TestInMemoryDocumentStorePersistence()
+        let store = makeIsolatedDocumentStore(persistence: persistence)
+        let windowID = store.defaultWindowID
+
+        store.updateSidebarWidths(left: 264, right: 388, in: windowID)
+
+        let restored = makeIsolatedDocumentStore(persistence: persistence)
+        try restored.restorePersistedState()
+        let widths = restored.sidebarWidths(in: windowID)
+        XCTAssertEqual(widths.left, 264)
+        XCTAssertEqual(widths.right, 388)
+    }
 }

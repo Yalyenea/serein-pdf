@@ -57,9 +57,14 @@ struct PersistedDocumentStoreState: Codable, Equatable, Sendable {
 }
 
 protocol DocumentStorePersistence {
+    var prefersDeferredSnapshotCapture: Bool { get }
     func loadState() throws -> PersistedDocumentStoreState?
     func saveState(_ state: PersistedDocumentStoreState) throws
     func flush() throws
+}
+
+extension DocumentStorePersistence {
+    var prefersDeferredSnapshotCapture: Bool { false }
 }
 
 final class UserDefaultsDocumentStorePersistence: DocumentStorePersistence, @unchecked Sendable {
@@ -70,6 +75,7 @@ final class UserDefaultsDocumentStorePersistence: DocumentStorePersistence, @unc
 
     private let userDefaults: UserDefaults
     private let debounceInterval: TimeInterval
+    var prefersDeferredSnapshotCapture: Bool { debounceInterval > 0 }
     private let lock = NSLock()
     private let persistenceQueue = DispatchQueue(
         label: "local.yfff.Serein.DocumentStorePersistence",

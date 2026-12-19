@@ -1,0 +1,500 @@
+import AppKit
+import PDFKit
+
+enum BookScrollAxis {
+    case undecided
+    case horizontal
+    case vertical
+}
+
+final class SereinWordmarkView: NSView {
+    var textColor: NSColor = .clear {
+        didSet { needsDisplay = true }
+    }
+
+    override var isOpaque: Bool { false }
+
+    override func layout() {
+        super.layout()
+        needsDisplay = true
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let familyFont = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 100), toFamily: "Baskerville")
+        let font = NSFontManager.shared.convert(familyFont, toHaveTrait: .italicFontMask)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
+        let text = "Serein" as NSString
+        let size = text.size(withAttributes: attributes)
+        let scale = min(bounds.width * 0.82 / size.width, bounds.height * 0.65 / size.height)
+        guard scale > 0 else { return }
+
+        NSGraphicsContext.saveGraphicsState()
+        let transform = NSAffineTransform()
+        transform.translateX(
+            by: bounds.midX - size.width * scale / 2,
+            yBy: bounds.midY + bounds.height * 0.04 - size.height * scale / 2
+        )
+        transform.scale(by: scale)
+        transform.concat()
+        text.draw(at: .zero, withAttributes: attributes)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+final class ReaderSurfaceView: NSView {
+    var onOpenURLs: (([URL]) -> Void)?
+    var onAppearanceChanged: (() -> Void)?
+
+    private let dropHighlightView = NSView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        registerForDraggedTypes([.fileURL])
+        configureDropHighlight()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onAppearanceChanged?()
+    }
+
+    override func layout() {
+        super.layout()
+        guard bounds.origin.x.isFinite,
+              bounds.origin.y.isFinite,
+              bounds.width.isFinite,
+              bounds.height.isFinite else {
+            dropHighlightView.frame = .zero
+            return
+        }
+        dropHighlightView.frame = NSRect(
+            x: bounds.minX + 12,
+            y: bounds.minY + 12,
+            width: max(bounds.width - 24, 0),
+            height: max(bounds.height - 24, 0)
+        )
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard draggingContainsOpenableURLs(sender) else { return [] }
+        setDropHighlightVisible(true)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingContainsOpenableURLs(sender) ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        setDropHighlightVisible(false)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        draggingContainsOpenableURLs(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { setDropHighlightVisible(false) }
+        let urls = draggedFileURLs(from: sender)
+        guard urls.isEmpty == false else { return false }
+        onOpenURLs?(urls)
+        return true
+    }
+
+    private func configureDropHighlight() {
+        dropHighlightView.wantsLayer = true
+        dropHighlightView.isHidden = true
+        dropHighlightView.layer?.cornerRadius = 10
+        dropHighlightView.layer?.backgroundColor = NSColor.clear.cgColor
+        dropHighlightView.layer?.borderWidth = 1.5
+        addSubview(dropHighlightView)
+    }
+
+    private func setDropHighlightVisible(_ visible: Bool) {
+        guard dropHighlightView.isHidden == visible else { return }
+        dropHighlightView.isHidden = !visible
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            dropHighlightView.layer?.borderColor = NightModeStyle.secondaryTextColor.withAlphaComponent(0.45).cgColor
+        }
+    }
+
+    private func draggingContainsOpenableURLs(_ sender: NSDraggingInfo) -> Bool {
+        draggedFileURLs(from: sender).isEmpty == false
+    }
+
+    private func draggedFileURLs(from sender: NSDraggingInfo) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true,
+        ]
+        guard let urls = sender.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: options
+        ) as? [URL] else {
+            return []
+        }
+        return urls
+    }
+}
+
+/// Strips horizontal trackpad/mouse-wheel deltas before AppKit applies them.
+enum ScrollWheelHorizontalStripper {
+    static func hasHorizontalComponent(_ event: NSEvent) -> Bool {
+        abs(event.scrollingDeltaX) > 0.001 || abs(event.deltaX) > 0.001
+    }
+
+    static func isHorizontalOnly(_ event: NSEvent) -> Bool {
+        hasHorizontalComponent(event)
+            && abs(event.scrollingDeltaY) < 0.1
+            && abs(event.deltaY) < 0.1
+    }
+
+    static func verticalOnly(from event: NSEvent) -> NSEvent? {
+        guard hasHorizontalComponent(event),
+              let cgEvent = event.cgEvent?.copy() else { return event }
+        // Axis2 is horizontal on macOS scroll-wheel CGEvents.
+        cgEvent.setDoubleValueField(.scrollWheelEventDeltaAxis2, value: 0)
+        cgEvent.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: 0)
+        cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0)
+        return NSEvent(cgEvent: cgEvent)
+    }
+}
+
+/// Constrains scrolling before bounds change, preserving centered page margins.
+final class PDFReaderClipView: NSClipView {
+    // The reader maintains centered margins and scroll limits on the main
+    // thread. Concurrent scrolling can display a different position before
+    // those constraints run, then visibly snap back when bounds synchronize.
+    override class var isCompatibleWithResponsiveScrolling: Bool { false }
+
+    /// When non-nil, every horizontal scroll/bounds change is forced to this X.
+    var forcedOriginX: CGFloat?
+    weak var pdfView: PDFView?
+    var onResize: ((PDFReaderClipView) -> Void)?
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        onResize?(self)
+    }
+
+    override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
+        var bounds = super.constrainBoundsRect(proposedBounds)
+        // AppKit pins origin to documentView.frame.min when content is smaller
+        // than the clip, which cancels centering done via frame.origin. Keep
+        // origin at zero so those frame offsets stay visible as margins.
+        guard let documentView else { return bounds }
+        if documentView.frame.width <= bounds.width + 0.5 {
+            bounds.origin.x = 0
+        }
+        if documentView.frame.height <= bounds.height + 0.5 {
+            bounds.origin.y = 0
+        } else if let paperBounds = paperBounds(), paperBounds.height > bounds.height {
+            bounds.origin.y = min(max(bounds.origin.y, paperBounds.minY), paperBounds.maxY - bounds.height)
+        }
+        if let forcedOriginX {
+            bounds.origin.x = forcedOriginX
+        }
+        return bounds
+    }
+
+    private func paperBounds() -> NSRect? {
+        guard let pdfView, let document = pdfView.document, document.pageCount > 0 else { return nil }
+        let indices: [Int]
+        switch pdfView.displayMode {
+        case .singlePageContinuous:
+            indices = [0, document.pageCount - 1]
+        case .twoUpContinuous:
+            indices = [0, 1, document.pageCount - 2, document.pageCount - 1]
+        case .singlePage:
+            guard let page = pdfView.currentPage else { return nil }
+            indices = [document.index(for: page)]
+        case .twoUp:
+            guard let page = pdfView.currentPage else { return nil }
+            let index = document.index(for: page)
+            let lead = pdfView.displaysAsBook && index > 0 ? (index - 1) / 2 * 2 + 1 : index / 2 * 2
+            indices = pdfView.displaysAsBook && lead == 0 ? [0] : [lead, lead + 1]
+        @unknown default:
+            return nil
+        }
+        // Convert actual paper edges, excluding PDFKit's outer page margins.
+        // Interior page gaps and fully visible, centered pages stay unchanged.
+        return Set(indices).filter { (0..<document.pageCount).contains($0) }.compactMap {
+            document.page(at: $0)
+        }.reduce(nil) { (bounds: NSRect?, page) in
+            let rect = convert(pdfView.convert(page.bounds(for: pdfView.displayBox), from: page), from: pdfView)
+            return bounds.map { $0.union(rect) } ?? rect
+        }
+    }
+
+    override func scroll(to newOrigin: NSPoint) {
+        applyConstrainedOrigin(clampedOrigin(for: newOrigin), proposed: newOrigin) { origin in
+            super.scroll(to: origin)
+        }
+    }
+
+    override func setBoundsOrigin(_ newOrigin: NSPoint) {
+        // PDFKit also sets bounds while rebuilding page geometry. Constrain
+        // scrolling in scroll(to:), without clipping those layout adjustments.
+        let origin = NSPoint(x: forcedOriginX ?? newOrigin.x, y: newOrigin.y)
+        applyConstrainedOrigin(origin, proposed: newOrigin) { origin in
+            super.setBoundsOrigin(origin)
+        }
+    }
+
+    private func clampedOrigin(for origin: NSPoint) -> NSPoint {
+        constrainBoundsRect(NSRect(origin: origin, size: bounds.size)).origin
+    }
+
+    private func applyConstrainedOrigin(
+        _ origin: NSPoint,
+        proposed: NSPoint,
+        apply: (NSPoint) -> Void
+    ) {
+        // Reject boundary overscroll before observers or layer actions can
+        // display it; correcting it in boundsDidChange causes a visible jitter.
+        guard origin != proposed else {
+            apply(origin)
+            return
+        }
+        // PDFKit's scaled page edges can differ by floating-point roundoff.
+        guard abs(origin.x - bounds.origin.x) > 0.000001
+            || abs(origin.y - bounds.origin.y) > 0.000001 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        apply(origin)
+        CATransaction.commit()
+    }
+}
+
+final class ReaderPDFView: PDFView {
+    let commentIcons = CommentIconPlacement()
+    // PDFKit reads its native document getter from the form-filling queue.
+    // Clear our UI cache explicitly without overriding that getter in Swift.
+    func setReaderDocument(_ document: PDFDocument?) {
+        areaSelectionOverlay?.cancel()
+        commentIcons.retainPages([])
+        textSelectionAnchor = nil
+        self.document = document
+    }
+    var onLayoutCompleted: (() -> Void)?
+    var onInternalLinkNavigationRequested: ((PDFDestination) -> Bool)?
+    var onInternalLinkPreviewRequested: ((PDFDestination, NSRect) -> Bool)?
+    var onInternalLinkSplitRequested: ((PDFDestination) -> Bool)?
+    var onAnnotationActivationRequested: ((NSEvent) -> Bool)?
+    var onUserMagnificationRequested: ((NSEvent) -> Void)?
+    var onZoomInRequested: (() -> Void)?
+    var onZoomOutRequested: (() -> Void)?
+    var shouldAllowUserMagnification: (() -> Bool)?
+    var onPointerMoved: ((NSEvent?) -> Void)?
+    var contextMenuProvider: ((NSEvent) -> NSMenu?)?
+    weak var areaSelectionOverlay: ReaderAreaSelectionView?
+
+    private var pointerTrackingArea: NSTrackingArea?
+    private var textSelectionAnchor: (page: PDFPage, point: NSPoint)?
+    nonisolated(unsafe) private var textSelectionMouseMonitor: Any?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let textSelectionMouseMonitor {
+            NSEvent.removeMonitor(textSelectionMouseMonitor)
+            self.textSelectionMouseMonitor = nil
+        }
+        textSelectionAnchor = nil
+        guard window != nil else { return }
+        textSelectionMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            let handled = MainActor.assumeIsolated {
+                guard let self, event.window === self.window,
+                      !self.isHiddenOrHasHiddenAncestor else { return false }
+                let point = self.convert(event.locationInWindow, from: nil)
+                guard self.visibleRect.contains(point),
+                      let hit = self.window?.contentView?.hitTest(event.locationInWindow),
+                      hit === self || hit.isDescendant(of: self) else { return false }
+                return self.handleTextSelectionMouseDown(event)
+            }
+            return handled ? nil : event
+        }
+    }
+
+    deinit {
+        if let textSelectionMouseMonitor {
+            NSEvent.removeMonitor(textSelectionMouseMonitor)
+        }
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        false
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        []
+    }
+
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        nil
+    }
+
+    override func layout() {
+        super.layout()
+        onLayoutCompleted?()
+    }
+
+    override func layoutDocumentView() {
+        super.layoutDocumentView()
+        onLayoutCompleted?()
+    }
+
+    override func layoutSubtreeIfNeeded() {
+        super.layoutSubtreeIfNeeded()
+        onLayoutCompleted?()
+    }
+
+    override func updateTrackingAreas() {
+        if let pointerTrackingArea {
+            removeTrackingArea(pointerTrackingArea)
+        }
+        let trackingArea = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(trackingArea)
+        pointerTrackingArea = trackingArea
+        super.updateTrackingAreas()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        onPointerMoved?(event)
+        super.mouseEntered(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        onPointerMoved?(event)
+        super.mouseMoved(with: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onPointerMoved?(nil)
+        super.mouseExited(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        contextMenuProvider?(event)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let event = NSApp.currentEvent,
+           event.type != .leftMouseDown, event.type != .rightMouseDown {
+            return super.hitTest(point)
+        }
+        let localPoint = convert(point, from: superview)
+        if let event = NSApp.currentEvent,
+           event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)),
+           bounds.contains(localPoint) { return self }
+        if bounds.contains(localPoint), managedAnnotation(at: localPoint) != nil {
+            return self
+        }
+        return super.hitTest(point)
+    }
+
+    private func managedAnnotation(at point: NSPoint) -> PDFAnnotation? {
+        guard let page = page(for: point, nearest: false) else { return nil }
+        let pagePoint = convert(point, to: page)
+        return commentIcons.annotation(at: pagePoint, on: page)
+            ?? HighlightService.highlightAnnotation(at: pagePoint, on: page)
+    }
+
+    private func handleTextSelectionMouseDown(_ event: NSEvent) -> Bool {
+        guard !event.modifierFlags.contains(.control) else { return false }
+        let point = convert(event.locationInWindow, from: nil)
+        let endpoint = textEndpoint(at: point)
+        if event.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift,
+           let anchor = textSelectionAnchor, let endpoint,
+           let document, anchor.page.document === document {
+            let forward = document.index(for: anchor.page) <= document.index(for: endpoint.page)
+            let start = forward ? anchor : endpoint
+            let end = forward ? endpoint : anchor
+            if let selection = document.selection(from: start.page, at: start.point,
+                                                  to: end.page, at: end.point) {
+                window?.makeFirstResponder(self)
+                setCurrentSelection(selection, animate: false)
+                return true
+            }
+        }
+        textSelectionAnchor = internalLink(at: event) == nil && managedAnnotation(at: point) == nil ? endpoint : nil
+        return false
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) {
+            rightMouseDown(with: event)
+            return
+        }
+        if let link = internalLink(at: event) {
+            if event.modifierFlags.contains(.command) {
+                _ = onInternalLinkNavigationRequested?(link.destination)
+            } else if event.modifierFlags.contains(.option) {
+                _ = onInternalLinkSplitRequested?(link.destination)
+            } else if onInternalLinkPreviewRequested?(link.destination, link.rect) != true {
+                _ = onInternalLinkNavigationRequested?(link.destination)
+            }
+            return
+        }
+        if onAnnotationActivationRequested?(event) == true {
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if let menu = menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: self) }
+    }
+
+    private func textEndpoint(at point: NSPoint) -> (page: PDFPage, point: NSPoint)? {
+        guard let page = page(for: point, nearest: false) else { return nil }
+        // PDFKit resolves insertion points in whitespace as well as inside glyphs.
+        return (page, convert(point, to: page))
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard allowsUserMagnification else { return }
+        onUserMagnificationRequested?(event)
+    }
+
+    override func smartMagnify(with event: NSEvent) {
+        guard allowsUserMagnification else { return }
+        onUserMagnificationRequested?(event)
+        super.smartMagnify(with: event)
+    }
+
+    override func zoomIn(_ sender: Any?) {
+        onZoomInRequested?()
+    }
+
+    override func zoomOut(_ sender: Any?) {
+        onZoomOutRequested?()
+    }
+
+    private var allowsUserMagnification: Bool {
+        shouldAllowUserMagnification?() ?? true
+    }
+
+    private func internalLink(at event: NSEvent) -> (destination: PDFDestination, rect: NSRect)? {
+        let pointInView = convert(event.locationInWindow, from: nil)
+        guard let page = page(for: pointInView, nearest: false) else { return nil }
+        let pointOnPage = convert(pointInView, to: page)
+        guard let annotation = page.annotations.first(where: {
+            $0.type == "Link" && $0.bounds.contains(pointOnPage)
+        }), let destination = ReferenceLinkDestination.resolve(annotation),
+              let targetPage = destination.page,
+              targetPage.document === document else { return nil }
+        return (destination, convert(annotation.bounds, from: page))
+    }
+}
+

@@ -50,7 +50,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Move the clicked PDF to a new or existing window from either tab layout. Preserve its reading position and bring the destination window forward. Blank tabs have no move action.
 
 ### Windows and sessions
-- Remember each window's size and position across launches, clamping restored frames onto available screens when a display disconnects. Fit first-launch windows comfortably inside laptop displays, cascade new windows from the source window's frame, and preserve normal geometry across full-screen and presentation modes.
+- Remember each window's size and position across launches, clamping restored frames onto available screens when a display disconnects. Fit first-launch windows comfortably inside laptop displays, cascade new windows from the source window's frame, persist resized sidebar widths immediately, and preserve normal geometry across full-screen and presentation modes.
 - Use separate windows to organize tabs and split layouts. Removed Spaces, the Recent Windows list, and their shortcuts. Use `Shift+Cmd+Space` for recent documents or `Shift+Cmd+T` to reopen a closed tab.
 - **Session reset on upgrade.** The new window format starts with an empty window. Previous tabs, Spaces and split layouts are not imported. Recent documents and per-PDF reading positions remain available. Subsequent launches restore windows left open at quit.
 - Show only the Serein wordmark in an empty window. Restore the preferred layout when a tab opens. Hide redundant prompts in empty sidebars.
@@ -59,6 +59,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Add New Window and Open… to the Dock menu, alongside the recent documents macOS lists there.
 
 ### Development
+- Deduplicate sidebar/titlebar tab interaction (`TabListSupport`), palette positioning, outline viewport parsing, and `PersistedReadingState`; drive `[shortcuts]` templates, required keys, and TOML parsing from `ShortcutCommand.allCases`; coalesce production workspace snapshots before persisting; split `AppDelegate`, `DocumentStore`, and `ReaderViewController` into domain extensions; drop redundant `SplitViewController` pass-throughs; and prevent stale queued scroll samples from overwriting newer store-applied zoom scales.
 - Remove legacy compatibility code: shortcut migrations, pre-v2 session formats, the dictionary-only reading-state format, old split-view autosave cleanup, and the unused `layout.sidebar_opacity` setting. Window sessions use schema version 3. Reading records without `isHorizontalPanLocked` still load as unlocked.
 - Merge the sidebar and titlebar tab views into one `DocumentTabItemView`, and share one panel, row, and key-forwarding table across the palettes. Replace `activate(ignoringOtherApps:)` and `lockFocus` in app code; keep the forced activation in one test helper because test processes cannot become frontmost cooperatively.
 - Validation (2026-11-08): `swift build` reports no warnings. XCTest ran 720 tests with one skip; `testSwitchingToSplitSpaceDuringSidebarAnimationPreservesBothDocuments` fails on floating-point equality. Swift Testing ran 254 tests; `openingOutlinePreservesManualVisibleWidthAndHiddenTabs` and `textFitTracksSidebarsAndRetainsReadingHeight` fail. All three fail identically on the previous `main`.
