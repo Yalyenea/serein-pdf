@@ -71,6 +71,7 @@ final class VerticalTabsViewController: NSViewController {
     let documentStore: DocumentStore
     let windowID: UUID
     var onCloseSessionRequested: ((UUID) -> Void)?
+    var onChooseSplitDocument: ((UUID) -> Bool)?
     var onAlternateSessionActivationRequested: ((UUID) -> Void)?
     var onRevealInFinderRequested: ((UUID) -> Void)?
     var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
@@ -354,6 +355,7 @@ final class VerticalTabsViewController: NSViewController {
                     isContinuousReadingLeader: continuousLeaderID == session.id
                 )
             }
+            itemView.setPaneNumbers(fingerprint.paneNumbers[session.id] ?? [], focused: fingerprint.focusedNumber)
             itemView.usesGlassSelection = usesWindowMaterial
             itemView.translatesAutoresizingMaskIntoConstraints = false
             listStackView.addArrangedSubview(itemView)
@@ -380,6 +382,7 @@ final class VerticalTabsViewController: NSViewController {
             documentStore.selectSessionRange(through: sessionID, in: windowID)
             return
         }
+        if onChooseSplitDocument?(sessionID) == true { return }
         documentStore.activateTab(sessionID: sessionID, in: windowID)
     }
 

@@ -730,6 +730,11 @@ final class SplitViewController: NSSplitViewController {
     }
 
     private func wireInteractions() {
+        let chooseSplitDocument: (UUID) -> Bool = { [weak self] sessionID in
+            self?.readerWorkspaceViewController.chooseTabForSplit(sessionID) == true
+        }
+        verticalTabsViewController.onChooseSplitDocument = chooseSplitDocument
+        titlebarTabsController.onChooseSplitDocument = chooseSplitDocument
         let alternateActivation: (UUID) -> Void = { [weak self] sessionID in
             guard let self else { return }
             _ = self.readerWorkspaceViewController.splitActivePane(layout: .sideBySide, sessionID: sessionID)

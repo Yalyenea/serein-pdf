@@ -146,6 +146,44 @@ final class TabsInteractionRegressionTests: XCTestCase {
         }
     }
 
+    func testClickingTabsFillsThePickerThenReplacesOrFocusesAPane() throws {
+        for mode in [TabPresentationMode.verticalSidebar, .horizontalTitlebar] {
+            let store = makeIsolatedDocumentStore()
+            let documents = try ["a", "b", "c"].map {
+                try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "split-click-" + $0))
+            }
+            store.setTabPresentationMode(mode)
+            store.setRightSidebarVisible(false)
+            let controller = MainWindowController(documentStore: store)
+            defer { controller.close() }
+            let window = try XCTUnwrap(controller.window)
+            window.setContentSize(NSSize(width: 1200, height: 700))
+            let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+            let workspace = split.readerWorkspaceViewController
+            let id = store.defaultWindowID
+            func click(_ document: DocumentSession) throws {
+                window.layoutIfNeeded()
+                let item = try XCTUnwrap(mode == .verticalSidebar
+                    ? split.verticalTabsViewController.tabItemView(for: document.id)
+                    : split.titlebarTabsController.tabItemView(for: document.id))
+                let button = try XCTUnwrap(item.hitTest(NSPoint(x: item.frame.midX, y: item.frame.midY)) as? NSButton)
+                XCTAssertTrue(button.sendAction(button.action, to: button.target))
+                XCTAssertTrue(window.firstResponder === workspace.activeReaderViewController().pdfView)
+            }
+            controller.showSplitPicker(layout: .sideBySide)
+            try click(documents[1])
+            XCTAssertEqual(store.readerPanes(in: id).count, 2)
+            let tree = store.readerLayout(in: id)
+            try click(documents[0])
+            XCTAssertEqual(store.focusedPane(in: id), .secondary)
+            XCTAssertEqual(store.activeSessionID(in: id), documents[0].id)
+            try click(documents[2])
+            XCTAssertEqual(store.focusedPane(in: id), .primary)
+            XCTAssertEqual(store.displayedSessionID(for: .secondary, in: id), documents[0].id)
+            XCTAssertEqual(store.readerLayout(in: id), tree)
+        }
+    }
+
     func testComparisonPaneKeepsOwningTabActiveInBothPresentations() throws {
         let store = makeIsolatedDocumentStore()
         let session = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "tab-comparison-active"))
@@ -157,6 +195,21 @@ final class TabsInteractionRegressionTests: XCTestCase {
         XCTAssertNotEqual(store.activeSessionID, session.id)
         XCTAssertEqual(findAllDescendants(of: DocumentTabItemView.self, in: vertical.view).filter(\.isSelected).count, 1)
         XCTAssertEqual(findAllDescendants(of: DocumentTabItemView.self, in: horizontal.view).filter(\.isSelected).count, 1)
+        for view in [vertical.view, horizontal.view] {
+            let badge = try XCTUnwrap(findView(identifier: "tabPaneNumbers", in: view) as? NSTextField)
+            XCTAssertEqual(badge.stringValue.filter(\.isNumber), "12")
+        }
+        store.setFocusedPane(.primary, in: store.defaultWindowID)
+        for view in [vertical.view, horizontal.view] {
+            let badge = try XCTUnwrap(findView(identifier: "tabPaneNumbers", in: view) as? NSTextField)
+            let title = badge.attributedStringValue
+            XCTAssertNotEqual(title.attribute(.font, at: 0, effectiveRange: nil) as? NSFont,
+                              title.attribute(.font, at: title.length - 1, effectiveRange: nil) as? NSFont)
+        }
+        XCTAssertTrue(store.closePane(.secondary, in: store.defaultWindowID))
+        for view in [vertical.view, horizontal.view] {
+            XCTAssertTrue(findView(identifier: "tabPaneNumbers", in: view)?.isHidden ?? true)
+        }
     }
 
     func testTitlebarActiveTabScrollsIntoViewAfterActivationAndResize() throws {

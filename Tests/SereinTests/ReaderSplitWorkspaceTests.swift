@@ -174,6 +174,54 @@ struct ReaderSplitWorkspaceTests {
         #expect(active.pdfView.currentPage.map { active.pdfView.document?.index(for: $0) } == 4)
     }
 
+    @Test func splitPickerCancelsWithoutMutatingLayoutAndOpensFilteredDocuments() throws {
+        let (store, workspace, window) = try makeWorkspace()
+        defer { window.close() }
+        let windowID = store.defaultWindowID
+        let source = try #require(store.activeSessionID(in: windowID))
+        let recent = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "closed-paper"))
+        store.close(sessionID: recent.id)
+        let other = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "research-notes"))
+        store.activateTab(sessionID: source, in: windowID)
+        layout(workspace, window)
+        let reader = workspace.activeReaderViewController()
+        let width = reader.view.bounds.width
+        let initialTree = store.readerLayout(in: windowID)
+        func typeQuery(_ text: String, direction: ReaderSplitLayout) throws {
+            workspace.showSplitPicker(layout: direction)
+            layout(workspace, window)
+            let field = try #require(findView(identifier: "splitDocumentQuery", in: workspace.view) as? NSSearchField)
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            editor.insertText(text, replacementRange: editor.selectedRange())
+            workspace.refreshThemeAppearance()
+            #expect(editor.string == text)
+            #expect(window.firstResponder === editor)
+        }
+        func key(_ code: UInt16, _ text: String) throws {
+            window.sendEvent(try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)))
+            layout(workspace, window)
+        }
+
+        try typeQuery("notes", direction: .sideBySide)
+        #expect(reader.view.bounds.width < width)
+        #expect(store.readerLayout(in: windowID) == initialTree)
+        try key(53, "\u{1b}")
+        #expect(reader.view.bounds.width == width)
+        #expect(window.firstResponder === reader.pdfView)
+        #expect(store.readerLayout(in: windowID) == initialTree)
+        try typeQuery("research-notes", direction: .sideBySide)
+        try key(36, "\r")
+        #expect(store.readerPanes(in: windowID).count == 2)
+        #expect(store.activeSession(in: windowID)?.url == other.url)
+        #expect(store.displayedSessionID(for: .primary, in: windowID) == source)
+        try typeQuery("closed-paper", direction: .stacked)
+        try key(36, "\r")
+        #expect(store.readerPanes(in: windowID).count == 3)
+        #expect(store.activeSession(in: windowID)?.url == recent.url)
+    }
+
     @Test func insufficientSizeLeavesLayoutUnchanged() throws {
         let (store, workspace, window) = try makeWorkspace()
         defer { window.close() }

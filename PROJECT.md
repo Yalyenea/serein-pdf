@@ -97,7 +97,7 @@ flowchart LR
 | 自动保存 | 默认 `10 min`,可设 `never` |
 | 分屏恢复 | 新窗口空白;工作区切换和应用重启恢复布局树、各节点方向 / 比例、焦点及各区阅读状态;临时放大不改变保存的布局 |
 | 分屏方向 | `ReaderLayoutNode` 可递归组合左右 `sideBySide` / 上下 `stacked`,支持四宫格及更多阅读区;新增后每区至少 320 × 160 pt,不设固定屏数上限 |
-| 分屏组 | 普通 tab 激活优先当前组,组外文档切换后保留原组;返回组内文档恢复布局;Option 激活、链接与最近入口始终新增阅读区 |
+| 分屏组 | 分屏时单击 PDF 标签，已显示的文档聚焦对应窗格，其他文档替换焦点窗格。同一 PDF 占多个窗格时优先保留当前焦点。单屏时仍可通过标签恢复已有分屏组。Option 单击标签始终新增阅读区 |
 | 同 PDF 对比 | 每个 pane 使用独立阅读 session,共享源 PDF、批注与撤销,独立页码 / 缩放;内部阅读 session 随布局持久化,通过所属公开 tab 出现在 MRU 与文档切换中;从列表分屏时继承源工作区最近阅读组内该 PDF 的焦点阅读区或首个对应阅读区,显式指定的阅读区与链接位置优先 |
 | 状态持有 | 各阅读 session 保存页码 / 缩放 / Lock,同文件共享文档 owner 的 dirty / undo;搜索结果是窗口级 `SearchSnapshot`;live `PDFDocument` 由 `DocumentStore` 小容量 LRU 按需持有;窗口 chrome 在 `WindowWorkspace`,tab 与分屏组在 `NamedWorkspace` |
 | 阅读聚焦 | `ReadingFocusOverlayView` 只绘制一个 even-odd 圆角镂空遮罩与轻量边缘阴影,不接管 PDF hit-test;默认宽高来自 config,`Option+F` 只覆盖当前窗口并同步所有 pane |
@@ -133,12 +133,13 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 |---|---|---|
 | 左栏 Vertical Sidebar | 工作区选择器与当前工作区文档 tabs | 不放 outline / 不放缩略图 / 不做文件树;悬停显示完整 PDF 文件名 |
 | 标题栏 Horizontal Tabs | 当前工作区入口与文档标签 | PDF 从窗口顶部下方 36 pt 开始。隐藏文档侧栏按钮，保留右栏按钮。 |
-| 中栏 Reader Workspace | PDF 渲染、选择、find bar、批注、全览、嵌套分屏 | pane 数量由最小可读尺寸限制;右下角常驻实际页序 / 双页范围与总页数,点击就地输入跳页;正文可打开链接预览、翻译和评论小窗;普通 tab 切换保留原分屏组,`Option` 激活新增阅读区;右栏未显示 Outline 且当前 PDF 有目录时,阅读区右缘显示浮动目录轨,hover 或 `O` 展开;内容超出高度上限后内部滚动,目录内滚动及边缘滑动不影响正文,拖动上下边缘调整高度不触发 PDF reflow |
+| 中栏 Reader Workspace | PDF 渲染、选择、find bar、批注、全览、嵌套分屏 | pane 数量由最小可读尺寸限制;右下角常驻实际页序 / 双页范围与总页数,点击就地输入跳页;正文可打开链接预览、翻译和评论小窗;分屏时切换 PDF 标签保留布局,`Option` 激活新增阅读区;右栏未显示 Outline 且当前 PDF 有目录时,阅读区右缘显示浮动目录轨,hover 或 `O` 展开;内容超出高度上限后内部滚动,目录内滚动及边缘滑动不影响正文,拖动上下边缘调整高度不触发 PDF reflow |
 | 右栏 Sidebar | Outline / Pages / Search / Annotations（顶部图标切换） | Annotations 为全高紧凑评论流(仅页 section + 原文 / 评论,无时间戳,无横向滑动);连续阅读时 Outline 按 PDF 分组连续显示;长目录标题自动换行且 pane 保持紧凑、无水平滑动;侧栏与浮动目录共用单行搜索与折叠按钮,无顶部标题、底部页码和页脚留白;目录树支持筛选与一键折叠 / 展开;搜索预览与命中列表放在右栏,链接 / 翻译 / 批注使用阅读区小窗,非 Outline 态可展开浮动目录 |
 
 ### 4.2 视觉规范
 
 - 紧凑布局,轻量圆角,无厚重阴影
+- 分屏时，垂直和水平标签栏按布局树顺序显示从 1 开始的窗格编号，与页码旁的编号对应。同一 PDF 的窗格编号并列显示，焦点编号加粗。上下分屏的页码与浮动目录轨相交时向左避让。
 - 分屏时，Comfortable 为每个阅读区独立应用 10 pt 圆角，窗格间保留 4 pt 透明间距。Compact 保持贴边，使用 1 pt 分隔线。嵌套分屏的最小尺寸、分隔条拖动和方向键聚焦均按当前间距计算。
 - 焦点阅读区底部居中显示一条 24 × 3 pt 短线，随主题刷新，不拦截鼠标操作。切换焦点不改变窗格边框。单屏、临时放大和演示模式隐藏短线。
 - 每个阅读区的右下角状态栏将锁放在页码左侧，用细线分隔。轮廓锁表示当前 PDF 锁定，实心锁表示全局锁定。隐藏页码时仍可单独显示锁。图标随主题刷新，保留无障碍标签，不显示悬停提示。
@@ -246,7 +247,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+Shift+Space`:最近文件启动器;普通打开支持多选,分屏要求单选;阅读器抢回焦点后 `Esc` 仍先关闭面板
 - `W`:最近窗口列表,可激活打开的窗口或恢复已关闭窗口组
 - 最近文件 / 最近窗口 / 打开标签列表中,`Option+Enter` 向右新增分屏,`Option+Shift+Enter` 向下新增分屏;通过 `palette_split_right` / `palette_split_down` 自定义;跨窗分屏保留来源阅读位置
-- `Ctrl+Tab`:当前窗口全部工作区的 MRU 紧凑列表;按住 Ctrl 连按 Tab / Shift+Tab 循环,也可方向键选择,松 Ctrl 确认并切换到所属工作区,Esc 取消;手势期间冻结列表顺序
+- `Ctrl+Tab`:当前窗口全部工作区的 MRU 紧凑列表;按住 Ctrl 连按 Tab / Shift+Tab 循环,也可方向键选择,松 Ctrl 确认，Esc 取消。单屏时切换到文档所属工作区。分屏时留在当前工作区，按标签点击规则聚焦或替换窗格，跨 Space 选择时复用或打开本地标签，保留来源布局。手势期间冻结列表顺序
 - `Cmd+Option+←` / `Cmd+Option+→`:切换同窗上一 / 下一工作区，首尾循环；工作区入口上的水平触控板手势也可切换，每次手势仅切换一次，惯性不触发切换。
 - `Cmd+Option+1…9`:按同窗保存顺序切换第 1–9 个工作区；切换前保存各阅读区尚未写回的阅读位置。这些工作区快捷键可在 Settings 中修改。
 - 多 PDF 连续阅读:批量打开会预选本批 PDF，也可 `Cmd` / `Shift` 点击多选。tab 右键菜单仅在选中至少两个真实 PDF 时显示“开始连续阅读”，空白 tab 不计入；右键未选中的 tab 后按新选择重新判断。仅连续组内 tab 显示“退出连续阅读”。
@@ -260,7 +261,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+B` 仅切换垂直标签的显隐。`Cmd+Option+B` 独立切换右栏。两者均保持标签方向和阅读锚点。
 - `Cmd+Shift+1` / `Cmd+Shift+2`:垂直 sidebar tabs / 水平 titlebar tabs
 - `Cmd+Shift+L`:右栏 Outline / Pages 切换
-- `B` / `Shift+B`:向右 / 向下切分当前 pane,复制同一 PDF 的当前页内位置;可重复组合四宫格和更多阅读区,空间不足时停止新增
+- `B` / `Shift+B`:向右 / 向下预览新窗格，可搜索当前 Space 已打开的 PDF 和最近文件，方向键选择，Enter 确认，或直接单击文档行或 PDF 标签。默认选择当前 PDF，保留页内位置。确认后才保存分屏，Esc 或 Cmd+W 取消选择。空间不足时停止新增。
 - `Ctrl+H/J/K/L`:按左 / 下 / 上 / 右移动 pane 焦点,编辑文本时保留原生输入快捷键
 - `Cmd+T`:焦点 pane 临时占满主阅读空间,再次按恢复布局、位置与比例
 - `Cmd+Ctrl+\`:打开带 PDF 候选的空对照区,或将当前分屏组折叠为焦点文档单屏;View 菜单提供向右 / 向下新增分屏

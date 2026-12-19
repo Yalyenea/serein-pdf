@@ -626,6 +626,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         splitViewController.readerWorkspaceViewController.toggleSplit()
     }
 
+    func activateDocumentEntry(_ entry: WorkspaceDocumentEntry) throws {
+        flushPendingReadingPositions()
+        let workspace = splitViewController.readerWorkspaceViewController
+        if entry.workspaceID == documentStore.activeWorkspaceID(in: windowID),
+           workspace.chooseTabForSplit(entry.session.id) { return }
+        try documentStore.activateDocumentEntry(entry)
+        workspace.focusActiveReader()
+    }
+
+    func showSplitPicker(layout: ReaderSplitLayout) {
+        splitViewController.readerWorkspaceViewController.showSplitPicker(layout: layout)
+    }
+
     @discardableResult
     func splitCurrentPDF(layout: ReaderSplitLayout, sessionID: UUID? = nil) -> Bool {
         splitViewController.readerWorkspaceViewController.splitActivePane(layout: layout, sessionID: sessionID)
@@ -792,6 +805,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         guard sessions.indices.contains(index) else { return }
 
         let sessionID = sessions[index].id
+        if splitViewController.readerWorkspaceViewController.chooseTabForSplit(sessionID) { return }
         documentStore.activateTab(sessionID: sessionID, in: windowID)
     }
 
@@ -848,6 +862,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func requestCloseActiveSession() {
+        if splitViewController.readerWorkspaceViewController.cancelSplitPicker() { return }
         if documentStore.isSplitEnabled(in: windowID) {
             _ = splitViewController.readerWorkspaceViewController.closeFocusedPane()
             return

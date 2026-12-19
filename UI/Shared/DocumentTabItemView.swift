@@ -27,6 +27,7 @@ final class DocumentTabItemView: NSView {
     private let dirtyIndicator = NSView()
     private let groupIndicator = NSView()
     private let titleLabel = NSTextField()
+    private let paneLabel = PaneNumberLabel(labelWithString: "")
     private let closeButton = NSButton(title: "", target: nil, action: nil)
     private let selectionIndicator = NSView()
     private var glassSelection: NSView?
@@ -76,7 +77,8 @@ final class DocumentTabItemView: NSView {
         guard style == .titlebar else { return super.intrinsicContentSize }
         let dirtyWidth: CGFloat = isDirty ? 12 : 0
         let groupWidth: CGFloat = isContinuousReadingMember ? 8 : 0
-        let width = titleLabel.intrinsicContentSize.width + dirtyWidth + groupWidth + 40
+        let paneWidth = paneLabel.isHidden ? 0 : paneLabel.intrinsicContentSize.width + 6
+        let width = titleLabel.intrinsicContentSize.width + dirtyWidth + groupWidth + paneWidth + 40
         return NSSize(width: min(max(width, Self.minimumTitlebarWidth), Self.maximumTitlebarWidth), height: TabChrome.titlebarHeight)
     }
 
@@ -183,12 +185,17 @@ final class DocumentTabItemView: NSView {
         selectionIndicator.wantsLayer = true
         selectionIndicator.translatesAutoresizingMaskIntoConstraints = false
 
+        paneLabel.identifier = .init("tabPaneNumbers")
+        paneLabel.isHidden = true
+        paneLabel.lineBreakMode = .byTruncatingTail
+        paneLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+
         let stack = contentStackView
         switch style {
         case .sidebar:
-            [dirtyIndicator, titleLabel, closeButton].forEach(stack.addArrangedSubview)
+            [dirtyIndicator, titleLabel, paneLabel, closeButton].forEach(stack.addArrangedSubview)
         case .titlebar:
-            [groupIndicator, dirtyIndicator, titleLabel, closeButton].forEach(stack.addArrangedSubview)
+            [groupIndicator, dirtyIndicator, titleLabel, paneLabel, closeButton].forEach(stack.addArrangedSubview)
         }
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -454,6 +461,11 @@ final class DocumentTabItemView: NSView {
         updateAppearance()
     }
 
+    func setPaneNumbers(_ numbers: [Int], focused: Int?) {
+        paneLabel.configure(numbers, focused: focused)
+        invalidateIntrinsicContentSize()
+    }
+
     private func updateSelectionBackground() {
         layer?.cornerRadius = usesGlassSelection ? TabChrome.glassRadius : 0
         selectionIndicator.isHidden = !isSelected || usesGlassSelection
@@ -479,6 +491,7 @@ final class DocumentTabItemView: NSView {
         closeButton.setAccessibilityHidden(!showsCloseButton)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             updateSelectionBackground()
+            paneLabel.refreshColors()
             let leadingInset: CGFloat = isContinuousReadingMember ? (style == .sidebar ? 24 : 12) : 9
             contentStackView.edgeInsets = NSEdgeInsets(top: 0, left: leadingInset, bottom: 0, right: 6)
             if glassSelection != nil {

@@ -7,11 +7,11 @@ struct RecentFilesPaletteItem: Equatable, Sendable {
     private let normalizedTitle: String
     private let normalizedSubtitle: String
 
-    init(url: URL) {
+    init(url: URL, title: String? = nil) {
         self.url = url
-        self.title = url.deletingPathExtension().lastPathComponent
+        self.title = title ?? url.deletingPathExtension().lastPathComponent
         self.subtitle = url.path
-        self.normalizedTitle = Self.normalize(title)
+        self.normalizedTitle = Self.normalize(self.title)
         self.normalizedSubtitle = Self.normalize(subtitle)
     }
 
@@ -44,8 +44,8 @@ struct RecentFilesPaletteState {
         didSet { rebuildFilteredItems() }
     }
 
-    init(recentURLs: [URL]) {
-        let items = recentURLs.map(RecentFilesPaletteItem.init(url:))
+    init(recentURLs: [URL], titles: [URL: String] = [:]) {
+        let items = recentURLs.map { RecentFilesPaletteItem(url: $0, title: titles[$0]) }
         self.allItems = items
         self.filteredItems = items
         self.selectedURLs = []
@@ -60,7 +60,7 @@ struct RecentFilesPaletteState {
     }
 
     mutating func replaceRecentURLs(_ urls: [URL]) {
-        allItems = urls.map(RecentFilesPaletteItem.init(url:))
+        allItems = urls.map { RecentFilesPaletteItem(url: $0) }
         selectedURLs = []
         query = ""
     }

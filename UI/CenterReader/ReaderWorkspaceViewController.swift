@@ -124,6 +124,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var recentFocus: [ReaderPane] = []
     private let surface = NSView()
     private let panel = ReaderWorkspaceContainerView()
+    private let outlineTrailingInset: CGFloat = 14
     private var paneStyle: AppConfiguration.PaneStyle = .compact
     private var panelLeading: NSLayoutConstraint!
     private var panelTrailing: NSLayoutConstraint!
@@ -135,6 +136,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var renderedRoot: NSView?
     private var rootConstraints: [NSLayoutConstraint] = []
     private var zoomConstraints: [NSLayoutConstraint] = []
+    private var splitPicker: SplitDocumentPickerView?
     private var appliedLayout: ReaderLayoutNode?
     private var appliedGroupID: UUID?
     private var appliedZoomedPane: ReaderPane?
@@ -181,7 +183,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         floatingOutlineWidthConstraint = outline.widthAnchor.constraint(equalToConstant: 28)
         floatingOutlineHeightConstraint = outline.heightAnchor.constraint(equalToConstant: 56)
         NSLayoutConstraint.activate([
-            outline.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -14),
+            outline.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -outlineTrailingInset),
             outline.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
             floatingOutlineWidthConstraint, floatingOutlineHeightConstraint,
         ])
@@ -210,6 +212,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         guard paneStyle != style else { return }
         paneStyle = style
         hosts.values.forEach { $0.apply(style) }
+        splitPicker?.apply(style)
         if let appliedLayout { updateSplitGeometry(for: appliedLayout) }
     }
 
@@ -239,6 +242,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     func readerViewController(for pane: ReaderPane) -> ReaderViewController? { readers[pane] }
 
     func setPresentationEnabled(_ enabled: Bool) {
+        if enabled { cancelSplitPicker() }
         isPresentationEnabled = enabled
         allReaderViewControllers.forEach { $0.setPresentationEnabled(enabled) }
         updateFocusMark()
@@ -292,6 +296,54 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         guard let tree = documentStore.readerLayout(in: windowID),
               let frame = paneFrames(for: tree)[pane ?? documentStore.focusedPane(in: windowID)] else { return false }
         return ReaderPaneGeometry.canSplit(frame.size, layout: layout, divider: paneStyle.readerDividerThickness)
+    }
+
+    func showSplitPicker(layout: ReaderSplitLayout) {
+        guard !isPresentationEnabled, canSplitPane(layout: layout),
+              let source = documentStore.activeSession(in: windowID), !source.isBlank else {
+            NSSound.beep()
+            return
+        }
+        flushPendingReadingPositions()
+        let picker = SplitDocumentPickerView(source: source, direction: layout,
+                                            open: documentStore.sessions(in: windowID),
+                                            recent: documentStore.recentDocumentURLs)
+        picker.apply(paneStyle)
+        picker.onCancel = { [weak self] in self?.cancelSplitPicker() }
+        picker.onChoose = { [weak self] url in
+            guard let self else { return }
+            if let tab = self.documentStore.sessions(in: self.windowID).first(where: { $0.url == url && !$0.isBlank }) {
+                _ = self.chooseTabForSplit(tab.id)
+            } else {
+                do { _ = try self.splitActivePane(documentAt: url, layout: layout) }
+                catch { self.view.window?.presentError(error) }
+            }
+        }
+        splitPicker = picker
+        syncFromStore(forceSearchRefresh: false)
+        picker.focus()
+    }
+
+    func chooseTabForSplit(_ id: UUID) -> Bool {
+        guard let session = documentStore.session(for: id), !session.isBlank else { return false }
+        guard let picker = splitPicker else {
+            guard documentStore.isSplitEnabled(in: windowID) else { return false }
+            activeReaderViewController().flushPendingReadingPosition()
+            documentStore.activateTab(sessionID: id, in: windowID)
+            focusActiveReader()
+            return true
+        }
+        let sourceTab = documentStore.publicSessionID(forDisplayedSessionID: picker.sourceID, in: windowID)
+        return splitActivePane(layout: picker.direction, sessionID: id == sourceTab ? nil : id)
+    }
+
+    @discardableResult
+    func cancelSplitPicker() -> Bool {
+        guard splitPicker != nil else { return false }
+        splitPicker = nil
+        syncFromStore(forceSearchRefresh: false)
+        focusActiveReader()
+        return true
     }
 
     @discardableResult
@@ -632,11 +684,13 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         title = L10n.text("Reader Workspace", "阅读工作区")
         hosts.values.forEach { $0.refreshLanguage() }
         allReaderViewControllers.forEach { $0.refreshLanguage() }
+        splitPicker?.refreshChromeColors()
         floatingOutlineViewController.refreshLanguage()
     }
 
     func refreshThemeAppearance() {
         allReaderViewControllers.forEach { $0.refreshThemeAppearance() }
+        splitPicker?.refreshChromeColors()
         floatingOutlineViewController.refreshChromeColors()
         hosts.values.forEach { $0.refreshAppearance() }
         splitHosts.values.forEach { $0.needsDisplay = true }
@@ -692,10 +746,18 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         guard !isSynchronizingFromStore else { return }
         isSynchronizingFromStore = true
         defer { isSynchronizingFromStore = false }
-        let layout = documentStore.readerLayout(in: windowID) ?? .pane(.primary)
+        var layout = documentStore.readerLayout(in: windowID) ?? .pane(.primary)
         let groupID = documentStore.windowWorkspace(for: windowID)?.activeWorkspace.activeGroup?.id
         let paneIDs = layout.paneIDs
-        let zoomedPane = documentStore.zoomedPane(in: windowID)
+        // Preview only in the view tree. The stored layout and reading sessions
+        // remain intact until the user chooses a document.
+        if splitPicker?.sourceID != documentStore.activeSessionID(in: windowID) { splitPicker = nil }
+        if let picker = splitPicker {
+            let pane = documentStore.focusedPane(in: windowID)
+            layout = layout.replacing(pane, with: .split(id: picker.branchID, layout: picker.direction,
+                ratio: 0.5, first: .pane(pane), second: .pane(picker.pane)))
+        }
+        let zoomedPane = splitPicker == nil ? documentStore.zoomedPane(in: windowID) : nil
         let oldIDs = Set(orderedPaneIDs)
         let addedIDs = Set(paneIDs).subtracting(oldIDs)
         let layoutChanged = appliedLayout != layout || appliedZoomedPane != zoomedPane
@@ -782,6 +844,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             appliedLayout = layout
             appliedZoomedPane = zoomedPane
             view.layoutSubtreeIfNeeded()
+            applyFloatingOutlineSize()
         }
         // PDFKit restores its viewport while binding a document. New readers
         // must already occupy their final pane bounds before that restoration.
@@ -807,7 +870,8 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         appliedGroupID = groupID
         let candidates = documentStore.splitCandidateSessions(in: windowID)
         let focusedPane = documentStore.focusedPane(in: windowID)
-        for pane in paneIDs {
+        for (index, pane) in paneIDs.enumerated() {
+            readers[pane]?.setPaneNumber(paneIDs.count > 1 ? index + 1 : nil, focused: pane == focusedPane)
             readers[pane]?.setLocalEventMonitoringEnabled(zoomedPane == nil || zoomedPane == pane)
             hosts[pane]?.setCandidates(candidates, isVisible: paneIDs.count > 1 && readers[pane]?.targetSessionID == nil)
         }
@@ -847,6 +911,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         addChild(reader)
         reader.onFocusRequested = { [weak self] in
             guard let self else { return }
+            self.cancelSplitPicker()
             self.documentStore.setFocusedPane(pane, in: self.windowID)
         }
         reader.onPageBoundaryRequested = { [weak self] direction in
@@ -877,6 +942,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private func render(_ node: ReaderLayoutNode) -> NSView {
         switch node {
         case let .pane(pane):
+            if let picker = splitPicker, picker.pane == pane { return picker }
             return hosts[pane]!
         case let .split(id, layout, ratio, first, second):
             let host: ReaderSplitHostView
@@ -931,6 +997,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             if let anchor = dividerReadingPositions[pane] { _ = readers[pane]?.go(to: anchor, recordHistory: false) }
         }
         dividerReadingPositions = [:]
+        applyFloatingOutlineSize()
     }
 
     private func isSameDocument(_ displayedID: UUID?, _ requestedID: UUID) -> Bool {
@@ -942,7 +1009,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     }
 
     private func updateFloatingOutlineSuppression() {
-        floatingOutlineViewController.setSuppressed(isPresentationEnabled || !overviewPaneIDs.isEmpty)
+        floatingOutlineViewController.setSuppressed(splitPicker != nil || isPresentationEnabled || !overviewPaneIDs.isEmpty)
     }
 
     private func applyReadingFocusSettings() {
@@ -994,5 +1061,14 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         let height = min(size.height, maximumHeight)
         if abs(floatingOutlineWidthConstraint.constant - width) > 0.5 { floatingOutlineWidthConstraint.constant = width }
         if abs(floatingOutlineHeightConstraint.constant - height) > 0.5 { floatingOutlineHeightConstraint.constant = height }
+
+        // Keep the status bar clear of the rail even when a stacked split ends at its midpoint.
+        let railSize = floatingOutlineViewController.railSize
+        let rail = floatingOutlineViewController.view.isHidden ? .zero : NSRect(
+            x: panel.bounds.maxX - outlineTrailingInset - railSize.width,
+            y: panel.bounds.midY - railSize.height / 2, width: railSize.width, height: railSize.height)
+        for reader in allReaderViewControllers where reader.view.isDescendant(of: panel) {
+            reader.positionStatusBar(avoiding: rail, in: panel)
+        }
     }
 }

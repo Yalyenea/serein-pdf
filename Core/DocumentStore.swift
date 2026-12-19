@@ -642,6 +642,27 @@ final class DocumentStore {
                 targetPane: targetPane,
                 in: &workspace
             )
+        } else if workspace.isSplitEnabled, session(for: sessionID)?.isBlank == false,
+                  var group = workspace.activeWorkspace.activeGroup {
+            let matching = group.root.paneIDs.filter {
+                publicSessionID(for: group.sessionIDsByPane[$0], in: workspace) == sessionID
+            }
+            if !matching.contains(group.focusedPane), let visible = matching.first {
+                group.focusedPane = visible
+                if group.zoomedPane != nil { group.zoomedPane = visible }
+            } else if matching.isEmpty {
+                let pane = group.focusedPane
+                // Preserve the last independent viewport when its tab loses its only visible reader.
+                if let previous = group.sessionIDsByPane[pane].flatMap(session(for:)),
+                   let tabID = previous.tabSessionID,
+                   !group.sessionIDsByPane.contains(where: {
+                       $0.key != pane && publicSessionID(for: $0.value, in: workspace) == tabID
+                   }) {
+                    copyReadingState(from: previous, to: tabID)
+                }
+                group.sessionIDsByPane[pane] = sessionID
+            }
+            workspace.activeWorkspace.activeGroup = group
         } else {
             activateSessionForTabNavigation(sessionID: sessionID, in: &workspace)
         }
@@ -886,6 +907,7 @@ final class DocumentStore {
               windowWorkspaces[index].paneIDs.contains(pane),
               windowWorkspaces[index].focusedPane != pane else { return }
         windowWorkspaces[index].focusedPane = pane
+        syncSplitTabSelection(in: windowID)
         recordActiveDocument(in: windowID)
         rebuildSearchIfNeeded(in: windowID)
         notifyChange(.tabs, windowIDs: [windowID])
@@ -2656,9 +2678,16 @@ extension DocumentStore {
         }
     }
 
-    func activateDocumentEntry(_ entry: WorkspaceDocumentEntry) {
-        activateWorkspace(entry.workspaceID, in: entry.windowID)
-        activateTab(sessionID: entry.session.id, in: entry.windowID)
+    func activateDocumentEntry(_ entry: WorkspaceDocumentEntry) throws {
+        let windowID = entry.windowID
+        if isSplitEnabled(in: windowID), activeWorkspaceID(in: windowID) != entry.workspaceID {
+            let source = session(for: readingSessionID(forTab: entry.session.id))
+            let local = try ensurePublicSession(documentAt: entry.session.url, seed: source, in: windowID)
+            activateTab(sessionID: local.id, in: windowID)
+        } else {
+            activateWorkspace(entry.workspaceID, in: windowID)
+            activateTab(sessionID: entry.session.id, in: windowID)
+        }
     }
 
     func closedWindowWorkspaces() -> [WindowWorkspace] { windowWorkspaces.filter(\.isClosed) }
@@ -2718,6 +2747,7 @@ extension DocumentStore {
             group.focusedPane = newPane
             group.zoomedPane = nil
             windowWorkspaces[index].activeWorkspace.activeGroup = group
+            syncSplitTabSelection(in: windowID)
             recordActiveDocument(in: windowID)
             syncPDFFileMonitor()
             rebuildSearchIfNeeded(in: windowID)
@@ -2759,6 +2789,7 @@ extension DocumentStore {
         group.removePane(pane)
         windowWorkspaces[index].activeWorkspace.activeGroup = group
         removeUnreferencedSessions()
+        syncSplitTabSelection(in: windowID)
         recordActiveDocument(in: windowID)
         rebuildSearchIfNeeded(in: windowID)
         notifyChange(.content, windowIDs: [windowID])
@@ -2819,6 +2850,12 @@ extension DocumentStore {
     func sharedDocumentSessionID(for sessionID: UUID) -> UUID? {
         guard sessions.contains(where: { $0.id == sessionID }) else { return nil }
         return documentSessionID(for: sessionID)
+    }
+
+    private func syncSplitTabSelection(in windowID: UUID) {
+        guard let window = windowWorkspace(for: windowID), window.selectedSessionIDs.count <= 1,
+              let tab = publicSessionID(for: window.activeSessionID, in: window) else { return }
+        selectSessions([tab], in: windowID, notify: false)
     }
 
     private func recordActiveDocument(in windowID: UUID) {

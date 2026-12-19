@@ -11,18 +11,7 @@ struct WorkspaceWorkflowTests {
         _ = NSApplication.shared
         let previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.accessory)
-        TestActivation.forceFrontmost()
         defer { NSApp.setActivationPolicy(previousPolicy) }
-        // Let AppKit finish activation so menu validation uses a real key window.
-        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { _ in
-            MainActor.assumeIsolated {
-                NSApp.stop(nil)
-                NSApp.postEvent(NSEvent.otherEvent(with: .applicationDefined, location: .zero,
-                    modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                    subtype: 0, data1: 0, data2: 0)!, atStart: false)
-            }
-        }
-        NSApp.run()
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
         let window = try #require(controller.window)
@@ -45,22 +34,50 @@ struct WorkspaceWorkflowTests {
         window.makeKeyAndOrderFront(nil)
         let app = AppDelegate()
         app.installMenuForTesting(documentStore: store, controllers: [controller])
+        // Menu validation needs this reader to be key. Pump AppKit after the
+        // window exists so the second size also receives the activation event.
+        TestActivation.forceFrontmost()
+        let deadline = Date(timeIntervalSinceNow: 2)
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard NSApp.keyWindow === window || Date() >= deadline else { return }
+                NSApp.stop(nil)
+                NSApp.postEvent(NSEvent.otherEvent(with: .applicationDefined, location: .zero,
+                    modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    subtype: 0, data1: 0, data2: 0)!, atStart: false)
+            }
+        }
+        NSApp.run()
+        timer.invalidate()
         settle(window)
+        try #require(NSApp.keyWindow === window)
         let split = try #require(window.contentViewController as? SplitViewController)
         let readers = split.readerWorkspaceViewController
         try #require(readers.canSplitPane(layout: .sideBySide))
         try #require(readers.canSplitPane(layout: .stacked))
 
-        try invoke(.splitCurrentPDFRight, app: app)
+        func chooseCurrent(_ command: ShortcutCommand) throws {
+            let layout = store.readerLayout(in: controller.windowID)
+            try invoke(command, app: app)
+            let field = try #require(findView(identifier: "splitDocumentQuery", in: readers.view) as? NSSearchField)
+            #expect(field.currentEditor() === window.firstResponder)
+            #expect(store.readerLayout(in: controller.windowID) == layout)
+            window.sendEvent(try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
+            #expect(findView(identifier: "splitDocumentPicker", in: readers.view) == nil)
+        }
+
+        try chooseCurrent(.splitCurrentPDFRight)
         settle(window)
         try #require(store.readerPanes(in: controller.windowID).count == 2)
         try #require(store.focusedPane(in: controller.windowID) == .secondary)
-        try invoke(.splitCurrentPDFDown, app: app)
+        try chooseCurrent(.splitCurrentPDFDown)
         settle(window)
         try #require(store.readerPanes(in: controller.windowID).count == 3)
         try invoke(.focusPaneLeft, app: app)
         try #require(store.focusedPane(in: controller.windowID) == .primary)
-        try invoke(.splitCurrentPDFDown, app: app)
+        try chooseCurrent(.splitCurrentPDFDown)
         settle(window)
         let panes = store.readerPanes(in: controller.windowID)
         #expect(panes.count == 4)

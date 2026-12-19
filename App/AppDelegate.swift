@@ -1753,8 +1753,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                       let windowID = self.openTabsPaletteWindowID,
                       let entry = self.openTabsPaletteEntries.first(where: { $0.session.id == sessionID }) else { return }
                 guard let layout else {
-                    self.mainWindowControllers[windowID]?.flushPendingReadingPositions()
-                    self.documentStore.activateDocumentEntry(entry)
+                    do { try self.mainWindowControllers[windowID]?.activateDocumentEntry(entry) }
+                    catch { NSApp.presentError(error) }
                     return
                 }
                 _ = self.mainWindowControllers[windowID]?.splitCurrentPDF(layout: layout, sessionID: sessionID)
@@ -1835,10 +1835,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func translateSelection(_ sender: Any?) { mainWindowController?.translateSelection() }
     @objc private func showQuickOutline(_ sender: Any?) { mainWindowController?.showQuickOutline() }
     @objc private func splitCurrentPDFRight(_ sender: Any?) {
-        _ = mainWindowController?.splitCurrentPDF(layout: .sideBySide)
+        mainWindowController?.showSplitPicker(layout: .sideBySide)
     }
     @objc private func splitCurrentPDFDown(_ sender: Any?) {
-        _ = mainWindowController?.splitCurrentPDF(layout: .stacked)
+        mainWindowController?.showSplitPicker(layout: .stacked)
     }
     @objc private func focusPaneLeft(_ sender: Any?) { mainWindowController?.focusReaderPane(.left) }
     @objc private func focusPaneDown(_ sender: Any?) { mainWindowController?.focusReaderPane(.down) }

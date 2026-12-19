@@ -181,6 +181,7 @@ final class FloatingOutlineViewController: NSViewController {
     private var userAdjustedHeight: CGFloat?
     private var maximumAvailableHeight = CGFloat.greatestFiniteMagnitude
     private var lastReportedSize: NSSize?
+    private var lastReportedVisibility = false
 
     var preferredSizeDidChange: ((NSSize) -> Void)?
     var onNavigationRequested: ((OutlineNavigationRequest) -> Void)? {
@@ -197,6 +198,10 @@ final class FloatingOutlineViewController: NSViewController {
             )
         }
 
+        return railSize
+    }
+
+    var railSize: NSSize {
         let markerHeight = CGFloat(min(items.count, 28)) * 6 + 12
         return NSSize(
             width: Self.collapsedWidth,
@@ -593,8 +598,10 @@ final class FloatingOutlineViewController: NSViewController {
 
     private func reportPreferredGeometryIfNeeded() {
         let size = preferredSize
-        guard lastReportedSize != size else { return }
+        let visible = !hoverView.isHidden
+        guard lastReportedSize != size || lastReportedVisibility != visible else { return }
         lastReportedSize = size
+        lastReportedVisibility = visible
         preferredSizeDidChange?(size)
     }
 

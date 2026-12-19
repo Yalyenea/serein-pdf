@@ -14,6 +14,9 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
 
 ### Reading
+- Press `B` or `Shift+B` to choose an open or recent PDF in a new pane. Press Return to compare the current PDF with itself, or Escape to keep the original layout.
+- Click a PDF tab or use `Ctrl+Tab` to focus a visible document or replace the PDF in the focused pane. Choosing a PDF from another Space while split keeps the current layout and leaves the source Space intact.
+- Match tabs to panes using the numbers beside page counts. Both tab layouts show all panes for each PDF and emphasize the focused number. Page counts move clear of the floating outline in stacked splits.
 - Give each split pane its own rounded corners and a 4 pt gap in Comfortable mode. Compact keeps a thin divider. A short mark at the bottom identifies the focused pane without outlining it.
 - Group presentation tools in a single compact row. Hover over a tool to see its shortcut.
 - Keep the PDF at the top of the reading pane when either sidebar closes in vertical tab mode. Window buttons float over the page, and the PDF remains interactive between them. Horizontal tabs share a single 36 pt row with the window controls.

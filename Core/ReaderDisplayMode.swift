@@ -371,9 +371,9 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .toggleReaderSplit:
             L10n.text("Toggle Compare Split", "切换对比分屏")
         case .splitCurrentPDFRight:
-            L10n.text("Split Current PDF Right", "在右侧分屏打开当前 PDF")
+            L10n.text("Split Right…", "向右分屏…")
         case .splitCurrentPDFDown:
-            L10n.text("Split Current PDF Down", "在下方分屏打开当前 PDF")
+            L10n.text("Split Down…", "向下分屏…")
         case .focusPaneLeft:
             L10n.text("Focus Pane Left", "聚焦左侧阅读区")
         case .focusPaneDown:

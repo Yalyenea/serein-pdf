@@ -56,7 +56,9 @@ enum ReaderPaneGeometry {
             let a = minimumSize(for: first, divider: divider)
             let b = minimumSize(for: second, divider: divider)
             let horizontal = layout == .sideBySide
-            let available = max((horizontal ? bounds.width : bounds.height) - divider, 0)
+            let extent = horizontal ? bounds.width : bounds.height
+            let gap = min(divider, extent)
+            let available = extent - gap
             let length = firstLength(
                 available: available, ratio: ratio,
                 firstMinimum: horizontal ? a.width : a.height,
@@ -66,11 +68,11 @@ enum ReaderPaneGeometry {
             var secondBounds = bounds
             if horizontal {
                 firstBounds.size.width = length
-                secondBounds.origin.x += length + divider
+                secondBounds.origin.x += length + gap
                 secondBounds.size.width = max(available - length, 0)
             } else {
                 firstBounds.size.height = length
-                secondBounds.origin.y += length + divider
+                secondBounds.origin.y += length + gap
                 secondBounds.size.height = max(available - length, 0)
             }
             return frames(for: first, in: firstBounds, divider: divider).merging(
@@ -171,7 +173,10 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
             super.resizeSubviews(withOldSize: oldSize)
             return
         }
-        let available = max((isVertical ? bounds.width : bounds.height) - dividerThickness, 0)
+        // During restoration the host can still be smaller than its divider.
+        let extent = isVertical ? bounds.width : bounds.height
+        let gap = min(dividerThickness, extent)
+        let available = extent - gap
         let length = ReaderPaneGeometry.firstLength(
             available: available, ratio: ratio,
             firstMinimum: isVertical ? firstMinimumSize.width : firstMinimumSize.height,
@@ -181,11 +186,11 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
         let secondFrame: NSRect
         if isVertical {
             firstFrame = NSRect(x: 0, y: 0, width: length, height: bounds.height)
-            secondFrame = NSRect(x: length + dividerThickness, y: 0,
+            secondFrame = NSRect(x: length + gap, y: 0,
                                  width: max(available - length, 0), height: bounds.height)
         } else {
             firstFrame = NSRect(x: 0, y: 0, width: bounds.width, height: length)
-            secondFrame = NSRect(x: 0, y: length + dividerThickness,
+            secondFrame = NSRect(x: 0, y: length + gap,
                                  width: bounds.width, height: max(available - length, 0))
         }
         subviews[0].frame = firstFrame

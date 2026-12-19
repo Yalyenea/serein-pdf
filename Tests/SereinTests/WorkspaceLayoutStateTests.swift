@@ -483,6 +483,35 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         XCTAssertEqual(store.readerPanes(in: windowID).count, 1)
     }
 
+    func testTabAndMRUReplaceOnlyTheFocusedPaneAndFocusVisibleDocuments() throws {
+        let store = makeIsolatedDocumentStore()
+        let window = store.defaultWindowID
+        let space = try XCTUnwrap(store.activeWorkspaceID(in: window))
+        let otherSpace = try XCTUnwrap(store.createWorkspace(name: "Other", in: window))
+        let external = try store.open(documentAt: makePDF("tab-other-space", pageCount: 6))
+        store.activateWorkspace(space, in: window)
+        let b = try store.open(documentAt: makePDF("tab-B", pageCount: 6))
+        let a = try store.open(documentAt: makePDF("tab-A", pageCount: 6))
+        let right = try XCTUnwrap(store.splitPane(from: .primary, layout: .sideBySide, in: window))
+        let clone = try XCTUnwrap(store.activeSessionID(in: window))
+        let tree = store.readerLayout(in: window)
+        store.activateTab(sessionID: b.id, in: window)
+        XCTAssertNil(store.session(for: clone))
+        XCTAssertEqual(store.readerPanes(in: window).compactMap(\.sessionID), [a.id, b.id])
+        store.activateTab(sessionID: a.id, in: window)
+        XCTAssertEqual(store.focusedPane(in: window), .primary)
+        XCTAssertEqual(store.displayedSessionID(for: right, in: window), b.id)
+        let entry = try XCTUnwrap(store.recentDocumentEntries(in: window).first { $0.workspaceID == otherSpace })
+        try store.activateDocumentEntry(entry)
+        XCTAssertEqual(store.activeWorkspaceID(in: window), space)
+        XCTAssertEqual(store.readerLayout(in: window), tree)
+        XCTAssertEqual(store.displayedSessionID(for: right, in: window), b.id)
+        XCTAssertEqual(store.activeSession(in: window)?.url, external.url)
+        XCTAssertNotEqual(store.activeSessionID(in: window), external.id)
+        store.activateWorkspace(otherSpace, in: window)
+        XCTAssertEqual(store.activeSessionID(in: window), external.id)
+    }
+
     func testPlainTabActivationLeavesAndRestoresEntireLayoutGroup() throws {
         let store = makeIsolatedDocumentStore()
         let windowID = store.defaultWindowID

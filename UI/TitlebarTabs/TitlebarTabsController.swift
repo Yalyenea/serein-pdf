@@ -54,6 +54,7 @@ final class TitlebarTabsController: NSViewController {
     let documentStore: DocumentStore
     let windowID: UUID
     var onCloseSessionRequested: ((UUID) -> Void)?
+    var onChooseSplitDocument: ((UUID) -> Bool)?
     var onAlternateSessionActivationRequested: ((UUID) -> Void)?
     var onRevealInFinderRequested: ((UUID) -> Void)?
     var onOpenWithMenuRequested: ((UUID) -> NSMenu?)?
@@ -337,6 +338,7 @@ final class TitlebarTabsController: NSViewController {
                     isContinuousReadingLeader: continuousLeaderID == session.id
                 )
             }
+            itemView.setPaneNumbers(fingerprint.paneNumbers[session.id] ?? [], focused: fingerprint.focusedNumber)
             itemView.usesGlassSelection = usesGlassSelection
             itemView.translatesAutoresizingMaskIntoConstraints = false
             stackView.addArrangedSubview(itemView)
@@ -362,6 +364,7 @@ final class TitlebarTabsController: NSViewController {
             documentStore.selectSessionRange(through: sessionID, in: windowID)
             return
         }
+        if onChooseSplitDocument?(sessionID) == true { return }
         documentStore.activateTab(sessionID: sessionID, in: windowID)
     }
 

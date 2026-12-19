@@ -4,8 +4,10 @@ final class PDFContainerView: NSView {
     let readingFocusOverlay = ReadingFocusOverlayView()
     let presentationOverlay = PresentationAnnotationOverlayView()
     let statusBar = NSStackView()
+    private lazy var statusTrailing = statusBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
     let panLockIndicator = NSImageView()
     private let divider = NSView()
+    private let paneLabel = PaneNumberLabel(labelWithString: "")
     private var isGlobalLock = false
     let pageCounterView = ReaderPageCounterView()
     let areaSelectionOverlay = ReaderAreaSelectionView()
@@ -73,12 +75,13 @@ final class PDFContainerView: NSView {
         divider.wantsLayer = true
         divider.isHidden = true
         divider.setAccessibilityElement(false)
-        for item in [panLockIndicator, divider, pageCounterView] {
+        paneLabel.isHidden = true
+        for item in [panLockIndicator, divider, pageCounterView, paneLabel] {
             statusBar.addArrangedSubview(item)
         }
         addSubview(statusBar)
         NSLayoutConstraint.activate([
-            statusBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            statusTrailing,
             statusBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
             statusBar.heightAnchor.constraint(equalToConstant: 24),
             panLockIndicator.widthAnchor.constraint(equalToConstant: 24),
@@ -86,6 +89,17 @@ final class PDFContainerView: NSView {
             divider.heightAnchor.constraint(equalToConstant: 12),
         ])
         refreshStatusColors()
+    }
+
+    func positionStatusBar(avoiding rail: NSRect) {
+        let corner = NSRect(x: bounds.maxX - 48, y: bounds.minY + 8, width: 38, height: 24)
+        let inset = corner.intersects(rail) ? bounds.maxX - rail.minX + 6 : 10
+        if statusTrailing.constant != -inset { statusTrailing.constant = -inset }
+    }
+
+    func setPaneNumber(_ number: Int?, focused: Bool) {
+        paneLabel.configure(number.map { [$0] } ?? [], focused: focused ? number : nil)
+        statusBar.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: number == nil ? 0 : 5)
     }
 
     func updatePanLock(locked: Bool, global: Bool) {
@@ -109,6 +123,7 @@ final class PDFContainerView: NSView {
             divider.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.16).cgColor
             panLockIndicator.contentTintColor = NightModeStyle.secondaryTextColor
         }
+        paneLabel.refreshColors()
         pageCounterView.refreshThemeAppearance()
     }
 

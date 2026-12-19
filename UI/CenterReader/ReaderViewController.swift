@@ -3541,6 +3541,14 @@ final class ReaderViewController: NSViewController {
         )
     }
 
+    func positionStatusBar(avoiding rail: NSRect, in panel: NSView) {
+        pdfContainerView.positionStatusBar(avoiding: rail.isEmpty ? .zero : pdfContainerView.convert(rail, from: panel))
+    }
+
+    func setPaneNumber(_ number: Int?, focused: Bool) {
+        pdfContainerView.setPaneNumber(documentStore.appConfiguration.reader.showPageCounter ? number : nil, focused: focused)
+    }
+
     private func syncPageCounter() {
         let counter = pdfContainerView.pageCounterView
         guard let document = pdfView.document,

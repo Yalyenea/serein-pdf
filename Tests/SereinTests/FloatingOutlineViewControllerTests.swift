@@ -648,6 +648,30 @@ struct FloatingOutlineViewControllerTests {
     }
 
     @Test
+    func stackedPaneNumbersStayClearOfTheOutlineRail() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        _ = try store.open(documentAt: makeLongFloatingOutlinePDF(named: "stacked-rail"))
+        store.setRightSidebarVisible(false)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try #require(controller.window)
+        let split = try #require(window.contentViewController as? SplitViewController)
+        let workspace = split.readerWorkspaceViewController
+        flushFloatingOutlineLayout(window)
+        #expect(workspace.splitActivePane(layout: .stacked))
+        flushFloatingOutlineLayout(window)
+        let rail = workspace.floatingOutlineViewController.view
+        let top = try #require(findDescendant(of: PDFContainerView.self, in: workspace.primaryReaderViewController.view))
+        let bottom = try #require(findDescendant(of: PDFContainerView.self, in: workspace.activeReaderViewController().view))
+        #expect(!rail.isHidden)
+        #expect(top.statusBar.frame.maxX < top.convert(rail.bounds, from: rail).minX)
+        #expect(bottom.statusBar.frame.maxX == bottom.bounds.maxX - 10)
+        #expect(findDescendant(of: PaneNumberLabel.self, in: top.statusBar)?.integerValue == 1)
+        #expect(findDescendant(of: PaneNumberLabel.self, in: bottom.statusBar)?.integerValue == 2)
+    }
+
+    @Test
     func expandedFloatingOutlineNavigatesWithoutResizingReader() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
