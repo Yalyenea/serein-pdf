@@ -494,15 +494,16 @@ Features/Theme/                           # 主题与夜间模式
 
 Resources/                                # 资源
   Info.plist                              # Bundle 信息与 PDF 文档类型声明
+  AppIcon.svg                             # 应用图标矢量源文件
   AppIcon.icns                            # 应用图标(发布)
-  AppIcon.png                             # 应用图标(源文件)
+  AppIcon.png                             # 应用图标(1024×1024 透明导出)
 
 Scripts/                                  # 打包与校验脚本
   test.sh                                 # XCTest + Swift Testing 全量测试入口
   ensure-local-codesign-identity.sh       # 创建 / 复用本机稳定签名身份
   make-app.sh                             # 构建 .app(稳定本机签名)
   make-dmg.sh                             # 打包 .dmg
-  make-icon.sh                            # 生成 .icns 图标
+  make-icon.sh                            # 从 AppIcon.svg 生成 PNG / .icns 与官网图标
   check-website.py                        # 下载页版本与链接一致性检查
   verify-github-update.sh                 # GitHub 更新通道端到端校验
 

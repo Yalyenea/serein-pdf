@@ -46,7 +46,7 @@ build:
 dmg: build
     ./Scripts/make-dmg.sh {{BUILD_DIR}}
 
-# Regenerate Resources/AppIcon.icns from Resources/AppIcon.png.
+# Regenerate app and website icons from Resources/AppIcon.svg.
 icon:
     ./Scripts/make-icon.sh
 
