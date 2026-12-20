@@ -4,76 +4,40 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
-### Settings
+## [0.9.0] - 2026-12-21
 
-- Choose Compact or Comfortable in Settings → Layout. The reader and Settings share the same panel spacing and corners. On macOS 26 and later, Liquid Glass highlights the current tab and settings category without a selection line.
-- Switch between English and Chinese without restarting Serein.
-- Organize Settings into six pages in a resizable window that follows the reader’s theme. Preview light and dark themes side by side and choose presets directly from either sample.
-- Click either diagram in Layout to choose sidebar or titlebar tabs for the current reader. Appearance and Layout both preview panel spacing and Liquid Glass. All Layout controls fit at the minimum window size, and switching styles preserves edits to sidebar widths.
-- Add a folder directly from the empty Library page. Keep shortcut rows on one line unless a binding has changed or the command has a built-in key sequence.
-- Fit each selector to its longest translated option. The shortcut filter resizes with the window and keeps the search icon, placeholder, and insertion point aligned. Press Escape to cancel recording a shortcut, or use the context menu to assign Escape.
+> **Upgrading from an earlier version resets your session.** Before you update, save your annotations and make a note of the PDFs you want to reopen. Serein 0.9.0 starts with an empty window. It keeps recent documents and per-PDF reading positions, but it does not import open tabs, Spaces, or split layouts. Press `⇧⌘Space` to reopen recent files. On subsequent launches, Serein restores the windows you left open at quit.
 
-### Reading
-- Press `B` or `Shift+B` to choose an open or recent PDF in a new pane. Press Return to compare the current PDF with itself, or Escape to keep the original layout.
-- Click a PDF tab or use `Ctrl+Tab` to focus a visible document or replace the PDF in the focused pane.
-- Match tabs to panes using the numbers beside page counts. Both tab layouts show all panes for each PDF and emphasize the focused number. Page counts move clear of the floating outline in stacked splits.
-- Give each split pane its own rounded corners and a 4 pt gap in Comfortable mode. Compact keeps a thin divider. A short mark at the bottom identifies the focused pane without outlining it.
-- Group presentation tools in a single compact row. Hover over a tool to see its shortcut.
-- Keep the PDF at the top of the reading pane when either sidebar closes in vertical tab mode. Window buttons float over the page, and the PDF remains interactive between them. Horizontal tabs share a single 36 pt row with the window controls.
-- Align the window buttons and sidebar controls. The close button is centered 18 pt from both the top and left edges.
-- Release unreferenced PDFs when a window closes. Keep shared documents and their annotation history available in other open windows.
-- Preserve the saved page and scroll position when switching PDF tabs in Fit Text Width mode; prevent the temporary first-page viewport during restoration from overwriting reading progress.
-- Copy embedded images from the context menu, preserving their appearance, rotation, clipping, and transparency.
-- Add Copy Area: drag a rectangle on one page and release to copy vectors, text, images, and annotations on white paper. Escape or right-click cancels; copying preserves PDF colors independently of reader zoom and themes.
-- Replace PDFKit's default context menu with actions for the clicked text, image, annotation, link, or page. Keep Open in Browser and Copy Link, group text markup in a submenu, and hide unrelated actions and automatic Services/Writing Tools entries.
-- Bind menu actions to their source selection, page, and document. Preserve PDFKit text clipboard formats, prevent stale selections from affecting other targets, and keep Control-click from changing the Shift-selection anchor or adding highlights.
-- Switch between current-PDF lock (`L`) and Global Lock (`Shift+L`) with either shortcut; repeat the current scope's shortcut to unlock. Clear the active PDF's overlapping local lock when changing Global Lock, and fix native menu matching for Shift-only letter shortcuts.
-- Show the lock beside the page counter in the lower-right corner of each pane. An outline lock marks the current PDF and a filled lock marks Global Lock. The lock stays visible when page numbers are hidden.
-- Add an optional Auto Lock after Fit Text Width setting. Lock when entering text fit and unlock when switching to another zoom mode; preserve manual unlocks during page and viewport refits, and keep Global Lock independent.
-- Allow narrow reader layouts by applying the search bar's width constraint only while it is visible. Cover both tab presentations, 795- and 560-point windows, and empty, PDF, search, and blank-tab transitions.
-- Truncate long file names in the PDF switch toast instead of widening the reader and window. On narrow screens, a long name without spaces had pushed the page right of center, cut off the right side in Fit Width, and left the window too wide for other PDFs.
-- Locate numbered bibliography entries when citation links specify only a page. Share the resolved position between previews, direct navigation, and splits; resolve unspecified navigation coordinates before scrolling.
-- Keep the reading center fixed when tabs move between the sidebar and the titlebar. The reader height changed without a saved anchor, so text-width fit shifted the page by about 10 pixels.
-- Keep hanging reference numbers inside single-column previews and fit a lone bibliography column without letting running headers or distant page content widen it.
+### Layout and appearance
 
-### Sidebars
-- Match the floating outline’s search field and rows to the sidebar. With Liquid Glass enabled, only the expanded panel uses glass. The collapsed view shows just the chapter marks.
-- Raise the default left sidebar minimum width from 36 to 180 points. Startup restoration and divider dragging use the configured minimum; existing configuration files retain their explicit value.
-- Hide or show vertical tabs with `⌘B` without changing tab placement. Toggle the right sidebar independently with `⌥⌘B`. Remove sidebar swapping and the recent documents list from the left sidebar.
-- Keep sidebar tools aligned while opening and closing the sidebar. Preserve the reading position during transitions and fit whole tabs into narrow windows.
-- Animate visible PDF tabs to their final positions in 200 ms. Continue from their current positions during rapid reversals and respect Reduce Motion.
-- Make `Cmd+Ctrl+L` enter immersive reading by hiding both sidebars and tabs; press it again while immersive to open both sidebars.
-- Reserve 36 points above the PDF for horizontal tabs, including 4 points of spacing. Use a native titlebar accessory that adapts to the window width, keeps controls clear of the window buttons, and preserves native background dragging.
+- Choose **Compact** for edge-to-edge reading or **Comfortable** for inset panes with rounded corners. Each split pane follows the same style as the reader and Settings.
+- Turn on **Liquid Glass** in Settings → Layout on macOS 26 or later. It highlights the selected tab and settings category and adds a translucent background to the expanded floating outline.
+- Choose sidebar tabs (`⇧⌘1`) or titlebar tabs (`⇧⌘2`) for each window. Switch layouts without losing your reading position. With vertical tabs, the window controls float over the page when a sidebar closes.
+- Toggle the tab sidebar with `⌘B` and the right sidebar with `⌥⌘B`. Press `⌃⌘L` to hide both sidebars and tabs for immersive reading.
+- Preview light and dark themes side by side in Settings → Appearance. Switch between English and Chinese immediately.
+- Look for the new app icon and a simpler empty window with the Serein wordmark.
 
-### Tab menus
-- Show Start Continuous Reading only when at least two real PDFs are selected, excluding blank tabs. Recheck the selection after right-clicking another tab, and show Exit Continuous Reading only for tabs in the group.
-- Move the clicked PDF to a new or existing window from either tab layout. Preserve its reading position and bring the destination window forward. Blank tabs have no move action.
+### Splits and windows
 
-### Windows and sessions
-- Remember each window's size and position across launches, clamping restored frames onto available screens when a display disconnects. Fit first-launch windows comfortably inside laptop displays, cascade new windows from the source window's frame, persist resized sidebar widths immediately, and preserve normal geometry across full-screen and presentation modes.
-- Use separate windows to organize tabs and split layouts. Removed Spaces, the Recent Windows list, and their shortcuts. Use `Shift+Cmd+Space` for recent documents or `Shift+Cmd+T` to reopen a closed tab.
-- **Session reset on upgrade.** The new window format starts with an empty window. Previous tabs, Spaces and split layouts are not imported. Recent documents and per-PDF reading positions remain available. Subsequent launches restore windows left open at quit.
-- Show only the Serein wordmark in an empty window. Restore the preferred layout when a tab opens. Hide redundant prompts in empty sidebars.
+- Press `B` to split right or `⇧B` to split below. Pick an open or recent PDF, press Return to compare two parts of the current PDF, or press Escape to cancel.
+- Match the numbers on tabs to the numbers beside page counts. Click a tab to focus its pane or open that PDF in the focused pane. A short line marks the active pane.
+- Organize documents in separate windows. This replaces Spaces and Recent Windows. Move tabs between windows from the tab menu, switch documents with `⌃Tab`, and reopen a closed tab with `⇧⌘T`.
+- Restore window positions, sizes, and sidebar widths across launches. Windows stay on screen when you disconnect a display.
+- Open a new window or choose a file from the Dock menu. Serein releases unused PDFs after you close a window and keeps shared documents and their annotation history available in other windows.
 
-### Menus
-- Add New Window and Open… to the Dock menu, alongside the recent documents macOS lists there.
+### Reading and copying
 
-### Development
-- Deduplicate sidebar/titlebar tab interaction (`TabListSupport`), palette positioning, outline viewport parsing, and `PersistedReadingState`; drive `[shortcuts]` templates, required keys, and TOML parsing from `ShortcutCommand.allCases`; coalesce production workspace snapshots before persisting; split `AppDelegate`, `DocumentStore`, and `ReaderViewController` into domain extensions; drop redundant `SplitViewController` pass-throughs; and prevent stale queued scroll samples from overwriting newer store-applied zoom scales.
-- Remove legacy compatibility code: shortcut migrations, pre-v2 session formats, the dictionary-only reading-state format, old split-view autosave cleanup, and the unused `layout.sidebar_opacity` setting. Window sessions use schema version 3. Reading records without `isHorizontalPanLocked` still load as unlocked.
-- Merge the sidebar and titlebar tab views into one `DocumentTabItemView`, and share one panel, row, and key-forwarding table across the palettes. Replace `activate(ignoringOtherApps:)` and `lockFocus` in app code; keep the forced activation in one test helper because test processes cannot become frontmost cooperatively.
-- Validation (2026-11-08): `swift build` reports no warnings. XCTest ran 720 tests with one skip; `testSwitchingToSplitSpaceDuringSidebarAnimationPreservesBothDocuments` fails on floating-point equality. Swift Testing ran 254 tests; `openingOutlinePreservesManualVisibleWidthAndHiddenTabs` and `textFitTracksSidebarsAndRetainsReadingHeight` fail. All three fail identically on the previous `main`.
-- Validation (2026-11-08): targeted titlebar checks passed with 4 XCTest and 14 Swift Testing tests; targeted tab-menu checks passed with 2 XCTest and 4 Swift Testing tests. Coverage includes titlebar layout and dragging, immersive/demo visibility, continuous-reading eligibility, existing and new move destinations, reading-position preservation, and stale menus.
-- Validation (2026-11-08): two targeted XCTest regressions passed, covering three PDF tabs and two Spaces transferring to precomputed final positions without taking focus, stable endpoints after completion, and rapid sidebar reversals preserving the final state and preferred widths.
-- Validation (2026-10-30): complete `just test` passed with 720 XCTest tests (one publisher-PDF test skipped by default) and 250 Swift Testing tests in 22 suites. Rerunning the publisher-PDF test with the local fixture passed and validated 73 citation previews and reader navigation.
-- Use an optimized incremental Release build for `just install`, with a separate `.build/install` cache. Keep whole-module optimization for `just build`, `just install release`, `just dmg`, and `just ship`.
-- Stabilize comment double-click tests with a fixed zoom, a visible highlight, and queued mouse-down and mouse-up events. Verify that the comment card enters editing without opening the sidebar.
-- Wait for deferred Return-key tab renames to commit, and verify thumbnail recovery when the system has evicted offscreen cached images.
-- Keep Swift Testing on the physical main thread in a dedicated host and require complete passing summaries from both test frameworks before reporting success.
-- Remove unused reader search/comment wrappers, the old night-mode forwarding chain, obsolete model helpers, write-only fields, and unused test hooks. Preserve framework callbacks and references that keep observers, sharing UI, and cached PDF pages alive.
-- Check search-history restoration against the actual viewport position and zoom before leaving the document. Keep separate checks for the navigation target, persisted history, and visible search result; the last page's scroll limit can leave the previous page at the viewport top.
-- Give the four-pane workflow test enough reader space by hiding both sidebars. Cover 800 × 600 and 1480 × 940 window requests, checking pane counts and directional focus after each step and verifying that closing another window preserves the layout.
-- Validation (2026-10-23): complete `just test` passed with 685 XCTest tests and 247 Swift Testing tests in 22 suites, with zero failures or skips. Supplying `SEREIN_REFERENCE_TEST_PDF` also validated 73 citation previews against the original publisher PDF.
+- Right-click an embedded image to copy it, or choose **Copy Area** and drag around a chart, text, or annotations. Release to copy in the PDF’s original colors. Press Escape to cancel.
+- Get context menus specific to the selected text, annotation, image, link, or page. Control-click preserves the current selection.
+- Preview numbered citations that link to a whole bibliography page. Serein locates the matching entry when possible and fits the relevant column, including hanging reference numbers.
+- Keep your place when switching tabs in Fit Text Width. Enable **Auto Lock after Fit Text Width** to prevent horizontal panning. Use `L` for the current PDF or `⇧L` for all PDFs. The lock indicator beside the page count shows which scope is active.
+- Search the floating outline using the same controls as the sidebar. Read in narrow windows without long file names obscuring the page.
+- Use a compact presentation toolbar with shortcuts shown on hover.
+
+### Settings and shortcuts
+
+- Add the first PDF folder directly from the Library page. Find shortcuts by command or key, click a keycap to record a shortcut, or right-click it to assign Escape.
+- The left sidebar now defaults to a minimum width of 180 points. Existing configuration files retain their explicit width. Sidebar swapping and the `layout.sidebar_opacity` setting have been removed.
 
 ## [0.8.0] - 2026-10-17
 
