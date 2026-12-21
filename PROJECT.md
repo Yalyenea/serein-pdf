@@ -608,8 +608,8 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 ### 8.3 Milestone 13.1 网站后续
 
-- 单页静态网站包含功能、截图、安装问答与下载入口，支持中英文和明暗主题；快捷键与发行说明链接至 GitHub。Cloudflare Workers 通过 `wrangler.website.jsonc` 托管到 `https://serein.yfff.me`，GitHub Actions 负责网站检查；`.assetsignore` 仅发布首页与资源。
-- 阅读器与批注截图已补充；PDF 演示待需要时补充。
+- 官网支持中英文和明暗主题，首页可切换阅读、分屏、批注、引用预览和主题示例。使用指南覆盖安装、快捷键和分屏等操作，中文内容与 `docs/guide.md` 同步。首页和指南各有独立的 Open Graph 与 X 分享图。
+- GitHub Actions 检查网站。Cloudflare Workers Builds 在 `main` 的 `Website/**`、`Scripts/check-website.py` 或 `wrangler.website.jsonc` 更新时自动检查并部署到 `https://serein.yfff.me/`。`.assetsignore` 仅发布首页、指南与资源。
 
 ### 8.4 多主题预设与自定义背景 ✅
 

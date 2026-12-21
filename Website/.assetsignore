@@ -1,4 +1,5 @@
-# Publish only the page and its assets, keeping repository notes private.
+# Publish only the homepage, user guide, and their assets, keeping repository notes private.
 /*
 !/index.html
+!/guide.html
 !/assets/

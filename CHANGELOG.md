@@ -4,6 +4,10 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### Website
+
+- Explore split views, annotations, citation previews, and themes on the [homepage](https://serein.yfff.me/). The new [user guide](https://serein.yfff.me/guide) covers setup and reading workflows in English and Chinese. Each page has its own share image.
+
 ## [0.9.0] - 2026-12-21
 
 > **Upgrading from an earlier version resets your session.** Before you update, save your annotations and make a note of the PDFs you want to reopen. Serein 0.9.0 starts with an empty window. It keeps recent documents and per-PDF reading positions, but it does not import open tabs, Spaces, or split layouts. Press `⇧⌘Space` to reopen recent files. On subsequent launches, Serein restores the windows you left open at quit.
