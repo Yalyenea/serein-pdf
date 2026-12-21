@@ -70,7 +70,8 @@ struct ReaderPageCounterIntegrationTests {
         controller.window?.layoutIfNeeded()
         #expect(!lock.isHiddenOrHasHiddenAncestor)
         #expect(lock.frame.maxX < counter.frame.minX)
-        #expect(lock.frame.midY == counter.frame.midY)
+        // On 1× displays an odd-height symbol can only center to the nearest half point.
+        #expect(abs(lock.frame.midY - counter.frame.midY) <= 0.5)
         #expect(bar.frame.maxX == original.maxX)
         #expect(bar.frame.minY == original.minY)
         #expect(counter.frame.width == original.width)

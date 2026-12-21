@@ -1189,6 +1189,7 @@ struct WindowChromeTests {
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
+        prepareMainWindowForLayoutTests(controller)
         _ = try store.open(documentAt: makeTemporaryPDF(named: "right-sidebar-mode-width"))
         flushLayout(controller.window)
 
@@ -1197,7 +1198,7 @@ struct WindowChromeTests {
             return
         }
 
-        splitController.splitView.setPosition(860, ofDividerAt: 1)
+        splitController.splitView.setPosition(splitController.splitView.bounds.width - 240, ofDividerAt: 1)
         splitController.splitView.adjustSubviews()
         flushLayout(controller.window)
 
@@ -1281,13 +1282,14 @@ struct WindowChromeTests {
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
+        prepareMainWindowForLayoutTests(controller)
 
         let first = try store.open(documentAt: makeTemporaryPDF(named: "window-sidebar-first"))
         _ = try store.open(documentAt: makeTemporaryPDF(named: "window-sidebar-second"))
         flushLayout(controller.window)
 
         let splitController = try #require(controller.window?.contentViewController as? SplitViewController)
-        splitController.splitView.setPosition(860, ofDividerAt: 1)
+        splitController.splitView.setPosition(splitController.splitView.bounds.width - 240, ofDividerAt: 1)
         splitController.splitView.adjustSubviews()
         flushLayout(controller.window)
 
@@ -1375,6 +1377,8 @@ struct WindowChromeTests {
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
         _ = try store.open(documentAt: makeTemporaryPDF(named: "split-toggle"))
+        store.setLeftSidebarVisible(false)
+        store.setRightSidebarVisible(false)
         controller.window?.layoutIfNeeded()
 
         #expect(controller.isReaderSplitEnabled == false)
@@ -2125,6 +2129,8 @@ struct WindowChromeTests {
         )
         store.setScaleMode(.manual, scaleFactor: 2.0, for: first.id)
         store.setScaleMode(.manual, scaleFactor: 2.0, for: second.id)
+        store.setLeftSidebarVisible(false)
+        store.setRightSidebarVisible(false)
         flushLayout(controller.window)
 
         guard let splitController = controller.window?.contentViewController as? SplitViewController else {
@@ -3205,6 +3211,8 @@ struct WindowChromeTests {
             )
         )
         store.setDisplayMode(.singlePage, for: session.id)
+        store.setLeftSidebarVisible(false)
+        store.setRightSidebarVisible(false)
         flushLayout(controller.window)
 
         guard let splitController = controller.window?.contentViewController as? SplitViewController else {
