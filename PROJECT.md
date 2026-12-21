@@ -548,6 +548,10 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 搜索回退分别验证导航目标、持久化历史和实际视口。连续阅读到文档末尾时，滚动边界可能让上一页仍位于视口顶部；回退后的视口应与离开前的页码、页内坐标和缩放比较，不能假定视口顶部页等于搜索目标页。
 
+常显滚动条占用阅读宽度时，`dbdcd79` 已让捏合和键盘缩放以 PDFView 中心为基准。文字宽度适配需要以实际可见区域为准，先前却用 PDFView 中心恢复位置，17 pt 滚动条会使正文偏移 8.5 pt。现在按裁剪区中心恢复文字位置，缩放后若滚动条改变可用宽度，再按新宽度计算一次。`ReaderTextWidthTests` 覆盖浮动与占位滚动条，`SidebarChromeRegressionTests` 检查侧栏动画结束后的比例和定位，`ReaderMagnificationTests` 验证手动缩放中心。批注编辑器宽度以滚动视图内容区为准，批注卡的位置误差按视图点计算。
+
+`ff34354` 让纯批注更新不再重放旧阅读位置。常显滚动条下，PDFKit 漏发手动缩放通知时可能没有滚动事件补写倍率。新增高亮先提交待写位置，再单独同步手动倍率。`WindowChromeTests.highlightingKeepsLiveManualScaleWhenStoreMissedScaleChange` 在占位滚动条下移除缩放监听，验证界面和会话倍率一致。
+
 文本宽度适配下切换 PDF 时，恢复目标位置前的临时首页视口不能写回阅读状态。`4390745` 已覆盖连续布局中顶部页与当前页不同的情况，`1373849` 已处理标签移至标题栏时的阅读中心；本次入口为 `fitTextWidth` 模式下重新绑定文档，修复 `applyFitTextWidth` 提前覆盖保存位置的问题。`ReaderTabPositionTests.textFitTabSwitchPreservesStoredAndVisibleReadingPosition` 使用完整窗口，覆盖两种标签布局、页间距开关、三次往返切换，同时检查会话与独立阅读状态中的页码，以及后续状态通知后的视口坐标。
 
 四区工作流测试收起左右侧栏，覆盖 800 × 600 与 1480 × 940 两种窗口请求尺寸。AppKit 可能按当前屏幕缩小窗口，因此操作前检查实际可用分屏空间，再逐步验证阅读区数量与焦点，最后验证多窗口切换和关闭行为。生产界面继续使用每区至少 320 × 160 pt 的限制。

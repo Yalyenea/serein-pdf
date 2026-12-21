@@ -21,6 +21,8 @@ struct SubmittedSearchKey: Equatable {
 }
 
 struct PDFViewportAnchor {
+    enum Center { case pdfView, clip }
+    let center: Center
     let page: PDFPage
     let pagePoint: NSPoint
 }
@@ -1427,6 +1429,13 @@ final class ReaderViewController: NSViewController {
         guard appliedRecords.isEmpty == false else { return nil }
 
         flushPendingReadingPositionWriteback()
+        // PDFKit can miss the scale notification. Save the live zoom without replaying a stale position.
+        if displayedScaleMode == .manual, session.scaleMode == .manual {
+            let wasApplying = isApplyingStoreState
+            isApplyingStoreState = true
+            documentStore.setScaleMode(.manual, scaleFactor: pdfView.scaleFactor, for: session.id)
+            isApplyingStoreState = wasApplying
+        }
         documentStore.noteHighlightsAdded(appliedRecords, for: session.id)
         pdfView.currentSelection = nil
         return HighlightService.buildHighlightGroups(from: appliedRecords).first

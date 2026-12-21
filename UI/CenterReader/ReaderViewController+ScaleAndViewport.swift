@@ -47,10 +47,12 @@ extension ReaderViewController {
         let viewport = pdfView.convert(clipView.bounds, from: clipView)
         let availableWidth = viewport.width - Self.textFitHorizontalPadding
         guard textRect.width > 0, availableWidth > 0 else { return }
-        let scale = min(max(pdfView.scaleFactor * availableWidth / textRect.width,
-                            pdfView.minScaleFactor), pdfView.maxScaleFactor)
+        let textWidth = textRect.width / pdfView.scaleFactor
+        func scale(for width: CGFloat) -> CGFloat {
+            min(max(width / textWidth, pdfView.minScaleFactor), pdfView.maxScaleFactor)
+        }
         let anchor = PDFViewportAnchor(
-            page: anchorPage,
+            center: .clip, page: anchorPage,
             pagePoint: pdfView.convert(NSPoint(x: textRect.midX, y: viewport.midY), to: anchorPage)
         )
 
@@ -60,7 +62,12 @@ extension ReaderViewController {
         defer { isApplyingStoreState = wasApplying }
         pendingFitWidthSessionID = nil
         pendingFitHeightSessionID = nil
-        applyProgrammaticScale(scale, viewportAnchor: anchor)
+        applyProgrammaticScale(scale(for: availableWidth), viewportAnchor: anchor)
+        // A non-overlay scrollbar can appear only after PDFKit lays out the zoomed page.
+        let fittedWidth = clipView.frame.width - Self.textFitHorizontalPadding
+        if fittedWidth > 0, abs(fittedWidth - availableWidth) > 0.5 {
+            applyProgrammaticScale(scale(for: fittedWidth), viewportAnchor: anchor)
+        }
         displayedScaleMode = .fitTextWidth
         documentStore.setScaleMode(.fitTextWidth, scaleFactor: pdfView.scaleFactor, for: session.id)
         // Store notifications are suppressed during the fit; apply its new Lock here.
@@ -1157,7 +1164,7 @@ extension ReaderViewController {
         let viewportCenter = NSPoint(x: pdfView.bounds.midX, y: pdfView.bounds.midY)
         guard let page = pdfView.page(for: viewportCenter, nearest: true) else { return nil }
         let pagePoint = pdfView.convert(viewportCenter, to: page)
-        return PDFViewportAnchor(page: page, pagePoint: pagePoint)
+        return PDFViewportAnchor(center: .pdfView, page: page, pagePoint: pagePoint)
     }
 
     func restoreViewportAnchor(_ anchor: PDFViewportAnchor) {
@@ -1167,10 +1174,10 @@ extension ReaderViewController {
 
         let pointInView = pdfView.convert(anchor.pagePoint, from: anchor.page)
         let pointInDoc = documentView.convert(pointInView, from: pdfView)
-        // Legacy scrollbars make PDFView's center differ from the clip center.
-        // Restore the same reference point used when capturing the anchor.
+        // Text fit centers in the visible clip. Pinch and keyboard zoom preserve PDFView's center.
+        let reference: NSView = anchor.center == .clip ? clipView : pdfView
         let centerInDoc = documentView.convert(
-            NSPoint(x: pdfView.bounds.midX, y: pdfView.bounds.midY), from: pdfView
+            NSPoint(x: reference.bounds.midX, y: reference.bounds.midY), from: reference
         )
         let desiredOrigin = NSPoint(
             x: clipView.bounds.origin.x + pointInDoc.x - centerInDoc.x,

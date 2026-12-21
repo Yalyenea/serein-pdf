@@ -56,9 +56,13 @@ struct ReaderTextWidthTests {
         }
     }
 
-    @Test
-    func fitsAsymmetricTextMarginsAndPersistsFitMode() throws {
+    @Test(arguments: [NSScroller.Style.overlay, .legacy])
+    func fitsAsymmetricTextMarginsAndPersistsFitMode(scrollers: NSScroller.Style) throws {
         try withReader { controller, reader, store, sessionID in
+            let scroll = try #require(reader.pdfScrollView())
+            scroll.scrollerStyle = scrollers
+            scroll.tile()
+            settle(controller)
             let page = try #require(reader.pdfView.document?.page(at: 0))
             let cropBox = page.bounds(for: .cropBox)
             let originalData = try Data(contentsOf: try #require(store.session(for: sessionID)?.url))

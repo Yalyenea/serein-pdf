@@ -41,7 +41,7 @@ final class AnnotationsViewControllerTests: XCTestCase {
             let scroll = try XCTUnwrap(editor.enclosingScrollView)
             XCTAssertEqual(cell.bounds.width, table.bounds.width, accuracy: 1)
             XCTAssertEqual(scroll.frame.width, controller.view.bounds.width - 30, accuracy: 1)
-            XCTAssertEqual(editor.frame.width, scroll.frame.width, accuracy: 1)
+            XCTAssertEqual(editor.frame.width, scroll.contentSize.width, accuracy: 1)
             XCTAssertEqual(editor.string, comment)
             let label = try XCTUnwrap(findTextField(matching: comment, in: table))
             let bounds = NSRect(x: 0, y: 0, width: label.frame.width, height: 1000)

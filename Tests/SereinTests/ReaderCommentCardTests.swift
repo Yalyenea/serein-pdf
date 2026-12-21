@@ -147,9 +147,10 @@ final class ReaderCommentCardTests: XCTestCase {
                                        file: StaticString = #filePath, line: UInt = #line) {
         let actual = fixture.pdfView.convert(fixture.pdfView.bounds, to: fixture.page)
         XCTAssertTrue(fixture.pdfView.currentPage === fixture.page, file: file, line: line)
-        // Allow subpixel layout rounding while still catching navigation or zoom.
-        XCTAssertEqual(actual.origin.x, expected.origin.x, accuracy: 0.5, file: file, line: line)
-        XCTAssertEqual(actual.origin.y, expected.origin.y, accuracy: 0.5, file: file, line: line)
+        // PDFKit rounds in view points, not in the scaled page coordinates.
+        let scale = fixture.pdfView.scaleFactor
+        XCTAssertEqual((actual.minX - expected.minX) * scale, 0, accuracy: 0.5, file: file, line: line)
+        XCTAssertEqual((actual.minY - expected.minY) * scale, 0, accuracy: 0.5, file: file, line: line)
         XCTAssertEqual(actual.size, expected.size, file: file, line: line)
     }
 

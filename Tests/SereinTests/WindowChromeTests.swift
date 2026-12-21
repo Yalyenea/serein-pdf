@@ -3883,6 +3883,10 @@ struct WindowChromeTests {
         }
 
         let reader = splitController.readerViewController
+        let scroll = try #require(reader.pdfScrollView())
+        scroll.scrollerStyle = .legacy
+        scroll.tile()
+        flushLayout(controller.window)
         reader.fitToWidth()
         flushLayout(controller.window)
 
