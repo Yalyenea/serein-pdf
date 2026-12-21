@@ -85,4 +85,4 @@ See [PROJECT.md](PROJECT.md) for architecture and behavior, [TASKS.md](TASKS.md)
 
 ## License
 
-[GPL-3.0-only](LICENSE). Copyright © 2026 Yalyenea.
+[MIT](LICENSE). Copyright © 2026 Yalyenea.

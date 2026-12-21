@@ -8,6 +8,8 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 > **Upgrading from an earlier version resets your session.** Before you update, save your annotations and make a note of the PDFs you want to reopen. Serein 0.9.0 starts with an empty window. It keeps recent documents and per-PDF reading positions, but it does not import open tabs, Spaces, or split layouts. Press `⇧⌘Space` to reopen recent files. On subsequent launches, Serein restores the windows you left open at quit.
 
+Serein 0.9.0 is released under the MIT License. The license is included in the app bundle.
+
 ### Layout and appearance
 
 - Choose **Compact** for edge-to-edge reading or **Comfortable** for inset panes with rounded corners. Each split pane follows the same style as the reader and Settings.
@@ -30,6 +32,8 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Right-click an embedded image to copy it, or choose **Copy Area** and drag around a chart, text, or annotations. Release to copy in the PDF’s original colors. Press Escape to cancel.
 - Get context menus specific to the selected text, annotation, image, link, or page. Control-click preserves the current selection.
 - Preview numbered citations that link to a whole bibliography page. Serein locates the matching entry when possible and fits the relevant column, including hanging reference numbers.
+- Keep the current manual zoom when adding highlights, even if PDFKit misses a zoom notification.
+- Fit Text Width now centers text in the visible area even when scrollbars take up space. It keeps your reading height stable when a scrollbar appears during zoom.
 - Keep your place when switching tabs in Fit Text Width. Enable **Auto Lock after Fit Text Width** to prevent horizontal panning. Use `L` for the current PDF or `⇧L` for all PDFs. The lock indicator beside the page count shows which scope is active.
 - Search the floating outline using the same controls as the sidebar. Read in narrow windows without long file names obscuring the page.
 - Use a compact presentation toolbar with shortcuts shown on hover.

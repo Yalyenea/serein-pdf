@@ -78,7 +78,7 @@ jobs:
           2. Open it and drag `Serein.app` to `/Applications`
           3. This build is not notarized. If macOS blocks the first launch, follow [Apple’s instructions](https://support.apple.com/en-us/102445) to open a trusted app through System Settings → Privacy & Security → Open Anyway.
 
-          Serein is licensed under GPL-3.0-only. The matching source is available in the source archives below.
+          Serein is licensed under the MIT License. The matching source is available in the source archives below.
           EOF
 
       - name: Upload DMG artifact
