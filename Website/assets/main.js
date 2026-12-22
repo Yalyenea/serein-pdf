@@ -14,6 +14,10 @@
       "hero.title": "Room to <em>read.</em>",
       "hero.intro": "A quiet, fast PDF reader for papers and books. Compare pages in nested splits, preview citations in place, annotate directly into your PDF, and read in 45 curated themes.",
       "hero.github": "View on GitHub",
+      "film.watch": "Watch intro",
+      "film.close": "Close video",
+      "film.title": "Serein in 34 seconds",
+      "film.link": "Video",
       "stage.label": "Product views",
       "stage.tab.read": "Reading & Outline",
       "stage.tab.split": "Split Views",
@@ -141,6 +145,10 @@
       "hero.title": "专心<em>读下去。</em>",
       "hero.intro": "安静、轻快的 Mac PDF 阅读器。支持嵌套分屏对照、引用链接悬浮预览、标准 PDF 批注与 45 套精选主题，专为论文和长文精读打磨。",
       "hero.github": "查看 GitHub",
+      "film.watch": "观看介绍视频",
+      "film.close": "关闭视频",
+      "film.title": "34 秒了解 Serein",
+      "film.link": "视频",
       "stage.label": "功能界面展示",
       "stage.tab.read": "阅读与目录",
       "stage.tab.split": "嵌套分屏",
@@ -298,6 +306,36 @@
     renderTheme();
   }
 
+  function bindFilm() {
+    const dialog = document.querySelector("#film-dialog");
+    if (!dialog) return;
+    const popup = dialog.querySelector("video");
+    const inline = document.querySelector("#film video");
+    const play = document.querySelector(".film-play");
+    inline.controls = false;
+    play.hidden = false;
+
+    play.addEventListener("click", () => {
+      play.hidden = true;
+      inline.controls = true;
+      inline.focus({ preventScroll: true });
+      inline.play();
+    });
+    document.querySelector(".watch-film").addEventListener("click", () => {
+      inline.pause();
+      dialog.showModal();
+      popup.play();
+    });
+    dialog.querySelector(".film-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => popup.pause());
+    inline.addEventListener("play", () => {
+      if (dialog.open) dialog.close();
+    });
+  }
+
   function bindGuideToc() {
     const links = Array.from(document.querySelectorAll(".guide-toc__nav a"));
     if (!links.length) return;
@@ -382,5 +420,6 @@
   bindTabGroup("[data-stage]", "data-stage-tab", "data-stage-panel");
   bindTabGroup("[data-theme-studio]", "data-preset-tab", "data-preset-panel");
   bindGuideToc();
+  bindFilm();
   renderLanguage();
 })();

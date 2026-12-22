@@ -70,6 +70,20 @@
           </a>
         </div>
         <p class="hero__requirements" data-i18n="download.requirements">macOS 14+ · Apple silicon · MIT</p>
+        <button class="watch-film" type="button" aria-haspopup="dialog" aria-controls="film-dialog">
+          <span class="watch-film__thumb">
+            <img src="assets/serein-thumb.webp" width="43" height="28" alt="">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/></svg>
+          </span>
+          <span data-i18n="film.watch">Watch intro</span>
+          <span class="watch-film__time">0:34</span>
+        </button>
+        <dialog id="film-dialog" aria-labelledby="film-title">
+          <button type="button" class="film-close" aria-label="Close video" data-i18n-attr="aria-label:film.close">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg>
+          </button>
+          <video src="assets/serein-intro.mp4" poster="assets/serein-cover.webp" width="1200" height="1000" controls playsinline preload="none" aria-labelledby="film-title"></video>
+        </dialog>
 
         <div class="stage" data-stage>
           <div class="stage__bar" role="tablist" aria-label="Product views" data-i18n-attr="aria-label:stage.label">
@@ -320,6 +334,16 @@
         </div>
       </section>
 
+      <section class="section wrap film" id="film" aria-labelledby="film-title">
+        <h2 id="film-title" data-i18n="film.title">Serein in 34 seconds</h2>
+        <div class="film-frame window-frame">
+          <video src="assets/serein-intro.mp4" poster="assets/serein-cover.webp" width="1200" height="1000" playsinline preload="none" controls aria-labelledby="film-title"></video>
+          <button type="button" class="film-play" hidden aria-label="Watch intro" data-i18n-attr="aria-label:film.watch">
+            <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/></svg>
+          </button>
+        </div>
+      </section>
+
       <section class="questions wrap" id="questions" aria-labelledby="questions-title">
         <div class="questions__head">
           <p class="eyebrow" data-i18n="questions.eyebrow">FAQ</p>
@@ -367,6 +391,7 @@
       <a class="brand brand--footer" href="#top">Serein</a>
       <p>© 2026 Yalyenea</p>
       <div class="footer__links">
+        <a href="#film" data-i18n="film.link">Video</a>
         <a href="guide.html" data-i18n="nav.guide">Guide</a>
         <a href="https://github.com/Yalyenea/serein-pdf" data-i18n="footer.source">Source</a>
         <a href="https://github.com/Yalyenea/serein-pdf/issues" data-i18n="footer.feedback">Feedback</a>

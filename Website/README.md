@@ -2,9 +2,11 @@
 
 Static HTML, CSS, and JavaScript, with English/Chinese copy and light/dark themes.
 
-- `index.html`: features, screenshots, installation questions, and download.
+- `index.html`: features, screenshots, a 34-second [video tour](https://serein.yfff.me/#film), installation questions, and download.
 - `guide.html`: bilingual user guide. Keep the Chinese instructions in sync with `docs/guide.md`.
 - `assets/`: styles, language and theme controls, fonts, screenshots, and 1200 × 630 share images.
+
+The hero dialog and the inline player at `#film` share `assets/serein-intro.mp4` and load it on demand. When replacing the video, update both WebP previews and upload the same MP4 as a new GitHub attachment for the root README.
 
 Run `just website` from the repository root and open http://127.0.0.1:4173/.
 Run `just website-check` to validate pages, translations, navigation, and local links.

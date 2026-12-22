@@ -6,9 +6,11 @@
 
 A minimal PDF reader for macOS, built with Swift, AppKit, and PDFKit.
 
-[Website](https://serein.yfff.me) · [Download](https://github.com/Yalyenea/serein-pdf/releases/latest) · [Changelog](CHANGELOG.md)
+[Website](https://serein.yfff.me) · [Intro video](#intro-video) · [Download](https://github.com/Yalyenea/serein-pdf/releases/latest) · [Changelog](CHANGELOG.md)
 
-![Serein reading a PDF with page thumbnails in the sidebar](Website/assets/serein-reader-light.webp)
+## Intro video
+
+https://github.com/user-attachments/assets/8261abdb-c3dd-422d-9ff4-aa3bc82f0c3b
 
 ## Download
 
@@ -17,6 +19,8 @@ Download the latest DMG from [Releases](https://github.com/Yalyenea/serein-pdf/r
 Requires an Apple silicon Mac running macOS 14 or later. Selection translation requires macOS 15 or later.
 
 ## Features
+
+![Serein reading a PDF with an outline in the sidebar](Website/assets/serein-reader-light.webp)
 
 - **Tabs and windows.** Group PDFs in separate windows and move tabs between them. Choose sidebar or titlebar tabs for each window in Settings → Layout. With vertical tabs, closing either sidebar keeps the PDF at the top of the window beneath the floating controls.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
