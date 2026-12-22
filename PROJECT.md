@@ -609,7 +609,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 ### 8.3 Milestone 13.1 网站后续
 
 - 官网支持中英文和明暗主题，首页可切换阅读、分屏、批注、引用预览和主题示例。使用指南覆盖安装、快捷键和分屏等操作，中文内容与 `docs/guide.md` 同步。首页和指南各有独立的 Open Graph 与 X 分享图。
-- 官网首屏弹窗与 `#film` 内嵌播放器按需加载同一份 34 秒介绍视频，关闭弹窗时停止播放。GitHub README 使用同一视频的 GitHub 附件地址。母版、原始素材和制作脚本仅保存在本地 `video/`，Git 只跟踪网站播放版与预览图。
+- 官网首屏弹窗与 `#film` 内嵌播放器按需加载同一份 34 秒介绍视频，关闭弹窗时停止播放。Cloudflare 静态资源默认返回整个文件，`Website/video-worker.js` 仅为介绍视频处理字节范围请求，以支持首次播放时拖动进度条。GitHub README 使用同一视频的 GitHub 附件地址。母版、原始素材和制作脚本仅保存在本地 `video/`，Git 只跟踪网站播放版与预览图。
 - GitHub Actions 检查网站。Cloudflare Workers Builds 在 `main` 的 `Website/**`、`Scripts/check-website.py` 或 `wrangler.website.jsonc` 更新时自动检查并部署到 `https://serein.yfff.me/`。`.assetsignore` 仅发布首页、指南与资源。
 
 ### 8.4 多主题预设与自定义背景 ✅

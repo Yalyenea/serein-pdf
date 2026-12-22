@@ -6,7 +6,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Website
 
-- Watch the [34-second introduction](https://serein.yfff.me/#film) on the homepage or directly in the GitHub README. The video shows tab layouts, Liquid Glass, split reading, citation previews, notes, and themes.
+- Watch the [34-second introduction](https://serein.yfff.me/#film) on the homepage or directly in the GitHub README. You can seek to any scene during the first playback. The video shows tab layouts, Liquid Glass, split reading, citation previews, notes, and themes.
 - Explore split views, annotations, citation previews, and themes on the [homepage](https://serein.yfff.me/). The new [user guide](https://serein.yfff.me/guide) covers setup and reading workflows in English and Chinese. Each page has its own share image.
 
 ## [0.9.0] - 2026-12-21

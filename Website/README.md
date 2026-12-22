@@ -6,6 +6,8 @@ Static HTML, CSS, and JavaScript, with English/Chinese copy and light/dark theme
 - `guide.html`: bilingual user guide. Keep the Chinese instructions in sync with `docs/guide.md`.
 - `assets/`: styles, language and theme controls, fonts, screenshots, and 1200 × 630 share images.
 
+`video-worker.js` handles byte ranges for `/assets/serein-intro.mp4` so browsers can seek during the first playback. The other files use static asset delivery. Use `npx wrangler@4.152.0 dev --local --config wrangler.website.jsonc` to test range responses locally.
+
 The hero dialog and the inline player at `#film` share `assets/serein-intro.mp4` and load it on demand. When replacing the video, update both WebP previews and upload the same MP4 as a new GitHub attachment for the root README.
 
 Run `just website` from the repository root and open http://127.0.0.1:4173/.
