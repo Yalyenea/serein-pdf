@@ -241,7 +241,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Window > Move Current PDF to Window`:移到指定已有窗口;垂直 / 标题栏 tab 也可直接跨窗拖拽
 - `Cmd+Shift+Space`:最近文件启动器;普通打开支持多选,分屏要求单选;阅读器抢回焦点后 `Esc` 仍先关闭面板
 - 最近文件 / 打开标签列表中,`Option+Enter` 向右新增分屏,`Option+Shift+Enter` 向下新增分屏;通过 `palette_split_right` / `palette_split_down` 自定义
-- `Ctrl+Tab` 在当前窗口按最近使用顺序切换 PDF。按住 Ctrl 连按 Tab / Shift+Tab 循环，也可用方向键选择。松开 Ctrl 确认，Esc 取消。分屏时聚焦已显示的文档或替换焦点窗格。
+- `Ctrl+Tab` 以无边框圆角悬浮窗在当前窗口按最近使用顺序切换 PDF，随主题与 Liquid Glass 实时切换。单行紧凑列表显示当前文档标记、未保存圆点、同名目录区分、分屏窗格编号与等宽页码。按住 Ctrl 连按 Tab / Shift+Tab 或方向键循环，松开 Ctrl 确认，Esc 取消，快切模式隐藏底部栏；从菜单或非 Control 快捷键打开时驻留并显示分屏与打开提示。分屏时聚焦已显示的文档或替换焦点窗格。
 - 多 PDF 连续阅读:批量打开会预选本批 PDF，也可 `Cmd` / `Shift` 点击多选。tab 右键菜单仅在选中至少两个真实 PDF 时显示“开始连续阅读”，空白 tab 不计入；右键未选中的 tab 后按新选择重新判断。仅连续组内 tab 显示“退出连续阅读”。
 - 两种标签的右键菜单都可将指定 PDF 移至其他打开窗口或新窗口，保留阅读位置并前置目标窗口。空白标签不显示移动入口。
 - `Cmd+Shift+[` / `Cmd+Shift+]`:上一 / 下一 tab

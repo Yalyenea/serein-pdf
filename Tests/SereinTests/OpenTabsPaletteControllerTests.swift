@@ -227,18 +227,60 @@ final class OpenTabsPaletteControllerTests: XCTestCase {
         ]
         for (right, down) in shortcuts {
             controller.configureSplitShortcuts(right: right, down: down)
-            for mode: OpenTabsPaletteActivationMode in [.explicitSelection, .heldControl(reverse: false)] {
-                controller.show(items: [OpenTabsPaletteItem(session: session, isActive: true)], activationMode: mode, relativeTo: nil)
-                let content = try XCTUnwrap(controller.window?.contentView)
-                content.layoutSubtreeIfNeeded()
-                let footer = try XCTUnwrap(content.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.contains("Esc  Cancel") })
-                XCTAssertEqual(footer.stringValue.contains("Split right"), right != nil)
-                XCTAssertEqual(footer.stringValue.contains("Split below"), down != nil)
-                if let right { XCTAssertTrue(footer.stringValue.contains(right.displayString)) }
-                if let down { XCTAssertTrue(footer.stringValue.contains(down.displayString)) }
-                XCTAssertLessThanOrEqual(footer.fittingSize.width, content.bounds.width - 40)
-                XCTAssertLessThanOrEqual(footer.frame.maxX, content.bounds.maxX - 20)
-                controller.close()
+            controller.show(items: [OpenTabsPaletteItem(session: session, isActive: true)], activationMode: .explicitSelection, relativeTo: nil)
+            let explicitContent = try XCTUnwrap(controller.window?.contentView)
+            explicitContent.layoutSubtreeIfNeeded()
+            let explicitHeight = explicitContent.bounds.height
+            let footer = controller.testingFooterLabel
+            XCTAssertFalse(footer.isHidden)
+            XCTAssertTrue(footer.stringValue.contains("Esc Cancel"))
+            XCTAssertEqual(footer.stringValue.contains("Split right"), right != nil)
+            XCTAssertEqual(footer.stringValue.contains("Split below"), down != nil)
+            if let right { XCTAssertTrue(footer.stringValue.contains(right.displayString)) }
+            if let down { XCTAssertTrue(footer.stringValue.contains(down.displayString)) }
+            XCTAssertLessThanOrEqual(footer.fittingSize.width, explicitContent.bounds.width - 28)
+            XCTAssertLessThanOrEqual(footer.frame.maxX, explicitContent.bounds.maxX - 14)
+            controller.close()
+
+            controller.show(items: [OpenTabsPaletteItem(session: session, isActive: true)], activationMode: .heldControl(reverse: false), relativeTo: nil)
+            let heldContent = try XCTUnwrap(controller.window?.contentView)
+            heldContent.layoutSubtreeIfNeeded()
+            XCTAssertTrue(controller.testingFooterLabel.isHidden)
+            XCTAssertLessThan(heldContent.bounds.height, explicitHeight)
+            controller.close()
+        }
+    }
+
+    func testGlassSurfaceTogglesLiveAcrossAppearances() throws {
+        guard #available(macOS 26.0, *) else { return }
+        _ = NSApplication.shared
+        let session = try makeSession(title: "Glass Paper", path: "/tmp/glass.pdf")
+        let controller = OpenTabsPaletteController { _, _ in }
+        defer { controller.close() }
+
+        controller.show(
+            items: [OpenTabsPaletteItem(session: session, isActive: true, paneNumbers: [1], focusedPaneNumber: 1)],
+            activationMode: .explicitSelection,
+            relativeTo: nil
+        )
+        let window = try XCTUnwrap(controller.window)
+        let surface = controller.testingSurfaceView
+
+        for (enabled, appearanceName) in [
+            (true, NSAppearance.Name.aqua),
+            (true, NSAppearance.Name.darkAqua),
+            (false, NSAppearance.Name.darkAqua),
+            (false, NSAppearance.Name.aqua),
+        ] {
+            window.appearance = NSAppearance(named: appearanceName)
+            controller.usesGlass = enabled
+            surface.layoutSubtreeIfNeeded()
+            let glassViews = surface.subviews.compactMap { $0 as? NSGlassEffectView }
+            XCTAssertEqual(glassViews.count, enabled ? 1 : 0)
+            XCTAssertEqual(controller.testingSurfaceBackgroundColor == nil, enabled)
+            if let glass = glassViews.first {
+                XCTAssertEqual(glass.frame, surface.bounds)
+                XCTAssertNotNil(glass.tintColor)
             }
         }
     }

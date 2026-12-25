@@ -164,13 +164,18 @@ extension AppDelegate {
                 _ = self.mainWindowControllers[windowID]?.splitCurrentPDF(layout: layout, sessionID: sessionID)
             }
         }
-        let activeID = documentStore.activeSessionID(in: controller.windowID).flatMap {
-            documentStore.publicSessionID(forDisplayedSessionID: $0, in: controller.windowID)
-        }
+        let fingerprint = TabsFingerprint.capture(from: documentStore, windowID: controller.windowID)
+        let activeID = fingerprint.activeSessionID
         configurePaletteSplitShortcuts()
+        openTabsPaletteController?.usesGlass = appConfiguration.layout.usesGlass
         openTabsPaletteController?.show(
             items: entries.map {
-                OpenTabsPaletteItem(session: $0, isActive: $0.id == activeID)
+                OpenTabsPaletteItem(
+                    session: $0,
+                    isActive: $0.id == activeID,
+                    paneNumbers: fingerprint.paneNumbers[$0.id] ?? [],
+                    focusedPaneNumber: fingerprint.focusedNumber
+                )
             },
             activationMode: heldControl ? .heldControl(reverse: reverse) : .explicitSelection,
             relativeTo: controller.window

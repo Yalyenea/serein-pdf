@@ -1290,6 +1290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         commandPaletteController?.refreshChromeColors()
         recentFilesPaletteController?.refreshChromeColors()
         libraryPaletteController?.refreshChromeColors()
+        openTabsPaletteController?.usesGlass = appConfiguration.layout.usesGlass
         openTabsPaletteController?.refreshChromeColors()
     }
 
@@ -1302,6 +1303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         commandPaletteController?.refreshChromeColors()
         recentFilesPaletteController?.refreshChromeColors()
         libraryPaletteController?.refreshChromeColors()
+        openTabsPaletteController?.usesGlass = appConfiguration.layout.usesGlass
         openTabsPaletteController?.refreshChromeColors()
     }
 
