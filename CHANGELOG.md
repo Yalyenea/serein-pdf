@@ -4,11 +4,15 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
-### Reading
+## [0.10.0] - 2026-12-26
+
+### Layout and navigation
 
 - Move the navigator to either side in Settings → Layout. Keep vertical tabs opposite the navigator or stack them above it. Each window remembers its layout and divider position.
 - Right-click the sidebar buttons to change placement or open a panel. Hover over the document button to see hidden tabs without resizing the PDF. When titlebar tabs overflow, use the arrow to search them.
 - Pin the floating outline without losing your filter, expanded headings, or scroll position. Closing Find restores the previous panel unless you chose a different one.
+
+### Split reading and window controls
 
 - Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
 - In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
@@ -21,10 +25,9 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Shortcuts
 
-- Press `⇧⌘P` to open the command palette. In a reader window, `⌘K` now waits for the second key without opening the palette. Printing stays on `⌘P`. Pink has no default standalone shortcut. You can assign one in Settings → Shortcuts.
+- Press `⇧⌘P` to open the command palette. In a reader window, `⌘K` now waits for the second key without opening the palette. Printing stays on `⌘P`. Pink highlighting has no default standalone shortcut. You can assign one in Settings → Shortcuts.
 - Press `⌘K` then `T` or `⌘T` to search all 45 themes. Use the arrow keys to preview a theme on your PDF, Return or a click to save, and Escape or a click outside to cancel. When following macOS, choosing a theme from the other group switches appearance only for this session.
-
-- Search by action name or click the keyboard icon and press a shortcut. Press `⌘K` to see built-in sequences, then press the second shortcut to narrow the list.
+- In Settings → Shortcuts, search by action name or click the keyboard icon and press a shortcut. Press `⌘K` to see built-in sequences, then press the second shortcut to narrow the list.
 - The compact list shows reset controls only for changed bindings. Menus and shortcut labels now distinguish right Command for reading modes from left Command for numbered tabs.
 
 ### Website
