@@ -116,6 +116,57 @@ enum ReaderPaneGeometry {
             return a.0.rawValue < b.0.rawValue
         }.first?.0
     }
+
+    /// Maps a flipped pane-local pointer to a split edge band or center replacement.
+    static func dropZone(
+        at point: NSPoint,
+        in bounds: NSRect,
+        canSplitSideBySide: Bool,
+        canSplitStacked: Bool,
+        allowsCenter: Bool
+    ) -> ReaderPaneDropZone? {
+        guard bounds.width > 0, bounds.height > 0, bounds.contains(point) else { return nil }
+        let edgeX = min(bounds.width * 0.28, 180)
+        let edgeY = min(bounds.height * 0.28, 160)
+        var edges: [(ReaderPaneDropZone, CGFloat)] = []
+        if canSplitSideBySide, edgeX > 0 {
+            let leftRatio = (point.x - bounds.minX) / edgeX
+            if leftRatio <= 1 { edges.append((.left, leftRatio)) }
+            let rightRatio = (bounds.maxX - point.x) / edgeX
+            if rightRatio <= 1 { edges.append((.right, rightRatio)) }
+        }
+        if canSplitStacked, edgeY > 0 {
+            let topRatio = (point.y - bounds.minY) / edgeY
+            if topRatio <= 1 { edges.append((.top, topRatio)) }
+            let bottomRatio = (bounds.maxY - point.y) / edgeY
+            if bottomRatio <= 1 { edges.append((.bottom, bottomRatio)) }
+        }
+        if let closestEdge = edges.min(by: { $0.1 < $1.1 })?.0 {
+            return closestEdge
+        }
+        return allowsCenter ? .center : nil
+    }
+
+    static func dropPreviewRect(for zone: ReaderPaneDropZone, in bounds: NSRect) -> NSRect {
+        let inset: CGFloat = 6
+        let content = bounds.insetBy(dx: inset, dy: inset)
+        guard content.width > 0, content.height > 0 else { return .zero }
+        let halfGap: CGFloat = 3
+        switch zone {
+        case .left:
+            return NSRect(x: content.minX, y: content.minY, width: max(content.width / 2 - halfGap, 0), height: content.height)
+        case .right:
+            let half = max(content.width / 2 - halfGap, 0)
+            return NSRect(x: content.maxX - half, y: content.minY, width: half, height: content.height)
+        case .top:
+            return NSRect(x: content.minX, y: content.minY, width: content.width, height: max(content.height / 2 - halfGap, 0))
+        case .bottom:
+            let half = max(content.height / 2 - halfGap, 0)
+            return NSRect(x: content.minX, y: content.maxY - half, width: content.width, height: half)
+        case .center:
+            return content
+        }
+    }
 }
 
 /// Each branch owns its divider and persists only its own split ratio.

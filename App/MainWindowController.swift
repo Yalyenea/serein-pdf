@@ -663,8 +663,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         splitViewController.readerWorkspaceViewController.showReadingFocusControls()
     }
 
-    func toggleReaderSplit() {
-        splitViewController.readerWorkspaceViewController.toggleSplit()
+    func exitReaderSplit() {
+        splitViewController.readerWorkspaceViewController.exitSplit()
     }
 
     func activateDocumentEntry(_ sessionID: UUID) {

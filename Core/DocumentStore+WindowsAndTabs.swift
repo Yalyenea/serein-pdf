@@ -844,6 +844,7 @@ extension DocumentStore {
 
     @discardableResult
     func splitPane(from pane: ReaderPane, layout: ReaderSplitLayout,
+                   placement: ReaderSplitPlacement = .after,
                    sessionID: UUID? = nil, readingPosition: ReadingPosition? = nil,
                    in windowID: UUID) -> ReaderPane? {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
@@ -872,8 +873,10 @@ extension DocumentStore {
                 sessions[readingIndex].needsInitialReadingPosition = false
             }
             let newPane: ReaderPane = group.root.paneIDs.contains(.secondary) ? ReaderPane() : .secondary
+            let firstNode: ReaderLayoutNode = placement == .before ? .pane(newPane) : .pane(pane)
+            let secondNode: ReaderLayoutNode = placement == .before ? .pane(pane) : .pane(newPane)
             group.root = group.root.replacing(pane, with: .split(
-                id: UUID(), layout: layout, ratio: 0.5, first: .pane(pane), second: .pane(newPane)))
+                id: UUID(), layout: layout, ratio: 0.5, first: firstNode, second: secondNode))
             group.sessionIDsByPane[newPane] = readingSessionID
             group.focusedPane = newPane
             group.zoomedPane = nil
@@ -888,6 +891,92 @@ extension DocumentStore {
             Self.logger.error("Unable to split PDF: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    @discardableResult
+    func dropSession(
+        _ sessionID: UUID,
+        from sourceWindowID: UUID,
+        onto pane: ReaderPane,
+        zone: ReaderPaneDropZone,
+        readingPosition: ReadingPosition? = nil,
+        in destinationWindowID: UUID
+    ) -> Bool {
+        guard let sourceIndex = windowWorkspaces.firstIndex(where: { $0.id == sourceWindowID }),
+              let destinationIndex = windowWorkspaces.firstIndex(where: { $0.id == destinationWindowID }),
+              let resolvedSessionID = publicSessionID(for: sessionID, in: windowWorkspaces[sourceIndex]),
+              let draggedSession = session(for: resolvedSessionID),
+              !draggedSession.isBlank else { return false }
+
+        if sourceWindowID == destinationWindowID {
+            if let layout = zone.splitLayout, let placement = zone.splitPlacement {
+                return splitPane(
+                    from: pane, layout: layout, placement: placement,
+                    sessionID: resolvedSessionID, readingPosition: readingPosition, in: destinationWindowID
+                ) != nil
+            }
+            let targetPane: ReaderPane? = windowWorkspaces[destinationIndex].isSplitEnabled ? pane : nil
+            activateTab(sessionID: resolvedSessionID, in: destinationWindowID, targetPane: targetPane)
+            return true
+        }
+
+        // Cross-window drop: verify destination split target before mutating the source window.
+        if zone != .center {
+            guard let group = windowWorkspaces[destinationIndex].activeGroup,
+                  group.root.paneIDs.contains(pane),
+                  let paneSessionID = group.sessionIDsByPane[pane],
+                  session(for: paneSessionID)?.isBlank == false else { return false }
+        }
+
+        var source = windowWorkspaces[sourceIndex]
+        guard let tabIndex = source.sessionIDs.firstIndex(of: resolvedSessionID) else { return false }
+        let readingSourceID = sessionID == resolvedSessionID ? self.readingSessionID(forTab: resolvedSessionID) : sessionID
+        let movedPosition = readingPosition ?? session(for: readingSourceID)?.lastReadPosition
+        if readingSourceID != resolvedSessionID, let readingSource = session(for: readingSourceID) {
+            copyReadingState(from: readingSource, to: resolvedSessionID)
+        }
+
+        source.sessionIDs.remove(at: tabIndex)
+        source.selectedSessionIDs.remove(resolvedSessionID)
+        source.continuousReadingState.orderedSessionIDs.removeAll { $0 == resolvedSessionID }
+        clearSplitReferences(to: resolvedSessionID, in: &source)
+        let preferredSourceSessionID = source.sessionIDs.isEmpty
+            ? nil
+            : source.sessionIDs[min(max(tabIndex - 1, 0), source.sessionIDs.count - 1)]
+        normalizeWorkspace(&source, preferredSessionID: preferredSourceSessionID)
+        windowWorkspaces[sourceIndex] = source
+
+        let normalizedURL = draggedSession.url.standardizedFileURL
+        let destinationTabID: UUID
+        if let existingTabID = windowWorkspaces[destinationIndex].sessionIDs.first(where: {
+            session(for: $0)?.url.standardizedFileURL == normalizedURL
+        }) {
+            destinationTabID = existingTabID
+        } else {
+            windowWorkspaces[destinationIndex].sessionIDs.append(resolvedSessionID)
+            destinationTabID = resolvedSessionID
+        }
+
+        let succeeded: Bool
+        if let layout = zone.splitLayout, let placement = zone.splitPlacement {
+            succeeded = splitPane(
+                from: pane, layout: layout, placement: placement,
+                sessionID: destinationTabID, readingPosition: movedPosition, in: destinationWindowID
+            ) != nil
+        } else {
+            let targetPane: ReaderPane? = windowWorkspaces[destinationIndex].isSplitEnabled ? pane : nil
+            activateTab(sessionID: destinationTabID, in: destinationWindowID, targetPane: targetPane)
+            succeeded = true
+        }
+
+        removeUnreferencedSessions()
+        if readingSourceID != resolvedSessionID, let moved = session(for: resolvedSessionID) {
+            persistReadingState(for: moved)
+        }
+        rebuildSearchIfNeeded(in: sourceWindowID)
+        rebuildSearchIfNeeded(in: destinationWindowID)
+        notifyChange(.content, windowIDs: [sourceWindowID, destinationWindowID])
+        return succeeded
     }
 
     @discardableResult

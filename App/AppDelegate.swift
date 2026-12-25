@@ -862,7 +862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc
     func toggleReaderSplitAction(_ sender: Any?) {
-        mainWindowController?.toggleReaderSplit()
+        mainWindowController?.exitReaderSplit()
     }
 
     @objc

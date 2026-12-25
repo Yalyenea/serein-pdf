@@ -428,6 +428,153 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         XCTAssertEqual(store.focusedPane(in: windowID), panes.rightBottom)
     }
 
+    func testPaneNumberLabelIsBorderlessAndFormatsSingleAndMultipleNumbers() {
+        let label = PaneNumberLabel(labelWithString: "")
+        label.configure([1], focused: 1)
+        XCTAssertFalse(label.isHidden)
+        XCTAssertFalse(label.drawsBackground)
+        XCTAssertNil(label.layer?.backgroundColor)
+        XCTAssertEqual(label.stringValue, "1")
+        XCTAssertEqual(label.integerValue, 1)
+
+        label.configure([1, 3], focused: 3)
+        XCTAssertEqual(label.stringValue, "1·3")
+
+        label.configure([], focused: nil)
+        XCTAssertTrue(label.isHidden)
+    }
+
+    func testPaneDropZoneGeometryCoversAllEdgesCenterAndSpaceLimits() {
+        let bounds = NSRect(x: 0, y: 0, width: 800, height: 600)
+        XCTAssertEqual(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 40, y: 300), in: bounds,
+                                        canSplitSideBySide: true, canSplitStacked: true, allowsCenter: true),
+            .left
+        )
+        XCTAssertEqual(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 760, y: 300), in: bounds,
+                                        canSplitSideBySide: true, canSplitStacked: true, allowsCenter: true),
+            .right
+        )
+        XCTAssertEqual(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 400, y: 40), in: bounds,
+                                        canSplitSideBySide: true, canSplitStacked: true, allowsCenter: true),
+            .top
+        )
+        XCTAssertEqual(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 400, y: 560), in: bounds,
+                                        canSplitSideBySide: true, canSplitStacked: true, allowsCenter: true),
+            .bottom
+        )
+        XCTAssertEqual(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 400, y: 300), in: bounds,
+                                        canSplitSideBySide: true, canSplitStacked: true, allowsCenter: true),
+            .center
+        )
+        XCTAssertNil(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 400, y: 300), in: bounds,
+                                        canSplitSideBySide: true, canSplitStacked: true, allowsCenter: false)
+        )
+        XCTAssertEqual(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 40, y: 300), in: bounds,
+                                        canSplitSideBySide: false, canSplitStacked: true, allowsCenter: true),
+            .center
+        )
+        XCTAssertNil(
+            ReaderPaneGeometry.dropZone(at: NSPoint(x: 40, y: 300), in: bounds,
+                                        canSplitSideBySide: false, canSplitStacked: true, allowsCenter: false)
+        )
+    }
+
+    func testDropSessionSupportsDirectionalAndCrossWindowSplits() throws {
+        let store = makeIsolatedDocumentStore()
+        let windowA = store.defaultWindowID
+        let first = try store.open(documentAt: makePDF("drop-first"), in: windowA)
+        let second = try store.open(documentAt: makePDF("drop-second"), in: windowA)
+        store.activateTab(sessionID: first.id, in: windowA)
+
+        // Drop second onto the left edge -> second becomes pane 1 (before primary).
+        XCTAssertTrue(store.dropSession(second.id, from: windowA, onto: .primary, zone: .left, in: windowA))
+        let leftPanes = store.readerPanes(in: windowA)
+        XCTAssertEqual(leftPanes.count, 2)
+        XCTAssertEqual(
+            store.publicSessionID(forDisplayedSessionID: try XCTUnwrap(leftPanes[0].sessionID), in: windowA),
+            second.id
+        )
+        XCTAssertEqual(leftPanes[1].id, .primary)
+        XCTAssertEqual(leftPanes[1].sessionID, first.id)
+
+        // Drop first onto the top edge of primary -> independent comparison clone above primary.
+        XCTAssertTrue(store.dropSession(first.id, from: windowA, onto: .primary, zone: .top, in: windowA))
+        let topPanes = store.readerPanes(in: windowA)
+        XCTAssertEqual(topPanes.count, 3)
+        XCTAssertEqual(topPanes[2].id, .primary)
+        XCTAssertEqual(
+            store.publicSessionID(forDisplayedSessionID: try XCTUnwrap(topPanes[1].sessionID), in: windowA),
+            first.id
+        )
+
+        // Cross-window drop onto right edge moves tab out of windowB and splits windowA.
+        let windowB = store.createWindow()
+        let third = try store.open(documentAt: makePDF("drop-third"), in: windowB)
+        let fourth = try store.open(documentAt: makePDF("drop-fourth"), in: windowB)
+        XCTAssertTrue(store.dropSession(third.id, from: windowB, onto: .primary, zone: .right, in: windowA))
+        XCTAssertEqual(store.sessions(in: windowB).map(\.id), [fourth.id])
+        XCTAssertTrue(store.sessions(in: windowA).contains(where: { $0.id == third.id }))
+        let afterCrossWindow = store.readerPanes(in: windowA)
+        XCTAssertEqual(afterCrossWindow.count, 4)
+        XCTAssertEqual(afterCrossWindow.last?.sessionID, third.id)
+
+        // Center drop replaces target pane without changing split structure.
+        XCTAssertTrue(store.dropSession(second.id, from: windowA, onto: .primary, zone: .center, in: windowA))
+        XCTAssertEqual(store.readerPanes(in: windowA).count, 4)
+        XCTAssertEqual(
+            store.publicSessionID(forDisplayedSessionID: try XCTUnwrap(store.displayedSessionID(for: .primary, in: windowA)), in: windowA),
+            second.id
+        )
+    }
+
+    func testWorkspaceTabDropRejectsCenterOnSameDocumentAndSplitsOnEdge() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let windowID = store.defaultWindowID
+        let first = try store.open(documentAt: makePDF("ws-drop-first"), in: windowID)
+        let second = try store.open(documentAt: makePDF("ws-drop-second"), in: windowID)
+        store.activateTab(sessionID: first.id, in: windowID)
+
+        let workspace = ReaderWorkspaceViewController(documentStore: store, windowID: windowID)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
+            styleMask: [.titled, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = workspace
+        window.setContentSize(NSSize(width: 900, height: 640))
+        window.layoutIfNeeded()
+        defer { window.close() }
+
+        let bounds = NSRect(x: 0, y: 0, width: 900, height: 640)
+        let samePayload = TabDragPayload(sourceWindowID: windowID, sessionID: first.id)
+        let otherPayload = TabDragPayload(sourceWindowID: windowID, sessionID: second.id)
+
+        XCTAssertNil(workspace.evaluateTabDrop(samePayload, at: NSPoint(x: 450, y: 320), in: bounds, pane: .primary))
+        XCTAssertEqual(workspace.evaluateTabDrop(samePayload, at: NSPoint(x: 850, y: 320), in: bounds, pane: .primary), .right)
+        XCTAssertEqual(workspace.evaluateTabDrop(otherPayload, at: NSPoint(x: 450, y: 320), in: bounds, pane: .primary), .center)
+
+        XCTAssertTrue(workspace.performTabDrop(otherPayload, onto: .primary, zone: .left))
+        let panes = store.readerPanes(in: windowID)
+        XCTAssertEqual(panes.count, 2)
+        if panes.count == 2 {
+            XCTAssertEqual(
+                store.publicSessionID(forDisplayedSessionID: try XCTUnwrap(panes[0].sessionID), in: windowID),
+                second.id
+            )
+            XCTAssertEqual(panes[1].id, .primary)
+        }
+    }
+
     private func makePDF(_ name: String, pageCount: Int = 1) throws -> URL {
         try TestPDFFixtures.makeBlankPDF(named: name, pageCount: pageCount)
     }

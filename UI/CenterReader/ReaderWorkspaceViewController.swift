@@ -5,34 +5,40 @@ private final class ReaderPaneFocusMark: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+private final class ReaderPaneDropPreviewView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 private final class ReaderPaneHostView: WorkspacePanelView {
     let focusMark = ReaderPaneFocusMark()
-    var onSessionChosen: ((UUID) -> Void)?
-    private let candidateBackdrop = NSView()
-    private let candidatePopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let candidateLabel = NSTextField(labelWithString: L10n.text("Choose a PDF", "选择 PDF"))
+    private let dropPreviewView = ReaderPaneDropPreviewView()
+    var onEvaluateTabDrop: ((TabDragPayload, NSPoint, NSRect) -> ReaderPaneDropZone?)?
+    var onPerformTabDrop: ((TabDragPayload, ReaderPaneDropZone) -> Bool)?
+    private var activeDropZone: ReaderPaneDropZone?
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         refreshAppearance()
     }
 
+    override func layout() {
+        super.layout()
+        if let activeDropZone {
+            dropPreviewView.frame = ReaderPaneGeometry.dropPreviewRect(for: activeDropZone, in: bounds)
+        }
+    }
+
     func installOverlays() {
-        candidateBackdrop.translatesAutoresizingMaskIntoConstraints = false
-        candidateBackdrop.wantsLayer = true
-        candidateBackdrop.isHidden = true
-        candidateLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        candidateLabel.alignment = .center
-        candidatePopup.controlSize = .small
-        candidatePopup.font = .systemFont(ofSize: 12)
-        candidatePopup.target = self
-        candidatePopup.action = #selector(chooseCandidate(_:))
-        let stack = NSStackView(views: [candidateLabel, candidatePopup])
-        stack.orientation = .vertical
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        candidateBackdrop.addSubview(stack)
-        addSubview(candidateBackdrop)
+        registerForDraggedTypes([TabDragPayload.pasteboardType])
+
+        dropPreviewView.identifier = .init("readerPaneDropPreview")
+        dropPreviewView.wantsLayer = true
+        dropPreviewView.layer?.cornerCurve = .continuous
+        dropPreviewView.layer?.cornerRadius = 10
+        dropPreviewView.layer?.borderWidth = 1
+        dropPreviewView.isHidden = true
+        dropPreviewView.setAccessibilityElement(false)
+        addSubview(dropPreviewView)
 
         focusMark.identifier = .init("readerPaneFocusMark")
         focusMark.translatesAutoresizingMaskIntoConstraints = false
@@ -46,45 +52,73 @@ private final class ReaderPaneHostView: WorkspacePanelView {
             focusMark.heightAnchor.constraint(equalToConstant: 3),
             focusMark.centerXAnchor.constraint(equalTo: centerXAnchor),
             focusMark.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
-            candidateBackdrop.leadingAnchor.constraint(equalTo: leadingAnchor),
-            candidateBackdrop.trailingAnchor.constraint(equalTo: trailingAnchor),
-            candidateBackdrop.topAnchor.constraint(equalTo: topAnchor),
-            candidateBackdrop.bottomAnchor.constraint(equalTo: bottomAnchor),
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -32),
         ])
         refreshAppearance()
-    }
-
-    func setCandidates(_ candidates: [DocumentSession], isVisible: Bool) {
-        candidateBackdrop.isHidden = !isVisible || candidates.isEmpty
-        guard isVisible else { return }
-        candidatePopup.removeAllItems()
-        candidatePopup.addItem(withTitle: L10n.text("Choose a PDF…", "选择 PDF…"))
-        for candidate in candidates {
-            candidatePopup.addItem(withTitle: candidate.title)
-            candidatePopup.lastItem?.representedObject = candidate.id
-        }
-    }
-
-    func refreshLanguage() {
-        candidateLabel.stringValue = L10n.text("Choose a PDF", "选择 PDF")
-        candidatePopup.itemArray.first?.title = L10n.text("Choose a PDF…", "选择 PDF…")
     }
 
     func refreshAppearance() {
         refreshChromeColors()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             focusMark.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.42).cgColor
-            candidateBackdrop.layer?.backgroundColor = SplitViewController.splitBackgroundColor.cgColor
-            candidateLabel.textColor = NightModeStyle.secondaryTextColor
+            dropPreviewView.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.08).cgColor
+            dropPreviewView.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.28).cgColor
         }
     }
 
-    @objc private func chooseCandidate(_ sender: NSPopUpButton) {
-        guard let id = sender.selectedItem?.representedObject as? UUID else { return }
-        onSessionChosen?(id)
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        updateDropPreview(for: sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        updateDropPreview(for: sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        setDropZone(nil)
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        setDropZone(nil)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        resolvedDrop(for: sender) != nil
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { setDropZone(nil) }
+        guard let (payload, zone) = resolvedDrop(for: sender) else { return false }
+        return onPerformTabDrop?(payload, zone) ?? false
+    }
+
+    private func resolvedDrop(for sender: NSDraggingInfo) -> (TabDragPayload, ReaderPaneDropZone)? {
+        guard let payload = TabDragPayload.read(from: sender.draggingPasteboard) else { return nil }
+        let point = convert(sender.draggingLocation, from: nil)
+        guard let zone = onEvaluateTabDrop?(payload, point, bounds) else { return nil }
+        return (payload, zone)
+    }
+
+    private func updateDropPreview(for sender: NSDraggingInfo) -> NSDragOperation {
+        guard let (_, zone) = resolvedDrop(for: sender) else {
+            setDropZone(nil)
+            return []
+        }
+        setDropZone(zone)
+        return .move
+    }
+
+    private func setDropZone(_ zone: ReaderPaneDropZone?) {
+        guard activeDropZone != zone || dropPreviewView.isHidden == (zone != nil) else { return }
+        activeDropZone = zone
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let zone {
+            dropPreviewView.frame = ReaderPaneGeometry.dropPreviewRect(for: zone, in: bounds)
+            dropPreviewView.isHidden = false
+        } else {
+            dropPreviewView.isHidden = true
+        }
+        CATransaction.commit()
     }
 }
 
@@ -284,14 +318,11 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         return closed
     }
 
-    func toggleSplit() {
-        if documentStore.isSplitEnabled(in: windowID) == false,
-           canSplitPane(documentStore.focusedPane(in: windowID), layout: documentStore.splitLayout(in: windowID)) == false {
-            NSSound.beep()
-            return
-        }
+    func exitSplit() {
+        guard documentStore.isSplitEnabled(in: windowID) else { return }
         flushPendingReadingPositions()
-        documentStore.setSplitEnabled(!documentStore.isSplitEnabled(in: windowID), in: windowID)
+        documentStore.setSplitEnabled(false, in: windowID)
+        focusActiveReader()
     }
 
     func canSplitPane(_ pane: ReaderPane? = nil, layout: ReaderSplitLayout) -> Bool {
@@ -361,6 +392,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     @discardableResult
     func splitPane(
         from pane: ReaderPane, layout: ReaderSplitLayout,
+        placement: ReaderSplitPlacement = .after,
         sessionID: UUID? = nil, readingPosition: ReadingPosition? = nil
     ) -> Bool {
         guard canSplitPane(pane, layout: layout), let reader = readers[pane] else {
@@ -368,10 +400,74 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             return false
         }
         flushPendingReadingPositions()
-        let position = readingPosition ?? (sessionID == nil || sessionID == reader.displayedSessionID ? reader.currentPosition : nil)
-        guard documentStore.splitPane(from: pane, layout: layout, sessionID: sessionID,
+        let position = readingPosition ?? (sessionID == nil || isSameDocument(reader.displayedSessionID, sessionID!) ? reader.currentPosition : nil)
+        guard documentStore.splitPane(from: pane, layout: layout, placement: placement, sessionID: sessionID,
                                       readingPosition: position, in: windowID) != nil else { return false }
         focusActiveReader()
+        return true
+    }
+
+    func evaluateTabDrop(
+        _ payload: TabDragPayload,
+        at point: NSPoint,
+        in bounds: NSRect,
+        pane: ReaderPane
+    ) -> ReaderPaneDropZone? {
+        guard !isPresentationEnabled, !isOverviewPresentationActive, splitPicker == nil,
+              let sourceTabID = documentStore.publicSessionID(
+                  forDisplayedSessionID: payload.sessionID,
+                  in: payload.sourceWindowID
+              ),
+              let draggedSession = documentStore.session(for: sourceTabID),
+              !draggedSession.isBlank else { return nil }
+        let displayedID = readers[pane]?.displayedSessionID
+        let displayedSession = displayedID.flatMap { documentStore.session(for: $0) }
+        let paneHasDocument = displayedSession != nil && displayedSession?.isBlank == false
+        let canSplitSideBySide = paneHasDocument && canSplitPane(pane, layout: .sideBySide)
+        let canSplitStacked = paneHasDocument && canSplitPane(pane, layout: .stacked)
+        let sameDocumentInPane = payload.sourceWindowID == windowID && isSameDocument(displayedID, sourceTabID)
+        return ReaderPaneGeometry.dropZone(
+            at: point,
+            in: bounds,
+            canSplitSideBySide: canSplitSideBySide,
+            canSplitStacked: canSplitStacked,
+            allowsCenter: !sameDocumentInPane
+        )
+    }
+
+    @discardableResult
+    func performTabDrop(
+        _ payload: TabDragPayload,
+        onto pane: ReaderPane,
+        zone: ReaderPaneDropZone
+    ) -> Bool {
+        guard !isPresentationEnabled, !isOverviewPresentationActive, splitPicker == nil else { return false }
+        if let layout = zone.splitLayout, !canSplitPane(pane, layout: layout) {
+            return false
+        }
+        flushPendingReadingPositions()
+        let reader = readers[pane]
+        let position: ReadingPosition? = if zone != .center,
+            payload.sourceWindowID == windowID,
+            let sourceTabID = documentStore.publicSessionID(
+                forDisplayedSessionID: payload.sessionID,
+                in: payload.sourceWindowID
+            ),
+            isSameDocument(reader?.displayedSessionID, sourceTabID) {
+            reader?.currentPosition
+        } else {
+            nil
+        }
+        guard documentStore.dropSession(
+            payload.sessionID,
+            from: payload.sourceWindowID,
+            onto: pane,
+            zone: zone,
+            readingPosition: position,
+            in: windowID
+        ) else { return false }
+        focusActiveReader()
+        view.window?.makeKeyAndOrderFront(nil)
         return true
     }
 
@@ -697,7 +793,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
 
     func refreshLanguage() {
         title = L10n.text("Reader", "阅读器")
-        hosts.values.forEach { $0.refreshLanguage() }
         allReaderViewControllers.forEach { $0.refreshLanguage() }
         splitPicker?.refreshChromeColors()
         floatingOutlineViewController.refreshLanguage()
@@ -883,12 +978,10 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             if let anchor = anchors[pane] { _ = reader.go(to: anchor, recordHistory: false) }
         }
         appliedGroupID = groupID
-        let candidates = documentStore.splitCandidateSessions(in: windowID)
         let focusedPane = documentStore.focusedPane(in: windowID)
         for (index, pane) in paneIDs.enumerated() {
             readers[pane]?.setPaneNumber(paneIDs.count > 1 ? index + 1 : nil, focused: pane == focusedPane)
             readers[pane]?.setLocalEventMonitoringEnabled(zoomedPane == nil || zoomedPane == pane)
-            hosts[pane]?.setCandidates(candidates, isVisible: paneIDs.count > 1 && readers[pane]?.targetSessionID == nil)
         }
         documentStore.rebuildSearchIfNeeded(in: windowID)
         let searchSource = documentStore.searchSnapshot(in: windowID).source
@@ -943,9 +1036,11 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         reader.onSplitRequested = { [weak self] sessionID, position, layout in
             self?.splitPane(from: pane, layout: layout, sessionID: sessionID, readingPosition: position) ?? false
         }
-        host.onSessionChosen = { [weak self] id in
-            guard let self else { return }
-            self.documentStore.activate(sessionID: id, in: self.windowID, targetPane: pane)
+        host.onEvaluateTabDrop = { [weak self] payload, point, bounds in
+            self?.evaluateTabDrop(payload, at: point, in: bounds, pane: pane)
+        }
+        host.onPerformTabDrop = { [weak self] payload, zone in
+            self?.performTabDrop(payload, onto: pane, zone: zone) ?? false
         }
         embed(reader, in: host)
         host.installOverlays()

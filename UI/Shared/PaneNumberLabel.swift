@@ -1,6 +1,6 @@
 import AppKit
 
-/// Tabs and page counters use the same one-based split order.
+/// Tabs, switcher rows, and page counters share the same borderless one-based split order.
 final class PaneNumberLabel: NSTextField {
     private var numbers: [Int] = []
     private var focused: Int?
@@ -10,8 +10,8 @@ final class PaneNumberLabel: NSTextField {
         self.focused = focused
         isHidden = numbers.isEmpty
         guard !numbers.isEmpty else { return }
-        wantsLayer = true
-        layer?.cornerRadius = 4
+        drawsBackground = false
+        isBordered = false
         alignment = .center
         refreshColors()
     }
@@ -25,17 +25,21 @@ final class PaneNumberLabel: NSTextField {
         guard !numbers.isEmpty else { return }
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let label = NSMutableAttributedString()
-            for number in numbers {
+            let separatorAttributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular),
+                .foregroundColor: NightModeStyle.tertiaryTextColor.withAlphaComponent(0.65),
+            ]
+            for (index, number) in numbers.enumerated() {
+                if index > 0 {
+                    label.append(NSAttributedString(string: "·", attributes: separatorAttributes))
+                }
                 let active = number == focused
-                let text = label.length == 0 ? " \(number)" : " · \(number)"
-                label.append(NSAttributedString(string: text, attributes: [
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: active ? .bold : .regular),
-                    .foregroundColor: active ? NightModeStyle.primaryTextColor : NightModeStyle.secondaryTextColor,
+                label.append(NSAttributedString(string: "\(number)", attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: active ? .semibold : .regular),
+                    .foregroundColor: active ? NightModeStyle.primaryTextColor : NightModeStyle.tertiaryTextColor,
                 ]))
             }
-            label.append(NSAttributedString(string: " ", attributes: label.attributes(at: label.length - 1, effectiveRange: nil)))
             attributedStringValue = label
-            layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.09).cgColor
             let list = numbers.map(String.init).joined(separator: ", ")
             setAccessibilityLabel(L10n.text("Panes \(list)", "窗格 \(list)"))
         }

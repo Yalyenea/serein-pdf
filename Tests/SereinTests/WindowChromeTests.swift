@@ -1371,24 +1371,26 @@ struct WindowChromeTests {
     }
 
     @Test
-    func readerSplitToggleCanEnableAndDisableAgain() throws {
+    func exitSplitCollapsesActiveSplitAndIgnoresSinglePane() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
-        _ = try store.open(documentAt: makeTemporaryPDF(named: "split-toggle"))
+        _ = try store.open(documentAt: makeTemporaryPDF(named: "split-exit"))
         store.setLeftSidebarVisible(false)
         store.setRightSidebarVisible(false)
         controller.window?.layoutIfNeeded()
 
         #expect(controller.isReaderSplitEnabled == false)
+        controller.exitReaderSplit()
+        controller.window?.layoutIfNeeded()
+        #expect(controller.isReaderSplitEnabled == false)
 
-        controller.toggleReaderSplit()
+        #expect(controller.splitCurrentPDF(layout: .sideBySide))
         controller.window?.layoutIfNeeded()
         #expect(controller.isReaderSplitEnabled == true)
-        #expect(store.splitCandidateSessions(in: controller.windowID).map(\.id).count == 1)
 
-        controller.toggleReaderSplit()
+        controller.exitReaderSplit()
         controller.window?.layoutIfNeeded()
         #expect(controller.isReaderSplitEnabled == false)
     }
@@ -2138,10 +2140,7 @@ struct WindowChromeTests {
             return
         }
 
-        splitController.readerWorkspaceViewController.toggleSplit()
-        flushLayout(controller.window)
-        #expect(store.splitCandidateSessions(in: controller.windowID).map(\.id) == [second.id, first.id])
-        store.activate(sessionID: first.id, in: controller.windowID, targetPane: .secondary)
+        #expect(splitController.readerWorkspaceViewController.splitActivePane(layout: .sideBySide, sessionID: first.id))
         flushLayout(controller.window)
 
         let primaryReader = splitController.readerWorkspaceViewController.primaryReaderViewController

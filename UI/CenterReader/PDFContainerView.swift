@@ -7,6 +7,7 @@ final class PDFContainerView: NSView {
     private lazy var statusTrailing = statusBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
     let panLockIndicator = NSImageView()
     private let divider = NSView()
+    private let paneDivider = NSView()
     private let paneLabel = PaneNumberLabel(labelWithString: "")
     private var isGlobalLock = false
     let pageCounterView = ReaderPageCounterView()
@@ -75,10 +76,14 @@ final class PDFContainerView: NSView {
         divider.wantsLayer = true
         divider.isHidden = true
         divider.setAccessibilityElement(false)
+        paneDivider.wantsLayer = true
+        paneDivider.isHidden = true
+        paneDivider.setAccessibilityElement(false)
         paneLabel.isHidden = true
-        for item in [panLockIndicator, divider, pageCounterView, paneLabel] {
+        for item in [panLockIndicator, divider, pageCounterView, paneDivider, paneLabel] {
             statusBar.addArrangedSubview(item)
         }
+        statusBar.setCustomSpacing(7, after: paneDivider)
         addSubview(statusBar)
         NSLayoutConstraint.activate([
             statusTrailing,
@@ -87,6 +92,8 @@ final class PDFContainerView: NSView {
             panLockIndicator.widthAnchor.constraint(equalToConstant: 24),
             divider.widthAnchor.constraint(equalToConstant: 1),
             divider.heightAnchor.constraint(equalToConstant: 12),
+            paneDivider.widthAnchor.constraint(equalToConstant: 1),
+            paneDivider.heightAnchor.constraint(equalToConstant: 12),
         ])
         refreshStatusColors()
     }
@@ -99,7 +106,8 @@ final class PDFContainerView: NSView {
 
     func setPaneNumber(_ number: Int?, focused: Bool) {
         paneLabel.configure(number.map { [$0] } ?? [], focused: focused ? number : nil)
-        statusBar.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: number == nil ? 0 : 5)
+        paneDivider.isHidden = number == nil || pageCounterView.isHidden
+        statusBar.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: number == nil ? 0 : 8)
     }
 
     func updatePanLock(locked: Bool, global: Bool) {
@@ -121,6 +129,7 @@ final class PDFContainerView: NSView {
             statusBar.layer?.backgroundColor = NightModeStyle.readerBackdropColor.withAlphaComponent(0.92).cgColor
             statusBar.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.10).cgColor
             divider.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.16).cgColor
+            paneDivider.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.16).cgColor
             panLockIndicator.contentTintColor = NightModeStyle.secondaryTextColor
         }
         paneLabel.refreshColors()

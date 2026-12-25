@@ -340,7 +340,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .toggleImmersiveMode:
             L10n.text("Toggle Immersive Mode", "切换沉浸模式")
         case .toggleReaderSplit:
-            L10n.text("Toggle Compare Split", "切换对比分屏")
+            L10n.text("Exit Split", "退出分屏")
         case .splitCurrentPDFRight:
             L10n.text("Split Right…", "向右分屏…")
         case .splitCurrentPDFDown:

@@ -545,13 +545,13 @@ extension AppDelegate {
                 command: .toggleImmersiveMode,
                 action: #selector(toggleImmersiveModeAction(_:))
             ),
+            sideBySideSplitItem,
+            stackedSplitItem,
             makeConfiguredMenuItem(
                 title: ShortcutCommand.toggleReaderSplit.menuTitle,
                 command: .toggleReaderSplit,
                 action: #selector(toggleReaderSplitAction(_:))
             ),
-            sideBySideSplitItem,
-            stackedSplitItem,
             makeConfiguredMenuItem(title: ShortcutCommand.togglePaneZoom.menuTitle,
                                    command: .togglePaneZoom, action: #selector(togglePaneZoom(_:))),
             makeConfiguredMenuItem(title: ShortcutCommand.focusPaneLeft.menuTitle,
@@ -1032,8 +1032,8 @@ extension AppDelegate {
             menuItem.state = controller?.isImmersiveModeEnabled == true ? .on : .off
             return activePDFSession != nil
         case #selector(toggleReaderSplitAction(_:)):
-            menuItem.state = controller?.isReaderSplitEnabled == true ? .on : .off
-            return activePDFSession != nil
+            menuItem.state = .off
+            return controller?.isReaderSplitEnabled == true
         case #selector(toggleRightSidebarModeAction(_:)):
             return windowID.map { documentStore.isRightSidebarVisible(in: $0) } == true
         case #selector(useSinglePage(_:)):

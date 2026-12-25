@@ -21,6 +21,31 @@ enum ReaderSplitLayout: String, Equatable, Codable, Sendable {
     case stacked
 }
 
+enum ReaderSplitPlacement: Equatable, Sendable {
+    case before
+    case after
+}
+
+enum ReaderPaneDropZone: Equatable, Sendable {
+    case left, right, top, bottom, center
+
+    var splitLayout: ReaderSplitLayout? {
+        switch self {
+        case .left, .right: .sideBySide
+        case .top, .bottom: .stacked
+        case .center: nil
+        }
+    }
+
+    var splitPlacement: ReaderSplitPlacement? {
+        switch self {
+        case .left, .top: .before
+        case .right, .bottom: .after
+        case .center: nil
+        }
+    }
+}
+
 indirect enum ReaderLayoutNode: Equatable, Codable, Sendable {
     case pane(ReaderPane)
     case split(id: UUID, layout: ReaderSplitLayout, ratio: Double, first: ReaderLayoutNode, second: ReaderLayoutNode)
