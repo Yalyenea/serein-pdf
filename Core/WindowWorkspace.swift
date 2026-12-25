@@ -1,5 +1,11 @@
 import Foundation
 
+enum NavigatorPosition: String, Codable, CaseIterable, Sendable {
+    case left, right
+
+    var opposite: Self { self == .left ? .right : .left }
+}
+
 enum RightSidebarMode: Int, CaseIterable, Codable, Sendable {
     case outline = 0
     case pages = 1
@@ -102,9 +108,25 @@ struct WindowWorkspace: Equatable, Codable, Sendable {
 
     var documentMRU: [UUID] = []
     var tabPresentationMode: TabPresentationMode
+    var navigatorPosition: NavigatorPosition?
+    var stacksSidebars: Bool?
+    var stackedTabsFraction: CGFloat?
+    // The stored left/right fields always refer to documents/navigation respectively.
     var isLeftSidebarVisible: Bool
     var isRightSidebarVisible: Bool
     var rightSidebarMode: RightSidebarMode
+    var navigatorBeforeSearch: RightSidebarMode?
+    var openedNavigatorForSearch: Bool?
+
+    mutating func endSearchNavigation() {
+        if rightSidebarMode == .search {
+            rightSidebarMode = navigatorBeforeSearch ?? .outline
+        }
+        if openedNavigatorForSearch == true { isRightSidebarVisible = false }
+        navigatorBeforeSearch = nil
+        openedNavigatorForSearch = nil
+    }
+
     var leftSidebarWidth: CGFloat?
     var rightSidebarWidth: CGFloat?
     var windowFrame: WindowFrame?

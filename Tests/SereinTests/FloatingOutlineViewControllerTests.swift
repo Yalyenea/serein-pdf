@@ -6,6 +6,128 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct FloatingOutlineViewControllerTests {
+    @Test
+    func pinningKeepsSelectionFilterAndScrollAcrossBothEdges() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let id = store.defaultWindowID
+        _ = try store.open(documentAt: makeLongFloatingOutlinePDF(named: "pin-floating", wrapFirstHeading: true))
+        store.updateSidebarWidths(left: 180, right: 180, in: id)
+        store.setRightSidebarVisible(false)
+        store.setRightSidebarMode(.annotations, in: id)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try #require(controller.window)
+        window.setContentSize(NSSize(width: 1_120, height: 480))
+        let split = try #require(window.contentViewController as? SplitViewController)
+        let floating = split.readerWorkspaceViewController.floatingOutlineViewController
+        let sidebar = split.rightSidebarViewController.outlineViewController
+        flushFloatingOutlineLayout(window)
+        let panel = try #require(floating.view.superview)
+        #expect(floating.view.frame.maxX == panel.bounds.maxX - 14)
+        store.setNavigatorPosition(.left, in: id)
+        flushFloatingOutlineLayout(window)
+        #expect(floating.view.frame.minX == 14)
+        #expect(floating.toggleQuickNavigation())
+        let pin = try #require(floatingOutlineView(identifier: "pinFloatingOutline", in: floating.view) as? NSButton)
+        #expect(pin.isHidden)
+        floating.testingSetHovered(true)
+        flushFloatingOutlineLayout(window)
+        #expect(!pin.isHiddenOrHasHiddenAncestor)
+        #expect(floating.view.frame.minX == 14)
+        let field = try #require(floatingOutlineView(identifier: "outlineFilterField", in: floating.view) as? NSSearchField)
+        let toggle = try #require(floatingOutlineView(identifier: "outlineExpansionToggleButton", in: floating.view))
+        #expect(toggle.frame.maxX < pin.frame.minX)
+        #expect(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.insertText("Section", replacementRange: editor.selectedRange())
+        let outline = floating.testingOutlineViewController
+        _ = outline.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
+        let selection = try #require(outline.testingSelectedPath)
+        let scroll = try #require(floatingOutlineView(identifier: "outlineScrollView", in: outline.view) as? NSScrollView)
+        func anchorY(in outline: OutlineViewController, row: Int) throws -> CGFloat {
+            let anchor = try #require(floatingOutlineRows(in: outline.view).first { $0.path == [row] })
+            return anchor.frame.minY + 6
+        }
+        let floatingY = try anchorY(in: outline, row: 3)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: floatingY))
+        pin.performClick(nil)
+        flushFloatingOutlineLayout(window)
+        #expect(store.isOutlineSidebarVisible(in: id))
+        #expect(!floating.testingIsPresented)
+        #expect(field.currentEditor() == nil)
+        #expect(sidebar.testingSelectedPath == selection)
+        let fixedField = try #require(floatingOutlineView(identifier: "outlineFilterField", in: sidebar.view) as? NSSearchField)
+        #expect(fixedField.stringValue == "Section")
+        let fixedScroll = try #require(floatingOutlineView(identifier: "outlineScrollView", in: sidebar.view) as? NSScrollView)
+        let fixedY = try anchorY(in: sidebar, row: 3)
+        #expect(fixedY > floatingY)
+        #expect(fixedScroll.contentView.bounds.minY == fixedY)
+        let nextY = try anchorY(in: sidebar, row: 5)
+        fixedScroll.contentView.scroll(to: NSPoint(x: 0, y: nextY))
+        store.updateSearch(query: "Section", scope: store.searchScope(in: id), in: id)
+        flushFloatingOutlineLayout(window)
+        store.clearSearch(in: id)
+        flushFloatingOutlineLayout(window)
+        #expect(store.isOutlineSidebarVisible(in: id))
+        #expect(fixedScroll.contentView.bounds.minY == nextY)
+        #expect(fixedField.stringValue == "Section")
+        store.setRightSidebarVisible(false)
+        store.setNavigatorPosition(.right, in: id)
+        floating.testingSetHovered(true)
+        flushFloatingOutlineLayout(window)
+        #expect(floating.view.frame.maxX == panel.bounds.maxX - 14)
+        #expect(field.stringValue == "Section")
+        #expect(outline.testingSelectedPath == selection)
+        #expect(scroll.contentView.bounds.minY == (try anchorY(in: outline, row: 5)))
+        #expect(field.currentEditor() == nil)
+    }
+
+    @Test
+    func pinningKeepsQuickNavigationSelectionWhileReaderResizes() throws {
+        let store = makeIsolatedDocumentStore()
+        _ = try store.open(documentAt: makeFloatingOutlinePDF(named: "pin-keyboard"))
+        store.setRightSidebarVisible(false)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try #require(controller.window)
+        let split = try #require(window.contentViewController as? SplitViewController)
+        let floating = split.readerWorkspaceViewController.floatingOutlineViewController
+        flushFloatingOutlineLayout(window)
+        #expect(floating.toggleQuickNavigation())
+        window.firstResponder?.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        let selection = try #require(floating.testingOutlineViewController.testingSelectedPath)
+        floating.testingSetHovered(true)
+        let pin = try #require(floatingOutlineView(identifier: "pinFloatingOutline", in: floating.view) as? NSButton)
+        pin.performClick(nil)
+        flushFloatingOutlineLayout(window)
+        #expect(split.rightSidebarViewController.outlineViewController.testingSelectedPath == selection)
+        #expect(window.firstResponder === split.readerViewController.pdfView)
+    }
+
+    @Test
+    func pinningSharesCollapsedSectionsWithSidebar() throws {
+        let store = makeIsolatedDocumentStore()
+        _ = try store.open(documentAt: makeFloatingOutlinePDF(named: "pin-collapsed"))
+        store.setRightSidebarVisible(false)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let split = try #require(controller.window?.contentViewController as? SplitViewController)
+        let floating = split.readerWorkspaceViewController.floatingOutlineViewController
+        let sidebar = split.rightSidebarViewController.outlineViewController
+        floating.testingSetHovered(true)
+        let toggle = try #require(floatingOutlineView(identifier: "outlineExpansionToggleButton", in: floating.view) as? NSButton)
+        toggle.performClick(nil)
+        let pin = try #require(floatingOutlineView(identifier: "pinFloatingOutline", in: floating.view) as? NSButton)
+        pin.performClick(nil)
+        #expect(floatingOutlineRows(in: sidebar.view).count == 2)
+        let expand = try #require(floatingOutlineView(identifier: "outlineExpansionToggleButton", in: sidebar.view) as? NSButton)
+        expand.performClick(nil)
+        store.setRightSidebarVisible(false)
+        floating.testingSetHovered(true)
+        #expect(floatingOutlineRows(in: floating.view).count == 3)
+    }
+
     @Test(arguments: [
         ReaderDisplayMode.singlePage, .twoUp, .singlePageContinuous,
         .twoUpContinuous, .book, .bookContinuous,
@@ -954,7 +1076,7 @@ private func makeFloatingOutlinePDF(named name: String) throws -> URL {
 }
 
 @MainActor
-private func makeLongFloatingOutlinePDF(named name: String) throws -> URL {
+private func makeLongFloatingOutlinePDF(named name: String, wrapFirstHeading: Bool = false) throws -> URL {
     let rootDirectory = try TestPDFFixtures.makeRootDirectory(prefix: "serein-floating-outline")
     let url = rootDirectory.appendingPathComponent("\(name).pdf")
     let document = TestPDFFixtures.makeBlankDocument(pageCount: 3)
@@ -962,7 +1084,9 @@ private func makeLongFloatingOutlinePDF(named name: String) throws -> URL {
 
     for index in 0..<32 {
         let item = PDFOutline()
-        item.label = "Section \(index + 1)"
+        item.label = wrapFirstHeading && index == 0
+            ? "Section 1 – A chapter heading wrapping across several lines in the narrower sidebar"
+            : "Section \(index + 1)"
         item.destination = PDFDestination(
             page: document.page(at: index % 3)!,
             at: CGPoint(x: 20, y: 200 - index)

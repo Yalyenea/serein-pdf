@@ -427,12 +427,12 @@ extension AppDelegate {
                 action: #selector(toggleSeamlessPagesAction(_:))
             ),
             makeConfiguredMenuItem(
-                title: L10n.text("Toggle Left Sidebar", "切换左侧栏"),
+                title: L10n.text("Toggle Document Sidebar", "切换文档侧栏"),
                 command: .toggleLeftSidebar,
                 action: #selector(toggleLeftSidebar(_:))
             ),
             makeConfiguredMenuItem(
-                title: L10n.text("Toggle Right Sidebar", "切换右侧栏"),
+                title: L10n.text("Toggle Navigator", "切换导航栏"),
                 command: .toggleRightSidebar,
                 action: #selector(toggleRightSidebar(_:))
             ),

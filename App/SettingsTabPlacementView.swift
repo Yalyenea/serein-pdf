@@ -4,12 +4,12 @@ final class SettingsTabPlacementView: NSStackView {
     private let sidebar = SettingsTabPlacementButton(mode: .verticalSidebar, title: L10n.text("Sidebar Tabs", "侧栏标签"))
     private let titlebar = SettingsTabPlacementButton(mode: .horizontalTitlebar, title: L10n.text("Titlebar Tabs", "顶栏标签"))
 
-    func updatePreview(_ layout: AppConfiguration.Layout) {
+    func updatePreview(_ layout: SettingsReaderIllustration) {
         for button in [sidebar, titlebar] {
-            button.paneStyle = layout.paneStyle
-            button.usesGlass = layout.usesGlass
+            var preview = layout
+            preview.mode = button.mode
+            button.illustration = preview
         }
-        refreshChromeColors()
     }
     var onSelect: ((TabPresentationMode) -> Void)?
 
@@ -23,7 +23,7 @@ final class SettingsTabPlacementView: NSStackView {
             addArrangedSubview(button)
             button.target = self
             button.action = #selector(selectPlacement(_:))
-            button.heightAnchor.constraint(equalToConstant: 150).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 116).isActive = true
         }
         update(mode: nil)
     }
@@ -62,8 +62,9 @@ private final class SettingsTabPlacementButton: NSButton {
     private static let previewInset: CGFloat = 9
     private static let captionHeight: CGFloat = 32
     let mode: TabPresentationMode
-    var paneStyle: AppConfiguration.PaneStyle = .compact
-    var usesGlass = false
+    var illustration = SettingsReaderIllustration() {
+        didSet { if illustration != oldValue { needsDisplay = true } }
+    }
     private var isHovered = false
 
     override var isFlipped: Bool { true }
@@ -129,9 +130,8 @@ private final class SettingsTabPlacementButton: NSButton {
             card.lineWidth = selected ? 1.25 : 0.75
             card.stroke()
 
-            SettingsReaderIllustration(mode: mode, paneStyle: paneStyle, usesGlass: usesGlass)
-                .draw(in: preview, theme: ThemeManager.shared.snapshot.descriptor(for: effectiveAppearance),
-                      appearance: effectiveAppearance, sampleText: false)
+            illustration.draw(in: preview, theme: ThemeManager.shared.snapshot.descriptor(for: effectiveAppearance),
+                              appearance: effectiveAppearance, sampleText: false)
 
             let label = NSAttributedString(string: title, attributes: [
                 .font: NSFont.systemFont(ofSize: 13, weight: selected ? .semibold : .medium),

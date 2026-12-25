@@ -22,11 +22,11 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 
 ![Serein reading a PDF with an outline in the sidebar](Website/assets/serein-reader-light.webp)
 
-- **Tabs and windows.** Group PDFs in separate windows and move tabs between them. Choose sidebar or titlebar tabs for each window in Settings → Layout. With vertical tabs, closing either sidebar keeps the PDF at the top of the window beneath the floating controls.
+- **Tabs and windows.** Choose sidebar or titlebar tabs for each window in Settings → Layout. Put the navigator on either side, with vertical tabs opposite it or stacked above it. Drag tabs between windows. Hover over the document button to see hidden tabs, or search the titlebar overflow list when tabs no longer fit.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
 - **Split reading.** Press `B` or `⇧B` to choose a PDF for a new pane. Press Return to compare two parts of the current PDF, or Escape to cancel. Click a tab to focus its pane or replace the PDF in the focused pane. Pane numbers appear on tabs and beside page counts. Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there.
 - **Reading modes.** Single-page, two-page, and book layouts, continuous scrolling, and an all-pages overview.
-- **Navigation.** Search the current PDF or open documents, browse outlines, and move through reading history.
+- **Navigation.** Pin the floating outline to keep it open. Search the current PDF or all open documents in the window, then close Find to return to the previous panel.
 - **Annotations.** Highlight, underline, strike through, and add comments. Export annotations as Markdown, plain text, or JSON.
 - **Link previews.** Preview internal references in a resizable window, pin them, or open them in a split.
 - **Reading tools.** Fit to text width, lock horizontal panning, and follow the cursor with a reading focus band.
@@ -43,7 +43,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Action | Shortcut |
 |---|---|
 | Sidebar tabs / titlebar tabs | `⇧⌘1` / `⇧⌘2` |
-| Show or hide vertical tabs / right sidebar | `⌘B` / `⌥⌘B` |
+| Show or hide vertical tabs / navigator | `⌘B` / `⌥⌘B` |
 | Command palette | `⌘K` |
 | Open PDFs | `⌘O` |
 | Find in current PDF / open PDFs | `⌘F` / `⇧⌘F` |

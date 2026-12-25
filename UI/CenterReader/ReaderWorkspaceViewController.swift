@@ -182,7 +182,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var recentFocus: [ReaderPane] = []
     private let surface = NSView()
     private let panel = ReaderWorkspaceContainerView()
-    private let outlineTrailingInset: CGFloat = 14
+    private let outlineEdgeInset: CGFloat = 14
     private var paneStyle: AppConfiguration.PaneStyle = .compact
     private var panelLeading: NSLayoutConstraint!
     private var panelTrailing: NSLayoutConstraint!
@@ -209,6 +209,8 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private weak var readingFocusControlsReader: ReaderViewController?
     private var floatingOutlineWidthConstraint: NSLayoutConstraint!
     private var floatingOutlineHeightConstraint: NSLayoutConstraint!
+    private var floatingOutlineLeading: NSLayoutConstraint!
+    private var floatingOutlineTrailing: NSLayoutConstraint!
 
     init(documentStore: DocumentStore, windowID: UUID) {
         self.documentStore = documentStore
@@ -244,8 +246,10 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         panel.addSubview(outline)
         floatingOutlineWidthConstraint = outline.widthAnchor.constraint(equalToConstant: 28)
         floatingOutlineHeightConstraint = outline.heightAnchor.constraint(equalToConstant: 56)
+        floatingOutlineLeading = outline.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: outlineEdgeInset)
+        floatingOutlineTrailing = outline.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -outlineEdgeInset)
         NSLayoutConstraint.activate([
-            outline.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -outlineTrailingInset),
+            documentStore.navigatorPosition(in: windowID) == .left ? floatingOutlineLeading : floatingOutlineTrailing,
             outline.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
             floatingOutlineWidthConstraint, floatingOutlineHeightConstraint,
         ])
@@ -966,9 +970,10 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     }
 
     @objc private func handleDocumentStoreDidChange(_ notification: Notification) {
-        guard notification.affects(windowID: windowID), !notification.isOnlySidebarChromeChange,
-              !notification.isOnlyReadingPositionChange else { return }
+        guard notification.affects(windowID: windowID), !notification.isOnlyReadingPositionChange else { return }
         let change = notification.documentStoreChange
+        if change.contains(.sidebarVisibility) { applyFloatingOutlineSize() }
+        guard !notification.isOnlySidebarChromeChange else { return }
         guard !change.intersection([.content, .tabs, .search, .appearance]).isEmpty else { return }
         syncFromStore(forceSearchRefresh: change.containsOnly(.search),
                       readingPositionChanged: change.contains(.readingPosition))
@@ -1359,6 +1364,11 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
 
     private func applyFloatingOutlineSize() {
         guard isViewLoaded, floatingOutlineWidthConstraint != nil, floatingOutlineHeightConstraint != nil else { return }
+        let onLeft = documentStore.navigatorPosition(in: windowID) == .left
+        if floatingOutlineLeading.isActive != onLeft {
+            (onLeft ? floatingOutlineTrailing : floatingOutlineLeading).isActive = false
+            (onLeft ? floatingOutlineLeading : floatingOutlineTrailing).isActive = true
+        }
         let maximumWidth = max(contentContainer.bounds.width - 28, 28)
         // Leave the floating window controls and the pane status bar clear at either end.
         let verticalInset: CGFloat = 40
@@ -1373,7 +1383,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         // Keep the status bar clear of the rail even when a stacked split ends at its midpoint.
         let railSize = floatingOutlineViewController.railSize
         let rail = floatingOutlineViewController.view.isHidden ? .zero : NSRect(
-            x: panel.bounds.maxX - outlineTrailingInset - railSize.width,
+            x: onLeft ? outlineEdgeInset : panel.bounds.maxX - outlineEdgeInset - railSize.width,
             y: panel.bounds.midY - railSize.height / 2, width: railSize.width, height: railSize.height)
         for reader in allReaderViewControllers where reader.view.isDescendant(of: panel) {
             reader.positionStatusBar(avoiding: rail, in: panel)

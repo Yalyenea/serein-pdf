@@ -2,10 +2,39 @@ import AppKit
 
 private final class TitlebarTabsScrollView: NSScrollView {
     var onLayout: (() -> Void)?
+    private let fade = CAGradientLayer()
 
     override func layout() {
         super.layout()
         onLayout?()
+        updateEdges()
+    }
+
+    override func reflectScrolledClipView(_ cView: NSClipView) {
+        super.reflectScrolledClipView(cView)
+        updateEdges()
+    }
+
+    private func updateEdges() {
+        guard let layer, let documentView, bounds.width > 0 else { return }
+        let left = documentVisibleRect.minX > 0.5
+        let right = documentVisibleRect.maxX < documentView.bounds.width - 0.5
+        guard left || right else {
+            layer.mask = nil
+            return
+        }
+        let opaque = NSColor.black.cgColor
+        let faded = NSColor.black.withAlphaComponent(0.25).cgColor
+        let edge = min(0.5, 12 / bounds.width)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = bounds
+        fade.startPoint = CGPoint(x: 0, y: 0.5)
+        fade.endPoint = CGPoint(x: 1, y: 0.5)
+        fade.colors = [left ? faded : opaque, opaque, opaque, right ? faded : opaque]
+        fade.locations = [0, NSNumber(value: edge), NSNumber(value: 1 - edge), 1]
+        layer.mask = fade
+        CATransaction.commit()
     }
 }
 
@@ -74,6 +103,9 @@ final class TitlebarTabsController: NSViewController {
     }
 
     private let scrollView = TitlebarTabsScrollView()
+    private let overflowButton = NSButton()
+    private var overflowWidth: NSLayoutConstraint!
+    private let overflow = NSPopover()
     private let stackView = NSStackView()
     var usesGlassSelection = false {
         didSet {
@@ -150,10 +182,22 @@ final class TitlebarTabsController: NSViewController {
         scrollView.hasVerticalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.documentView = documentContainerView
+        scrollView.wantsLayer = true
         scrollView.onLayout = { [weak self] in self?.revealActiveTabAfterViewportLayout() }
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         container.addSubview(scrollView)
+        overflowButton.identifier = .init("titlebarTabOverflow")
+        overflowButton.isBordered = false
+        overflowButton.imagePosition = .imageOnly
+        overflowButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        overflowButton.symbolConfiguration = .init(pointSize: 11, weight: .medium)
+        overflowButton.target = self
+        overflowButton.action = #selector(showOverflow)
+        overflowButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(overflowButton)
+        overflowWidth = overflowButton.widthAnchor.constraint(equalToConstant: 0)
+        overflow.behavior = .transient
 
         let stripWidthConstraint = container.widthAnchor.constraint(equalToConstant: Self.defaultStripSize.width)
         self.stripWidthConstraint = stripWidthConstraint
@@ -162,7 +206,11 @@ final class TitlebarTabsController: NSViewController {
 
         NSLayoutConstraint.activate([
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: overflowButton.leadingAnchor),
+            overflowButton.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            overflowButton.topAnchor.constraint(equalTo: container.topAnchor),
+            overflowButton.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            overflowWidth,
             scrollView.topAnchor.constraint(equalTo: container.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             stripWidthConstraint,
@@ -204,6 +252,35 @@ final class TitlebarTabsController: NSViewController {
 
     private func applyChromeColors() {
         view.layer?.backgroundColor = NSColor.clear.cgColor
+        let label = L10n.text("Show All Tabs", "显示所有标签页")
+        overflowButton.toolTip = label
+        overflowButton.setAccessibilityLabel(label)
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            overflowButton.contentTintColor = NightModeStyle.secondaryTextColor
+        }
+        if overflow.isShown {
+            overflow.appearance = view.effectiveAppearance
+            (overflow.contentViewController as? TabOverflowPickerController)?.refreshChromeColors()
+        }
+    }
+
+    @objc private func showOverflow() {
+        guard let fingerprint = displayedTabsFingerprint else { return }
+        let picker = TabOverflowPickerController()
+        picker.onDismiss = { [weak self] in self?.overflow.close() }
+        picker.onChoose = { [weak self] id, flags in
+            guard let self else { return }
+            self.overflow.close()
+            if flags.contains(.option) {
+                self.onAlternateSessionActivationRequested?(id)
+            } else {
+                self.coordinator.handleSessionSelection(id, modifierFlags: flags)
+            }
+        }
+        picker.update(fingerprint)
+        overflow.appearance = view.effectiveAppearance
+        overflow.contentViewController = picker
+        overflow.show(relativeTo: overflowButton.bounds, of: overflowButton, preferredEdge: .minY)
     }
 
     override func viewDidLayout() {
@@ -244,6 +321,9 @@ final class TitlebarTabsController: NSViewController {
         needsRevealActiveTab = fingerprint.activeSessionID != displayedTabsFingerprint?.activeSessionID
             || fingerprint.items.map(\.id) != displayedTabsFingerprint?.items.map(\.id)
         displayedTabsFingerprint = fingerprint
+        if overflow.isShown {
+            (overflow.contentViewController as? TabOverflowPickerController)?.update(fingerprint)
+        }
 
         coordinator.rebuildTabItems(
             in: stackView,
@@ -285,9 +365,15 @@ final class TitlebarTabsController: NSViewController {
     }
 
     private func refreshPreferredStripSize() {
+        let count = displayedTabsFingerprint?.items.count ?? 0
+        // Test the full width first, so the button never causes its own overflow.
+        let overflows = isTabsStripVisible && CGFloat(count) * DocumentTabItemView.minimumTitlebarWidth > availableSize.width
+        overflowButton.isHidden = !overflows
+        overflowWidth.constant = overflows ? min(TabChrome.toolbarButtonSize, availableSize.width) : 0
+        if !overflows, overflow.isShown { overflow.close() }
         let size: NSSize
         if isTabsStripVisible {
-            fitTabs(to: availableSize.width)
+            fitTabs(to: availableSize.width - overflowWidth.constant)
             let fittingWidth = stackView.fittingSize.width
             let width = min(max(fittingWidth, Self.hiddenStripSize.width), availableSize.width)
             size = NSSize(width: width, height: availableSize.height)

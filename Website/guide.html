@@ -89,9 +89,9 @@
             </ol>
             <h3>Window layout</h3>
             <ul>
-              <li><strong>Left sidebar (or titlebar)</strong>: open documents in this window.</li>
+              <li><strong>Document sidebar or titlebar</strong> lists open PDFs in this window.</li>
               <li><strong>Center workspace</strong>: one or more PDF panes, with page counter and lock status in the lower-right corner.</li>
-              <li><strong>Right sidebar</strong>: switch between <strong>Outline</strong>, <strong>Pages</strong> (thumbnails), <strong>Search</strong>, and <strong>Annotations</strong>.</li>
+              <li><strong>Navigator</strong> offers <strong>Outline</strong>, <strong>Pages</strong> (thumbnails), <strong>Search</strong>, and <strong>Annotations</strong>.</li>
             </ul>
             <div class="callout">
               <strong>Interface language:</strong> Switch between Automatic, English, and 中文 live in <strong>Settings → General → Language</strong>—no restart needed.
@@ -110,9 +110,9 @@
             </ol>
             <h3>三栏界面分工</h3>
             <ul>
-              <li><strong>左栏（或标题栏）</strong>：只管当前窗口正在看哪些文档。</li>
+              <li><strong>文档栏或标题栏</strong>列出当前窗口打开的文档。</li>
               <li><strong>中栏阅读区</strong>：承载单屏或嵌套分屏阅读，右下角常驻页码和锁定状态。</li>
-              <li><strong>右栏侧边栏</strong>：顶部四个图标依次切换<strong>目录</strong>、<strong>页面缩略图</strong>、<strong>搜索结果</strong>和<strong>批注列表</strong>。</li>
+              <li><strong>导航栏</strong>提供目录、页面缩略图、搜索结果和批注列表。</li>
             </ul>
             <div class="callout">
               <strong>界面语言：</strong>前往「设置 → 通用 → 语言」可在自动、English 与中文之间即时切换，无需重启。
@@ -127,9 +127,10 @@
             <h3>Vertical vs. horizontal tabs</h3>
             <p>Each window chooses its own tab placement independently:</p>
             <ul>
-              <li><kbd>⇧⌘1</kbd> — switch to vertical sidebar tabs. Toggle sidebar visibility with <kbd>⌘B</kbd>. When either sidebar closes in vertical mode, the window buttons float neatly over the top of the PDF.</li>
-              <li><kbd>⇧⌘2</kbd> — switch to compact 36 pt horizontal titlebar tabs.</li>
-              <li><kbd>⌥⌘B</kbd> — show or hide the right sidebar independently.</li>
+              <li><kbd>⇧⌘1</kbd> selects vertical tabs. Press <kbd>⌘B</kbd> to hide or show them. When hidden, hover over the document button to switch tabs without resizing the PDF.</li>
+              <li><kbd>⇧⌘2</kbd> moves tabs to the titlebar. When tabs overflow, use the arrow at the end to search them.</li>
+              <li><kbd>⌥⌘B</kbd> toggles the navigator. Right-click a sidebar button to move it or choose a panel.</li>
+              <li>In <strong>Settings → Layout</strong>, place the navigator on either side. Keep vertical tabs opposite it or stack them above it. Drag the divider to resize the two sections or double-click to split them evenly.</li>
               <li><kbd>⌘T</kbd> — open a clean blank tab (not saved to recent history).</li>
             </ul>
             <h3>Switching, dragging &amp; multi-window</h3>
@@ -150,9 +151,10 @@
             <h3>垂直与水平标签</h3>
             <p>每个窗口独立决定标签摆放方式，随时切换且保留阅读位置：</p>
             <ul>
-              <li><kbd>⇧⌘1</kbd> 切为左侧垂直标签栏；按 <kbd>⌘B</kbd> 收起或展开左栏。收起任意侧栏时，红绿灯按钮会悬浮在 PDF 上方，按钮之间的空白区域仍可直接操作页面。</li>
-              <li><kbd>⇧⌘2</kbd> 切为顶部 36 pt 紧凑水平标题栏标签。</li>
-              <li><kbd>⌥⌘B</kbd> 独立开关右侧栏。</li>
+              <li><kbd>⇧⌘1</kbd> 切换到垂直标签。<kbd>⌘B</kbd> 显隐文档栏。收起后悬停文档栏按钮，可临时查看和切换标签。</li>
+              <li><kbd>⇧⌘2</kbd> 切换到顶栏标签。放不下所有标签时，点击末尾的下拉箭头搜索文档。</li>
+              <li><kbd>⌥⌘B</kbd> 独立开关导航栏。右键点击侧栏按钮可换边或切换面板。</li>
+              <li>在「设置 → 布局」选择导航栏位置。垂直标签默认在另一侧，也可以打开「标签与导航栏上下排列」。拖动分隔条调整高度，双击均分。</li>
               <li><kbd>⌘T</kbd> 新建空白标签页（不写入历史，也不跨重启恢复）。</li>
             </ul>
             <h3>快速切文档与多窗口协作</h3>
@@ -160,7 +162,7 @@
               <li><strong>最近使用切换（<kbd>⌃Tab</kbd>）</strong>：按住 <kbd>⌃</kbd> 连按 <kbd>Tab</kbd> / <kbd>⇧Tab</kbd> 或方向键在当前窗口按最近阅读顺序循环，松开 <kbd>⌃</kbd> 确认，<kbd>Esc</kbd> 取消。</li>
               <li><strong>最近文档启动器（<kbd>⇧⌘Space</kbd>）</strong>：模糊筛选历史 PDF，普通打开支持多选。</li>
               <li><strong>跨窗口整理</strong>：支持直接把垂直或水平标签拖进另一个窗口；也可右键标签选择移至指定窗口或新窗口，或用 <kbd>⌘K</kbd> → <kbd>⌘N</kbd> 移到新窗、<kbd>⌘K</kbd> → <kbd>⌘M</kbd> 合并全部窗口。</li>
-              <li><strong>小细节</strong>：悬停标签看含扩展名的完整文件名；左栏空白处可直接拖动窗口；<kbd>⇧⌘T</kbd> 重开最近关闭的标签（每窗最多保留 10 个）。</li>
+              <li><strong>小细节</strong>：悬停标签看含扩展名的完整文件名；文档栏空白处可直接拖动窗口；<kbd>⇧⌘T</kbd> 重开最近关闭的标签（每窗最多保留 10 个）。</li>
             </ul>
             <h3>多 PDF 连续阅读</h3>
             <p>按住 <kbd>⌘</kbd> 或 <kbd>⇧</kbd> 多选两个及以上真实 PDF 标签（批量打开时会自动预选），右键选择「<strong>开始连续阅读</strong>」。翻到一份文档末尾时会顺滑接续下一份，不修改源文件；右键组内任意标签可退出连续阅读。</p>
@@ -348,8 +350,8 @@
           <div data-lang-content="en">
             <h2>7. Outline, Search, Focus &amp; Presentation</h2>
             <ul>
-              <li><strong>Live outline &amp; floating rail (<kbd>O</kbd>)</strong>: Serein highlights the chapter at the top of your reading pane as you scroll. When the right sidebar isn’t showing Outline, a minimal chapter rail sits along the right edge—hover it or press <kbd>O</kbd> to expand and filter headings with arrow keys + <kbd>↩</kbd>. Drag its top or bottom edge to resize its height.</li>
-              <li><strong>Search (<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>)</strong>: <kbd>⌘F</kbd> searches the current document (auto-filling selected text); <kbd>⇧⌘F</kbd> searches across all open PDFs in the window. Toggle <code>Aa</code> (case-sensitive) and <code>Word</code> (whole word) right in the find bar; step hits with <kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> or <kbd>↩</kbd>.</li>
+              <li><strong>Outline (<kbd>O</kbd>)</strong> follows the chapter at the top of the reading pane. When the outline is hidden, hover over the rail on the navigator side or press <kbd>O</kbd> to filter headings. Drag the top or bottom edge to resize it. Click the pin to keep the outline open with your filter and scroll position intact.</li>
+              <li><strong>Search (<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>)</strong>: <kbd>⌘F</kbd> searches the current document (auto-filling selected text); <kbd>⇧⌘F</kbd> searches across all open PDFs in the window. Toggle <code>Aa</code> (case-sensitive) and <code>Word</code> (whole word) right in the find bar; step hits with <kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> or <kbd>↩</kbd>. Closing Find restores the previous panel or hides the navigator again unless you changed it yourself.</li>
               <li><strong>Reading Focus Band (<kbd>F</kbd> / <kbd>⌥F</kbd>)</strong>: dims the page outside a soft spotlight band that follows your cursor without blocking selection, links, or scrolling. Press <kbd>⌥F</kbd> to adjust width (Page / Column / Custom) and height for the current window.</li>
               <li><strong>All-Pages Overview (<kbd>⇧⌘O</kbd>)</strong>: adaptive thumbnail grid across the whole PDF; <kbd>Esc</kbd> returns to your page.</li>
               <li><strong>Immersive Mode (<kbd>⌃⌘L</kbd>)</strong>: hides both sidebars and tabs for distraction-free reading.</li>
@@ -360,8 +362,8 @@
           <div data-lang-content="zh">
             <h2>7. 目录、搜索、阅读聚焦与演示</h2>
             <ul>
-              <li><strong>实时目录与浮动目录轨（<kbd>O</kbd>）</strong>：阅读时自动跟随当前视口顶部的章节。当右侧栏未显示目录时，阅读区右缘会出现极简章节短线轨；鼠标移入或按 <kbd>O</kbd> 展开并聚焦搜索框，方向键 + <kbd>↩</kbd> 跳转，拖动面板上下边可调高度。</li>
-              <li><strong>当前与跨文档搜索（<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>）</strong>：<kbd>⌘F</kbd> 搜索当前 PDF（有选区时自动带入），<kbd>⇧⌘F</kbd> 跨当前窗口全部已打开 PDF 搜索。搜索条支持切换 <code>Aa</code>（区分大小写）和 <code>Word</code>（全词匹配），<kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> 或连按 <kbd>↩</kbd> 跳转命中。</li>
+              <li><strong>浮动目录（<kbd>O</kbd>）</strong>跟随阅读区顶部的章节。导航栏未显示目录时，阅读区同侧显示目录轨。悬停或按 <kbd>O</kbd> 展开并筛选，拖动上下边缘调整高度。点击图钉固定目录，保留筛选和滚动位置。</li>
+              <li><strong>当前与跨文档搜索（<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>）</strong>：<kbd>⌘F</kbd> 搜索当前 PDF（有选区时自动带入），<kbd>⇧⌘F</kbd> 跨当前窗口全部已打开 PDF 搜索。搜索条支持切换 <code>Aa</code>（区分大小写）和 <code>Word</code>（全词匹配），<kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> 或连按 <kbd>↩</kbd> 跳转命中。关闭搜索会恢复原面板或收起临时展开的导航栏。搜索中手动切换的面板会保留。</li>
               <li><strong>阅读聚焦带（<kbd>F</kbd> / <kbd>⌥F</kbd>）</strong>：开启跟随鼠标的圆角高亮聚焦带、压暗周围干扰，不阻断划词、点链和滚动。按 <kbd>⌥F</kbd> 可即时调节当前窗口聚焦宽度（整页 / 单栏 / 自定义）与高度。</li>
               <li><strong>全览网格（<kbd>⇧⌘O</kbd>）</strong>：自适应平铺全部页面缩略图，方便快速浏览长文档结构，<kbd>Esc</kbd> 退出。</li>
               <li><strong>沉浸阅读（<kbd>⌃⌘L</kbd>）</strong>：一键隐藏两侧栏与标签栏。</li>

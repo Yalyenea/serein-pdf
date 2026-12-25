@@ -181,6 +181,35 @@ final class DocumentStore {
         windowWorkspace(for: windowID)?.tabPresentationMode ?? .verticalSidebar
     }
 
+    func navigatorPosition(in windowID: UUID) -> NavigatorPosition {
+        windowWorkspace(for: windowID)?.navigatorPosition ?? .right
+    }
+
+    func stacksSidebars(in windowID: UUID) -> Bool {
+        windowWorkspace(for: windowID)?.stacksSidebars == true
+    }
+
+    func setNavigatorPosition(_ position: NavigatorPosition, in windowID: UUID) {
+        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
+              navigatorPosition(in: windowID) != position else { return }
+        windowWorkspaces[index].navigatorPosition = position
+        notifyChange(.sidebarVisibility, windowIDs: [windowID])
+    }
+
+    func setStacksSidebars(_ stacked: Bool, in windowID: UUID) {
+        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
+              stacksSidebars(in: windowID) != stacked else { return }
+        windowWorkspaces[index].stacksSidebars = stacked
+        notifyChange(.sidebarVisibility, windowIDs: [windowID])
+    }
+
+    func setStackedTabsFraction(_ fraction: CGFloat, in windowID: UUID) {
+        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
+              (0...1).contains(fraction), windowWorkspaces[index].stackedTabsFraction != fraction else { return }
+        windowWorkspaces[index].stackedTabsFraction = fraction
+        persistDocumentStoreState()
+    }
+
     var isLeftSidebarVisible: Bool {
         windowWorkspace(for: defaultWindowID)?.isLeftSidebarVisible ?? true
     }
@@ -570,6 +599,14 @@ final class DocumentStore {
         }
     }
 
+    func setBothSidebarsVisible(_ visible: Bool, in windowID: UUID) {
+        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
+        windowWorkspaces[index].isLeftSidebarVisible = visible && windowWorkspaces[index].tabPresentationMode == .verticalSidebar
+        windowWorkspaces[index].isRightSidebarVisible = visible
+        windowWorkspaces[index].openedNavigatorForSearch = nil
+        notifyChange(.sidebarVisibility, windowIDs: [windowID])
+    }
+
     func setLeftSidebarVisible(_ isVisible: Bool) {
         setLeftSidebarVisible(isVisible, in: defaultWindowID)
     }
@@ -595,6 +632,7 @@ final class DocumentStore {
             windowWorkspaces[index].outlineVisibilityWhileEmpty != isVisible
         guard windowWorkspaces[index].isRightSidebarVisible != isVisible ||
               clearsAutoHiddenState || recordsEmptyWindowIntent else { return }
+        windowWorkspaces[index].openedNavigatorForSearch = nil
         windowWorkspaces[index].isRightSidebarVisible = isVisible
         // An explicit toggle while the window is empty hands visibility back to
         // the user; the auto-collapse must not restore the pane on first open.
@@ -608,6 +646,10 @@ final class DocumentStore {
     func setRightSidebarMode(_ mode: RightSidebarMode, in windowID: UUID) {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
         guard windowWorkspaces[index].rightSidebarMode != mode else { return }
+        if mode == .search {
+            windowWorkspaces[index].navigatorBeforeSearch = windowWorkspaces[index].rightSidebarMode
+        }
+        windowWorkspaces[index].openedNavigatorForSearch = nil
         windowWorkspaces[index].rightSidebarMode = mode
         notifyChange(.rightSidebarMode, windowIDs: [windowID])
     }
@@ -625,6 +667,8 @@ final class DocumentStore {
     ) {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let startsSearch = windowWorkspaces[index].searchQuery.isEmpty && !trimmed.isEmpty
+        let wasVisible = windowWorkspaces[index].isRightSidebarVisible
         windowWorkspaces[index].searchScope = scope
         windowWorkspaces[index].searchQuery = trimmed
         searchOptionsByWindowID[windowID] = options
@@ -633,18 +677,24 @@ final class DocumentStore {
             cancelSearchOperation(in: windowID)
             let previousTargetIDs = Set(searchSnapshots[windowID]?.source.targets.map(\.sessionID) ?? [])
             searchSnapshots.removeValue(forKey: windowID)
-            if windowWorkspaces[index].rightSidebarMode == .search {
-                windowWorkspaces[index].rightSidebarMode = .outline
-            }
+            windowWorkspaces[index].endSearchNavigation()
             clearUnusedSearchCaches(for: previousTargetIDs)
             prunePDFDocumentCache()
-            notifyChange([.search, .rightSidebarMode], windowIDs: [windowID])
-            return
+        } else {
+            if startsSearch {
+                let previous = windowWorkspaces[index].rightSidebarMode
+                if previous != .search { windowWorkspaces[index].navigatorBeforeSearch = previous }
+                windowWorkspaces[index].rightSidebarMode = .search
+                if !wasVisible, !windowWorkspaces[index].sessionIDs.isEmpty {
+                    windowWorkspaces[index].openedNavigatorForSearch = true
+                    windowWorkspaces[index].isRightSidebarVisible = true
+                }
+            }
+            rebuildSearchIfNeeded(in: windowID)
         }
-
-        rebuildSearchIfNeeded(in: windowID)
-        windowWorkspaces[index].rightSidebarMode = .search
-        notifyChange([.search, .rightSidebarMode], windowIDs: [windowID])
+        var change: DocumentStoreChange = [.search, .rightSidebarMode]
+        if wasVisible != windowWorkspaces[index].isRightSidebarVisible { change.insert(.sidebarVisibility) }
+        notifyChange(change, windowIDs: [windowID])
     }
 
     func clearSearch(in windowID: UUID) {

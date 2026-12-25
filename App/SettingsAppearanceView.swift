@@ -44,8 +44,7 @@ final class SettingsAppearanceView: NSView {
         darkPreview.descriptor = snapshot.dark
     }
 
-    func updateLayout(_ layout: AppConfiguration.Layout, mode: TabPresentationMode) {
-        let illustration = SettingsReaderIllustration(mode: mode, paneStyle: layout.paneStyle, usesGlass: layout.usesGlass)
+    func updateLayout(_ illustration: SettingsReaderIllustration) {
         lightPreview.illustration = illustration
         darkPreview.illustration = illustration
     }
@@ -173,7 +172,7 @@ private class SettingsThemeMenuTarget: NSView {
 
 private final class SettingsReaderPreview: SettingsThemeMenuTarget {
     override var isFlipped: Bool { true }
-    var illustration = SettingsReaderIllustration(mode: .verticalSidebar, paneStyle: .compact, usesGlass: false) {
+    var illustration = SettingsReaderIllustration() {
         didSet { if illustration != oldValue { needsDisplay = true } }
     }
 

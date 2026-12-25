@@ -258,6 +258,9 @@ final class OutlineRowView: NSControl {
         }
 
         let leading = Self.horizontalPadding + CGFloat(level) * Self.indentationPerLevel
+        // The row can be narrower than its indentation before the sidebar opens.
+        let trailing = textField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalPadding)
+        trailing.priority = .defaultHigh
         NSLayoutConstraint.activate([
             disclosureButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: leading),
             disclosureButton.topAnchor.constraint(equalTo: topAnchor, constant: 4),
@@ -268,7 +271,7 @@ final class OutlineRowView: NSControl {
                 equalTo: disclosureButton.trailingAnchor,
                 constant: Self.disclosureTextSpacing
             ),
-            textField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalPadding),
+            trailing,
             textField.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalPadding),
             textField.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalPadding),
 
@@ -404,6 +407,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     var onQuickNavigationEnded: (() -> Void)?
     var preferredContentHeightDidChange: (() -> Void)?
     var navigationFocusDidChange: ((Bool) -> Void)?
+    private let headerButton: NSButton?
     private let expansionToggleButton = NSButton()
     private let filterField = NSSearchField()
     private let filterCell = ThemedSearchFieldCell(textCell: "")
@@ -414,6 +418,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private var nodes: [OutlineNode] = []
     private var locationResolver = OutlineLocationResolver(nodes: [])
     private var displayedReadingLocation: OutlineReadingLocation?
+    private var displayedViewport: (size: NSSize, scale: CGFloat)?
     private var liveReadingLocation: OutlineReadingLocation?
     private weak var observedPDFView: PDFView?
     private var activePath: [Int]?
@@ -431,10 +436,12 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private var renderedRows: [VisibleRow] = []
     private var renderedRowHeights: [String: CGFloat] = [:]
     private var renderedContentHeight: CGFloat = 1
+    private var pendingScrollAnchor: (path: [Int], offset: CGFloat)?
 
-    init(documentStore: DocumentStore, windowID: UUID) {
+    init(documentStore: DocumentStore, windowID: UUID, headerButton: NSButton? = nil) {
         self.documentStore = documentStore
         self.windowID = windowID
+        self.headerButton = headerButton
         super.init(nibName: nil, bundle: nil)
         title = L10n.text("Outline", "目录")
     }
@@ -459,9 +466,49 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     override func viewDidLayout() {
         super.viewDidLayout()
         syncOutlineContentFrame()
+        if let anchor = pendingScrollAnchor, !view.isHiddenOrHasHiddenAncestor {
+            pendingScrollAnchor = nil
+            if let row = rowViewCache[OutlineRowView.pathKey(anchor.path)], row.superview != nil {
+                scrollView.contentView.scroll(to: NSPoint(x: 0, y: row.frame.minY + min(anchor.offset, row.frame.height)))
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
+        }
         if isFollowingSuspended == false, isQuickNavigationActive == false, filterQuery.isEmpty {
             revealSelectedRow()
         }
+    }
+
+    // Rewrapped headings have different heights in the sidebar and the floating panel.
+    private var scrollAnchor: (path: [Int], offset: CGFloat)? {
+        if let pendingScrollAnchor { return pendingScrollAnchor }
+        let y = scrollView.contentView.bounds.minY
+        for row in renderedRows {
+            guard let frame = rowViewCache[OutlineRowView.pathKey(row.path)]?.frame, frame.maxY > y else { continue }
+            return (row.path, y - frame.minY)
+        }
+        return nil
+    }
+
+    func preserveScrollAnchor() {
+        pendingScrollAnchor = scrollAnchor
+    }
+
+    func adoptBrowsingState(from source: OutlineViewController) {
+        guard source.isViewLoaded else { return }
+        loadViewIfNeeded()
+        guard displayedSourceFingerprint == source.displayedSourceFingerprint else { return }
+        pendingScrollAnchor = source.scrollAnchor
+        isFollowingSuspended = source.isFollowingSuspended
+        selectedPath = source.selectedPath
+        collapsedPaths = source.collapsedPaths
+        filterField.stringValue = source.filterField.stringValue
+        if filterQuery != source.filterQuery {
+            filterQuery = source.filterQuery
+            rowViewCache.removeAll()
+            rowsContainerView.subviews.forEach { $0.removeFromSuperview() }
+        }
+        renderOutlineRows()
+        view.needsLayout = true
     }
 
     deinit {
@@ -578,8 +625,20 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
             container.addSubview(view)
         }
 
+        if let headerButton {
+            headerButton.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(headerButton)
+            NSLayoutConstraint.activate([
+                headerButton.centerYAnchor.constraint(equalTo: filterField.centerYAnchor),
+                headerButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+                headerButton.widthAnchor.constraint(equalToConstant: 24),
+                headerButton.heightAnchor.constraint(equalToConstant: 24),
+                expansionToggleButton.trailingAnchor.constraint(equalTo: headerButton.leadingAnchor, constant: -4),
+            ])
+        } else {
+            expansionToggleButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14).isActive = true
+        }
         NSLayoutConstraint.activate([
-            expansionToggleButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
             expansionToggleButton.widthAnchor.constraint(equalToConstant: 22),
             expansionToggleButton.heightAnchor.constraint(equalToConstant: 20),
 
@@ -611,6 +670,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
             outlineDocumentView.layer?.backgroundColor = NSColor.clear.cgColor
             scrollView.contentView.backgroundColor = .clear
             expansionToggleButton.contentTintColor = NightModeStyle.tertiaryTextColor
+            headerButton?.contentTintColor = NightModeStyle.secondaryTextColor
             emptyStateLabel.textColor = NightModeStyle.secondaryTextColor
             refreshFilterTheme()
         }
@@ -760,6 +820,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private func reloadOutline() {
         guard isViewLoaded else { return }
 
+        pendingScrollAnchor = nil
         outlineReloadCount += 1
         nodes = documentStore.outlineTreeForSidebar(in: windowID)
         locationResolver = OutlineLocationResolver(nodes: nodes)
@@ -786,20 +847,26 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
             ? liveReadingLocation ?? storedLocation : storedLocation
         let positionChanged = displayedReadingLocation != location
         guard force || positionChanged else { return }
+        // PDFKit can publish the new top of the page after the sidebar animation ends.
+        let viewport = observedPDFView.map { (size: $0.bounds.size, scale: $0.scaleFactor) }
+        let reflowed = displayedReadingLocation?.sessionID == location?.sessionID &&
+            (displayedViewport?.size != viewport?.size || displayedViewport?.scale != viewport?.scale)
+        displayedViewport = viewport
         displayedReadingLocation = location
         activePath = location.flatMap { location in
             locationResolver.activeEntryIndex(at: location.position, sessionIDs: location.sessionIDs)
                 .map { locationResolver.entries[$0].path }
         }
-        guard isQuickNavigationActive == false, isFilterFieldFocused == false else { return }
+        guard !isQuickNavigationActive, !isFilterFieldFocused, filterQuery.isEmpty,
+              !(reflowed && isFollowingSuspended) else { return }
         setSelectedPath(activePath)
 
         // Manual outline browsing resumes following only after the pointer leaves
         // and the document moves again. Merely closing search never steals the scroll.
-        if positionChanged, isPointerInside == false, filterQuery.isEmpty {
+        if positionChanged, !isPointerInside {
             isFollowingSuspended = false
         }
-        guard isFollowingSuspended == false, filterQuery.isEmpty, let activePath else { return }
+        guard !isFollowingSuspended, let activePath else { return }
         var expanded = false
         for length in 1..<activePath.count {
             if collapsedPaths.remove(Array(activePath.prefix(length))) != nil { expanded = true }

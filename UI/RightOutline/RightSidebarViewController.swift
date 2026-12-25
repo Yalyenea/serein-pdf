@@ -99,6 +99,7 @@ final class RightSidebarViewController: NSViewController {
     private var lastAppliedThumbnailColumns: Int = 1
     private var thumbnailContentWidth: NSLayoutConstraint?
     private var appliedMode: RightSidebarMode?
+    private var pageScrollBeforeSearch: (sessionID: UUID, origin: NSPoint)?
     private static let thumbnailCellSpacing: CGFloat = 4
 
     init(documentStore: DocumentStore, windowID: UUID) {
@@ -244,7 +245,6 @@ final class RightSidebarViewController: NSViewController {
         NSLayoutConstraint.activate(constraints)
     }
 
-    // Only entering or leaving fullscreen changes where the tools live.
     func setHeaderHost(_ titlebar: NSView?) {
         let sidebar = view
         let host = titlebar ?? sidebar
@@ -332,6 +332,13 @@ final class RightSidebarViewController: NSViewController {
             button.refreshChromeColors()
         }
 
+        if appliedMode == .pages, mode == .search, let id = activeDocument()?.id,
+           let scroll = thumbnailScrollView {
+            pageScrollBeforeSearch = (id, scroll.contentView.bounds.origin)
+        } else if mode != .pages {
+            pageScrollBeforeSearch = nil
+        }
+
         if mode == .annotations, annotationsViewController.view.superview !== view {
             addModeView(annotationsViewController.view, in: view)
         }
@@ -371,6 +378,10 @@ final class RightSidebarViewController: NSViewController {
         adjustThumbnailSizeForWidth()
     }
 
+    private var thumbnailScrollView: NSScrollView? {
+        thumbnailView.subviews.lazy.flatMap(\.subviews).compactMap { $0 as? NSScrollView }.first
+    }
+
     private func updateThumbnailBinding() {
         guard isViewLoaded else { return }
         let sidebarVisible = documentStore.isRightSidebarVisible(in: windowID)
@@ -383,6 +394,13 @@ final class RightSidebarViewController: NSViewController {
         // PDFThumbnailView observes and rasterizes its PDFView even while hidden.
         // Keep the reader weakly until the Pages pane is actually visible.
         thumbnailView.pdfView = pdfView
+        if pdfView != nil, let saved = pageScrollBeforeSearch {
+            pageScrollBeforeSearch = nil
+            if saved.sessionID == activeDocument()?.id, let scroll = thumbnailScrollView {
+                scroll.contentView.scroll(to: saved.origin)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+        }
     }
 
     private func adjustThumbnailSizeForWidth() {

@@ -5,6 +5,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private struct WindowChromeState: Equatable {
         let paneStyle: AppConfiguration.PaneStyle
         let usesGlass: Bool
+        let arrangement: SidebarArrangement
         let tabPresentationMode: TabPresentationMode
         let isTabsPaneVisible: Bool
         let isRightSidebarVisible: Bool
@@ -248,7 +249,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         guard notification.isOnlyReadingPositionChange == false else { return }
         let change = notification.documentStoreChange
-        if change.intersection([.content, .tabs, .appearance]).isEmpty == false {
+        if change.intersection([.content, .tabs, .appearance, .sidebarVisibility]).isEmpty == false {
             applyWindowChromeState()
         }
         if change.intersection([.content, .tabs]).isEmpty == false {
@@ -264,6 +265,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         accessory.layoutAttribute = .top
         accessory.view = titlebar
         window.addTitlebarAccessoryViewController(accessory)
+    }
+
+    func hoverDocumentButton(_ button: NSButton, hovered: Bool) {
+        let preview = splitViewController.documentPreview
+        if hovered {
+            preview.hover(button, in: splitViewController)
+        } else {
+            preview.scheduleDismissal()
+        }
+    }
+
+    func hideDocumentPreview() {
+        splitViewController.documentPreview.dismiss()
     }
 
     @objc
@@ -307,6 +321,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let state = WindowChromeState(
             paneStyle: hidesChrome ? .compact : layout.paneStyle,
             usesGlass: !hidesChrome && layout.usesGlass,
+            arrangement: SidebarArrangement(store: documentStore, windowID: windowID),
             tabPresentationMode: tabPresentationMode,
             isTabsPaneVisible: tabsPaneVisible,
             isRightSidebarVisible: documentStore.isRightSidebarVisible(in: windowID),
@@ -857,6 +872,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        hideDocumentPreview()
         cancelTabTransfer()
     }
 
@@ -1079,6 +1095,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        hideDocumentPreview()
         cancelTabTransfer()
         splitViewController.readerWorkspaceViewController.setPresentationEnabled(false)
         didCloseHandler?(self)
@@ -1148,6 +1165,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         splitViewController.readerWorkspaceViewController.refreshLanguage()
         splitViewController.rightSidebarViewController.refreshLanguage()
+        splitViewController.titlebarTabsController.refreshChromeColors()
         refreshWindowTitle()
     }
 

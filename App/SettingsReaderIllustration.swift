@@ -3,9 +3,11 @@ import AppKit
 /// Both settings previews use the same flipped coordinates and resolved theme.
 @MainActor
 struct SettingsReaderIllustration: Equatable {
-    let mode: TabPresentationMode
-    let paneStyle: AppConfiguration.PaneStyle
-    let usesGlass: Bool
+    var mode: TabPresentationMode = .verticalSidebar
+    var paneStyle: AppConfiguration.PaneStyle = .compact
+    var usesGlass = false
+    var navigatorPosition: NavigatorPosition = .right
+    var stacksSidebars = false
 
     func draw(in frame: NSRect, theme: ThemeDescriptor, appearance: NSAppearance, sampleText: Bool) {
         guard frame.width > 160, frame.height > 60 else { return }
@@ -16,9 +18,13 @@ struct SettingsReaderIllustration: Equatable {
         let vertical = mode == .verticalSidebar
         let barHeight: CGFloat = sampleText ? 21 : 18
         let centerY = frame.minY + barHeight / 2
-        let left = vertical ? max(56, (frame.width * 0.21).rounded()) : 0
-        let right = max(66, (frame.width * 0.21).rounded())
-        let rightX = frame.maxX - right
+        let stacked = vertical && stacksSidebars
+        let navigatorLeft = navigatorPosition == .left
+        let navigatorWidth = max(66, (frame.width * 0.21).rounded())
+        let tabsWidth = vertical && !stacked ? max(56, (frame.width * 0.21).rounded()) : 0
+        let left = navigatorLeft ? navigatorWidth : tabsWidth
+        let right = navigatorLeft ? tabsWidth : navigatorWidth
+        let navigatorX = navigatorLeft ? frame.minX : frame.maxX - navigatorWidth
         let top = vertical ? frame.minY : frame.minY + barHeight
         let area = NSRect(x: frame.minX + left, y: top, width: frame.width - left - right, height: frame.maxY - top)
 
@@ -38,25 +44,50 @@ struct SettingsReaderIllustration: Equatable {
             NSBezierPath(ovalIn: NSRect(x: frame.minX + 6 + CGFloat(index) * 7, y: centerY - 2,
                                       width: 4, height: 4)).fill()
         }
-        let entry = NSRect(x: frame.minX + 31, y: centerY - 4, width: 10, height: 8)
-        if vertical { drawSidebarEntry(in: entry, ink: ink) }
-        let tabWidth = vertical ? left - 8 : min(56, floor((rightX - entry.minX - 14) / 3))
-        for index in 0..<3 {
+        let leading = NSRect(x: frame.minX + 31, y: centerY - 4, width: 10, height: 8)
+        let trailing = NSRect(x: frame.maxX - 15, y: leading.minY, width: leading.width, height: leading.height)
+        if left > 0 { drawSidebarEntry(in: leading, ink: ink) }
+        if right > 0 { drawSidebarEntry(in: trailing, trailing: true, ink: ink) }
+        if stacked {
+            let second = navigatorLeft ? leading.offsetBy(dx: 15, dy: 0) : trailing.offsetBy(dx: -15, dy: 0)
+            ink.withAlphaComponent(0.55).setStroke()
+            let stack = NSBezierPath(roundedRect: second.divided(atDistance: 2, from: .minYEdge).remainder,
+                                     xRadius: 1, yRadius: 1)
+            stack.move(to: NSPoint(x: second.minX + 1, y: second.minY))
+            stack.line(to: NSPoint(x: second.maxX - 1, y: second.minY))
+            stack.lineWidth = 0.75
+            stack.stroke()
+        }
+
+        let stripX = navigatorLeft ? leading.maxX + 5 : leading.minX
+        let columnX = stacked ? navigatorX : navigatorLeft ? area.maxX : frame.minX
+        let columnWidth = stacked ? navigatorWidth : tabsWidth
+        let tabWidth = vertical ? columnWidth - 8 : min(56, floor((area.maxX - stripX - 14) / 3))
+        let rowHeight: CGFloat = stacked ? 11 : 15
+        let tabCount = stacked ? 2 : 3
+        for index in 0..<tabCount {
             let offset = CGFloat(index)
             let tab = vertical
-                ? NSRect(x: frame.minX + 4, y: frame.minY + barHeight + offset * 15, width: tabWidth, height: 13)
-                : NSRect(x: entry.minX + offset * (tabWidth + 4), y: frame.minY, width: tabWidth, height: barHeight)
+                ? NSRect(x: columnX + 4, y: frame.minY + barHeight + offset * rowHeight, width: tabWidth, height: rowHeight - 2)
+                : NSRect(x: stripX + offset * (tabWidth + 4), y: frame.minY, width: tabWidth, height: barHeight)
             drawMiniTab(tab, active: index == 0, vertical: vertical, ink: ink,
                         selection: color(.selectedChromeBackground).withAlphaComponent(TabChrome.selectionOpacity))
         }
-        let toggle = NSRect(x: frame.maxX - 15, y: entry.minY, width: entry.width, height: entry.height)
-        drawSidebarEntry(in: toggle, trailing: true, ink: ink)
-        SettingsOutlinePreview.drawModes(center: NSPoint(x: (rightX + toggle.minX) / 2, y: centerY),
-                                         width: toggle.minX - rightX, ink: ink)
+        let toolsInPanel = stacked || navigatorLeft
+        let toolsWidth = toolsInPanel ? navigatorWidth : trailing.minX - navigatorX
+        let toolsTop = frame.minY + barHeight + (stacked ? CGFloat(tabCount) * rowHeight + 1 : 0)
+        if stacked {
+            divider.setFill()
+            NSRect(x: navigatorX, y: toolsTop, width: navigatorWidth, height: 0.75).fill()
+        }
+        let tools = NSPoint(x: navigatorX + toolsWidth / 2, y: toolsInPanel ? toolsTop + 8 : centerY)
+        SettingsOutlinePreview.drawModes(center: tools, width: toolsWidth, ink: ink)
         ink.withAlphaComponent(0.3).setFill()
         for (index, fraction) in [0.86, 0.54, 0.70].enumerated() {
-            NSRect(x: rightX + 8, y: centerY + 12 + CGFloat(index) * 7,
-                   width: (right - 16) * fraction, height: 1.5).fill()
+            let y = tools.y + 10 + CGFloat(index) * 6
+            if y + 5 < frame.maxY {
+                NSRect(x: navigatorX + 8, y: y, width: (navigatorWidth - 16) * fraction, height: 1.5).fill()
+            }
         }
 
         let framed = paneStyle == .comfortable
@@ -72,8 +103,8 @@ struct SettingsReaderIllustration: Equatable {
             panel.stroke()
         } else {
             divider.setFill()
-            if vertical { NSRect(x: area.minX, y: top, width: 0.75, height: area.height).fill() }
-            NSRect(x: area.maxX, y: top, width: 0.75, height: area.height).fill()
+            if left > 0 { NSRect(x: area.minX, y: top, width: 0.75, height: area.height).fill() }
+            if right > 0 { NSRect(x: area.maxX, y: top, width: 0.75, height: area.height).fill() }
         }
         let text: NSColor = switch theme.pdfStyle {
         case .none, .paper: .black

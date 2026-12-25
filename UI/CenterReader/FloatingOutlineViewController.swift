@@ -86,6 +86,9 @@ private final class FloatingOutlineResizeHandleView: NSView {
 
 private final class FloatingOutlineMarkerView: NSView {
     private static let maximumMarkerCount = 28
+    var onLeft = false {
+        didSet { if oldValue != onLeft { needsDisplay = true } }
+    }
     private var levels: [Int] = []
     private var activeItemIndex: Int?
 
@@ -131,7 +134,7 @@ private final class FloatingOutlineMarkerView: NSView {
             let level = min(levels[sourceIndex], 3)
             let width = 16 - CGFloat(level) * 3
             let rect = NSRect(
-                x: bounds.maxX - width - 6,
+                x: onLeft ? bounds.minX + 6 : bounds.maxX - width - 6,
                 y: (startY + CGFloat(slot) * pitch).rounded(),
                 width: width,
                 height: lineHeight
@@ -156,7 +159,10 @@ final class FloatingOutlineViewController: NSViewController {
 
     let documentStore: DocumentStore
     let windowID: UUID
+    weak var sidebarOutline: OutlineViewController?
     private let outlineViewController: OutlineViewController
+    private let pinButton = NSButton()
+    private var hasFloatingState = false
     private let hoverView = FloatingOutlineHoverView()
     private let markerView = FloatingOutlineMarkerView()
     private let panelView = NSView()
@@ -173,7 +179,9 @@ final class FloatingOutlineViewController: NSViewController {
     private var displayedSourceFingerprint: OutlineSourceFingerprint?
     private(set) var outlineFlattenCount = 0
     private var isExpanded = false
-    private var isHovered = false
+    private var isHovered = false {
+        didSet { pinButton.isHidden = !isHovered }
+    }
     private var isNavigationFocused = false
     private var isOutlineInstalled = false
     private var isSuppressed = false
@@ -226,7 +234,8 @@ final class FloatingOutlineViewController: NSViewController {
     init(documentStore: DocumentStore, windowID: UUID) {
         self.documentStore = documentStore
         self.windowID = windowID
-        self.outlineViewController = OutlineViewController(documentStore: documentStore, windowID: windowID)
+        self.outlineViewController = OutlineViewController(documentStore: documentStore, windowID: windowID,
+                                                           headerButton: pinButton)
         super.init(nibName: nil, bundle: nil)
         title = L10n.text("Floating Outline", "悬浮目录")
         addChild(outlineViewController)
@@ -250,11 +259,20 @@ final class FloatingOutlineViewController: NSViewController {
     }
 
     override func loadView() {
+        pinButton.identifier = NSUserInterfaceItemIdentifier("pinFloatingOutline")
+        pinButton.isBordered = false
+        pinButton.bezelStyle = .regularSquare
+        pinButton.imagePosition = .imageOnly
+        pinButton.image = NSImage(systemSymbolName: "pin", accessibilityDescription: nil)
+        pinButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+        pinButton.target = self
+        pinButton.action = #selector(pinOutline)
+        pinButton.isHidden = !isHovered
+        refreshLanguage()
+
         hoverView.wantsLayer = true
         hoverView.setAccessibilityElement(true)
         hoverView.setAccessibilityRole(.button)
-        hoverView.setAccessibilityLabel(L10n.text("Document outline", "文档目录"))
-        hoverView.setAccessibilityHelp(L10n.text("Move the pointer here to expand the document outline.", "将指针移至此处以展开文档目录。"))
         hoverView.onHoverChanged = { [weak self] isHovered in
             self?.setHovered(isHovered)
         }
@@ -356,6 +374,8 @@ final class FloatingOutlineViewController: NSViewController {
 
     func refreshLanguage() {
         title = L10n.text("Floating Outline", "悬浮目录")
+        pinButton.toolTip = L10n.text("Pin Outline", "固定目录")
+        pinButton.setAccessibilityLabel(pinButton.toolTip)
         hoverView.setAccessibilityLabel(L10n.text("Document outline", "文档目录"))
         hoverView.setAccessibilityHelp(isExpanded
             ? L10n.text("Press to collapse the document outline.", "点击以收起文档目录。")
@@ -443,8 +463,13 @@ final class FloatingOutlineViewController: NSViewController {
 
     private func refreshFromStore() {
         guard isViewLoaded else { return }
-        guard isSuppressed == false,
-              documentStore.isOutlineSidebarVisible(in: windowID) == false else {
+        markerView.onLeft = documentStore.navigatorPosition(in: windowID) == .left
+        let pinned = documentStore.isOutlineSidebarVisible(in: windowID)
+        if pinned, hasFloatingState {
+            sidebarOutline?.adoptBrowsingState(from: outlineViewController)
+            hasFloatingState = false
+        }
+        guard !isSuppressed, !pinned else {
             hideFloatingOutline(clearItems: false)
             return
         }
@@ -493,6 +518,7 @@ final class FloatingOutlineViewController: NSViewController {
     }
 
     private func hideFloatingOutline(clearItems: Bool) {
+        isHovered = false
         if isNavigationFocused { outlineViewController.finishQuickNavigation() }
         setExpanded(false)
         if clearItems {
@@ -511,6 +537,11 @@ final class FloatingOutlineViewController: NSViewController {
         updateExpansionForInteraction()
     }
 
+    @objc private func pinOutline() {
+        documentStore.setRightSidebarMode(.outline, in: windowID)
+        documentStore.setRightSidebarVisible(true, in: windowID)
+    }
+
     private func setNavigationFocused(_ isFocused: Bool) {
         isNavigationFocused = isFocused
         updateExpansionForInteraction()
@@ -526,7 +557,12 @@ final class FloatingOutlineViewController: NSViewController {
         isExpanded = expanded
         if expanded {
             installOutlineIfNeeded()
+            if !hasFloatingState, let sidebarOutline {
+                outlineViewController.adoptBrowsingState(from: sidebarOutline)
+                hasFloatingState = true
+            }
         } else {
+            outlineViewController.preserveScrollAnchor()
             isResizing = false
         }
         markerView.isHidden = expanded

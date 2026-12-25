@@ -65,7 +65,7 @@ final class LocalizationTests: XCTestCase {
                 XCTAssertEqual(documentSidebarButton(in: other.window)?.toolTip, zh ? "隐藏文档侧栏" : "Hide Document Sidebar")
                 let chrome = try XCTUnwrap(titlebarChromeView(in: main.window))
                 let right = try XCTUnwrap(findView(identifier: "toggleRightSidebar", in: chrome) as? NSButton)
-                XCTAssertEqual(right.toolTip, zh ? "隐藏右侧栏" : "Hide Right Sidebar")
+                XCTAssertEqual(right.toolTip, zh ? "隐藏导航栏" : "Hide Navigator")
                 XCTAssertEqual(store.session(for: blank.id)?.title, zh ? "未命名" : "Untitled")
                 XCTAssertEqual(filter.placeholderAttributedString?.string, zh ? "筛选标题" : "Filter headings")
                 XCTAssertEqual(filter.stringValue, "Methods")

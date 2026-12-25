@@ -6,7 +6,7 @@ extension DocumentStore {
         isRightSidebarVisible: Bool,
         rightSidebarMode: RightSidebarMode
     ) -> WindowWorkspace {
-        WindowWorkspace(
+        var workspace = WindowWorkspace(
             tabPresentationMode: source.tabPresentationMode,
             isLeftSidebarVisible: source.isLeftSidebarVisible,
             isRightSidebarVisible: isRightSidebarVisible,
@@ -15,6 +15,10 @@ extension DocumentStore {
             rightSidebarWidth: source.rightSidebarWidth,
             windowFrame: source.windowFrame?.cascaded()
         )
+        workspace.navigatorPosition = source.navigatorPosition
+        workspace.stacksSidebars = source.stacksSidebars
+        workspace.stackedTabsFraction = source.stackedTabsFraction
+        return workspace
     }
 
     func createWindow(copyingFrom sourceWindowID: UUID? = nil) -> UUID {
@@ -263,9 +267,7 @@ extension DocumentStore {
         workspace.selectedSessionIDs = [sessionID]
         selectionAnchorIDsByWindow[workspace.id] = sessionID
         workspace.searchQuery = ""
-        if workspace.rightSidebarMode == .search {
-            workspace.rightSidebarMode = .outline
-        }
+        workspace.endSearchNavigation()
         if let targetPane {
             _ = activateSessionForSplitEdit(
                 sessionID: sessionID,

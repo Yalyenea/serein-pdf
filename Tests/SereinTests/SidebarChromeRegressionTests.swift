@@ -487,7 +487,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
         let tabsItem = try XCTUnwrap(split.splitViewItems.first {
-            $0.viewController === split.verticalTabsViewController
+            $0.viewController === split.verticalTabsViewController.parent
         })
         XCTAssertFalse(window.isVisible)
 
@@ -513,7 +513,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
         let tabsItem = try XCTUnwrap(split.splitViewItems.first {
-            $0.viewController === split.verticalTabsViewController
+            $0.viewController === split.verticalTabsViewController.parent
         })
         let tabOverlay = { window.childWindows?.first { $0.identifier?.rawValue == "tabPresentationTransfer" } }
         let tabsStrip = split.titlebarTabsController.view
@@ -563,7 +563,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let buttonFrame = button.convert(button.bounds, to: nil)
         let widths = store.sidebarWidths(in: controller.windowID)
         let tabsItem = try XCTUnwrap(split.splitViewItems.first {
-            $0.viewController === split.verticalTabsViewController
+            $0.viewController === split.verticalTabsViewController.parent
         })
 
         button.performClick(nil)
@@ -693,7 +693,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         let titlebar = try XCTUnwrap(findView(identifier: "settingsTabs.horizontalTitlebar", in: settingsContent) as? NSButton)
         let split = try XCTUnwrap(first.window?.contentViewController as? SplitViewController)
         let sidebarItem = try XCTUnwrap(split.splitViewItems.first {
-            $0.viewController === split.verticalTabsViewController
+            $0.viewController === split.verticalTabsViewController.parent
         })
         let sidebarToggle = try XCTUnwrap(documentSidebarButton(in: first.window))
 
@@ -834,7 +834,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
         button.performClick(nil)
         settle(window, duration: 0.5)
         let tabsItem = try XCTUnwrap(split.splitViewItems.first {
-            $0.viewController === split.verticalTabsViewController
+            $0.viewController === split.verticalTabsViewController.parent
         })
         tabsItem.isCollapsed = false
         store.setLeftSidebarVisible(true, in: controller.windowID)

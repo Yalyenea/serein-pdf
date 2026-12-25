@@ -36,11 +36,7 @@ final class SettingsWindowController: NSWindowController {
         super.init(window: window)
 
         settingsViewController.onConfigurationChanged = onConfigurationChanged
-        settingsViewController.tabPlacement.onSelect = { [weak self] mode in
-            guard let self, let reader = self.readerWindow,
-                  self.documentStore?.windowWorkspace(for: reader.windowID) != nil else { return }
-            reader.chooseTabPresentationMode(mode)
-        }
+        bindReaderControls()
         if let documentStore {
             NotificationCenter.default.addObserver(self, selector: #selector(tabContextChanged(_:)),
                                                    name: .documentStoreDidChange, object: documentStore)
@@ -63,15 +59,38 @@ final class SettingsWindowController: NSWindowController {
         let page = settingsViewController.selectedPage
         let replacement = SettingsViewController(configuration: configuration)
         replacement.onConfigurationChanged = settingsViewController.onConfigurationChanged
-        replacement.tabPlacement.onSelect = settingsViewController.tabPlacement.onSelect
         replacement.loadViewIfNeeded()
         settingsViewController = replacement
+        bindReaderControls()
         window.contentViewController = replacement
         window.title = L10n.text("Settings", "设置")
         window.setFrame(frame, display: true)
         replacement.selectPage(page)
-        refreshTabPlacement()
         refreshChromeColors()
+    }
+
+    private func bindReaderControls() {
+        settingsViewController.tabPlacement.onSelect = { [weak self] mode in
+            guard let self, let reader = self.readerWindow,
+                  self.documentStore?.windowWorkspace(for: reader.windowID) != nil else { return }
+            reader.chooseTabPresentationMode(mode)
+        }
+        settingsViewController.navigatorPosition.target = self
+        settingsViewController.navigatorPosition.action = #selector(selectNavigatorPosition(_:))
+        settingsViewController.stackedSidebars.target = self
+        settingsViewController.stackedSidebars.action = #selector(toggleStackedSidebars(_:))
+        refreshTabPlacement()
+    }
+
+    @objc private func selectNavigatorPosition(_ sender: NSPopUpButton) {
+        guard let readerWindowID, let value = sender.selectedItem?.representedObject as? String,
+              let position = NavigatorPosition(rawValue: value) else { return }
+        documentStore?.setNavigatorPosition(position, in: readerWindowID)
+    }
+
+    @objc private func toggleStackedSidebars(_ sender: SettingsSwitch) {
+        guard let readerWindowID else { return }
+        documentStore?.setStacksSidebars(sender.state == .on, in: readerWindowID)
     }
 
     func followReaderWindow(_ reader: MainWindowController?) {
@@ -88,8 +107,15 @@ final class SettingsWindowController: NSWindowController {
     }
 
     private func refreshTabPlacement() {
-        let workspace = readerWindowID.flatMap { documentStore?.windowWorkspace(for: $0) }
-        settingsViewController.updateTabPlacement(workspace?.tabPresentationMode)
+        guard let readerWindowID, let documentStore, let workspace = documentStore.windowWorkspace(for: readerWindowID) else {
+            settingsViewController.updateTabPlacement(nil)
+            return
+        }
+        settingsViewController.updateTabPlacement(
+            workspace.tabPresentationMode,
+            position: documentStore.navigatorPosition(in: readerWindowID),
+            stacked: documentStore.stacksSidebars(in: readerWindowID)
+        )
     }
 
     func refreshChromeColors() {
@@ -109,6 +135,8 @@ final class SettingsWindowController: NSWindowController {
 private final class SettingsViewController: NSViewController, NSSearchFieldDelegate {
     var onConfigurationChanged: ((AppConfiguration) -> Void)?
     let tabPlacement = SettingsTabPlacementView()
+    let navigatorPosition = SettingsPopUpButton()
+    let stackedSidebars = SettingsSwitch(frame: .zero)
 
     private var configuration: AppConfiguration
     var language: AppLanguage { configuration.language }
@@ -117,7 +145,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private var previewedThemes: ThemeSelection?
 
     private let workspace = SettingsWorkspaceView(frame: .zero)
-    private var previewMode: TabPresentationMode = .verticalSidebar
+    private var preview = SettingsReaderIllustration()
 
     private let libraryPage = SettingsLibraryView(frame: .zero)
     private let shortcutsContainer = NSView()
@@ -232,6 +260,11 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             paneStylePopUp.lastItem?.representedObject = style.rawValue
         }
 
+        for position in NavigatorPosition.allCases {
+            navigatorPosition.addItem(withTitle: position == .left ? L10n.text("Left", "左侧") : L10n.text("Right", "右侧"))
+            navigatorPosition.lastItem?.representedObject = position.rawValue
+        }
+
         for mode in ReaderDisplayMode.allCases {
             displayModePopUp.addItem(withTitle: mode.menuTitle)
             displayModePopUp.lastItem?.representedObject = mode.rawValue
@@ -291,8 +324,9 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         selectItem(in: paneStylePopUp, matching: configuration.layout.paneStyle.rawValue)
         glassSwitch.state = configuration.layout.glassEnabled ? .on : .off
         workspace.updateLayout(configuration.layout)
-        tabPlacement.updatePreview(configuration.layout)
-        appearancePage.updateLayout(configuration.layout, mode: previewMode)
+        preview.paneStyle = configuration.layout.paneStyle
+        preview.usesGlass = configuration.layout.usesGlass
+        refreshPreviews()
         applySidebarWidthControls(configuration.layout)
         applyFloatingOutlineHeightControls(configuration.layout)
         autoCheckUpdatesSwitch.state = configuration.updates.autoCheck ? .on : .off
@@ -314,10 +348,21 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         SettingsChrome.apply(to: shortcutsStackView)
     }
 
-    func updateTabPlacement(_ mode: TabPresentationMode?) {
+    func updateTabPlacement(_ mode: TabPresentationMode?, position: NavigatorPosition = .right, stacked: Bool = false) {
         tabPlacement.update(mode: mode)
-        if let mode { previewMode = mode }
-        appearancePage.updateLayout(configuration.layout, mode: previewMode)
+        navigatorPosition.isEnabled = mode != nil
+        stackedSidebars.isEnabled = mode == .verticalSidebar
+        stackedSidebars.state = stackedSidebars.isEnabled && stacked ? .on : .off
+        selectItem(in: navigatorPosition, matching: position.rawValue)
+        preview.mode = mode ?? .verticalSidebar
+        preview.navigatorPosition = position
+        preview.stacksSidebars = stacked
+        refreshPreviews()
+    }
+
+    private func refreshPreviews() {
+        tabPlacement.updatePreview(preview)
+        appearancePage.updateLayout(preview)
     }
 
     func selectPage(_ page: SettingsPage) {
@@ -574,15 +619,29 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         if #available(macOS 26.0, *) {
             panelRows.append(formSwitch(L10n.text("Liquid Glass", "玻璃效果"), glassSwitch, identifier: "glassSwitch"))
         }
-        panelRows.append(sidebarWidthRow(L10n.text("Left width", "左侧宽度"), leftSidebarWidthField, leftSidebarWidthStepper))
-        panelRows.append(sidebarWidthRow(L10n.text("Right width", "右侧宽度"), rightSidebarWidthField, rightSidebarWidthStepper))
+        panelRows.append(sidebarWidthRow(L10n.text("Document sidebar width", "文档栏宽度"),
+                                         leftSidebarWidthField, leftSidebarWidthStepper))
+        panelRows.append(sidebarWidthRow(L10n.text("Navigator width", "导航栏宽度"),
+                                         rightSidebarWidthField, rightSidebarWidthStepper))
+        panelRows.append(SettingsForm.row(L10n.text("Floating outline max height", "浮动目录最大高度"),
+                                          sliderControl(floatingOutlineHeightSlider, valueLabel: floatingOutlineHeightValueLabel)))
+
+        navigatorPosition.identifier = .init("navigatorPositionPopUp")
+        stackedSidebars.identifier = .init("stackedSidebarsSwitch")
+        let stackedTitle = L10n.text("Stack tabs above navigator", "标签与导航栏上下排列")
+        stackedSidebars.setAccessibilityLabel(stackedTitle)
+        stackedSidebars.toolTip = L10n.text("Stacked tabs use the navigator’s width.", "上下排列时，侧栏标签使用导航栏宽度。")
+        let sidebars = NSStackView(views: [
+            SettingsForm.row(L10n.text("Navigator position", "导航栏位置"), navigatorPosition),
+            SettingsForm.row(stackedTitle, stackedSidebars),
+        ])
+        sidebars.identifier = .init("settingsGroupSurface")
+        sidebars.distribution = .fillEqually
+        sidebars.spacing = 12
         pages[.layout] = SettingsForm.page([
             SettingsForm.section(L10n.text("Tabs in this window", "当前窗口的标签位置"), content: tabPlacement),
+            SettingsForm.section(L10n.text("Sidebars in this window", "当前窗口的侧栏"), content: sidebars),
             SettingsForm.section(L10n.text("Panels", "面板"), rows: panelRows),
-            SettingsForm.section(L10n.text("Floating outline", "浮动目录"), rows: [
-                SettingsForm.row(L10n.text("Maximum height", "最大高度"),
-                        sliderControl(floatingOutlineHeightSlider, valueLabel: floatingOutlineHeightValueLabel)),
-            ]),
         ])
         return pages
     }

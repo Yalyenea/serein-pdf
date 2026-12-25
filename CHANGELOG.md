@@ -6,6 +6,10 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Reading
 
+- Move the navigator to either side in Settings → Layout. Keep vertical tabs opposite the navigator or stack them above it. Each window remembers its layout and divider position.
+- Right-click the sidebar buttons to change placement or open a panel. Hover over the document button to see hidden tabs without resizing the PDF. When titlebar tabs overflow, use the arrow to search them.
+- Pin the floating outline without losing your filter, expanded headings, or scroll position. Closing Find restores the previous panel unless you chose a different one.
+
 - Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
 - In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
 - The document switcher fades in while you hold Control.

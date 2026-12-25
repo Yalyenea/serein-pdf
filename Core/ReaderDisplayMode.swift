@@ -250,9 +250,9 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .highlightColorGreen:
             L10n.text("Highlight Color: \(HighlightColor.green.menuTitle)", "高亮颜色：\(HighlightColor.green.menuTitle)")
         case .toggleLeftSidebar:
-            L10n.text("Toggle Left Sidebar", "切换左侧栏")
+            L10n.text("Toggle Document Sidebar", "切换文档侧栏")
         case .toggleRightSidebar:
-            L10n.text("Toggle Right Sidebar", "切换右侧栏")
+            L10n.text("Toggle Navigator", "切换导航栏")
         case .useSidebarTabs:
             L10n.text("Use Sidebar Tabs", "使用侧栏标签页")
         case .useTitlebarTabs:
