@@ -318,7 +318,6 @@ struct AppConfiguration: Equatable, Sendable {
             .sendContextToCodex: KeyboardShortcut(key: "c", modifiers: [.command, .control]),
             .sendCurrentPDFToCodex: KeyboardShortcut(key: "c", modifiers: [.command, .control, .shift]),
             .removeHighlight: KeyboardShortcut(key: "d", modifiers: []),
-            .highlightColorPink: KeyboardShortcut(key: "p", modifiers: [.command, .shift]),
             .highlightColorYellow: KeyboardShortcut(key: "y", modifiers: [.command, .shift]),
             .highlightColorGreen: KeyboardShortcut(key: "g", modifiers: [.command, .control]),
             .toggleLeftSidebar: KeyboardShortcut(key: "b", modifiers: [.command]),
@@ -1091,7 +1090,12 @@ struct AppConfigurationParser {
             return
         }
         let shortcut = try KeyboardShortcut.parse(value)
-        guard shortcut != ShortcutCommand.commandPaletteShortcut else {
+        // Existing installations wrote the former pink shortcut into every config.
+        if command == .highlightColorPink, shortcut == ShortcutCommand.commandPaletteShortcut {
+            configuration.shortcuts.bindings.removeValue(forKey: command)
+            return
+        }
+        guard shortcut != ShortcutCommand.commandPaletteShortcut, shortcut != ShortcutCommand.chordPrefix else {
             throw AppConfigurationError.invalidShortcut(value)
         }
         configuration.shortcuts.bindings[command] = shortcut

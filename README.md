@@ -31,7 +31,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 - **Link previews.** Preview internal references in a resizable window, pin them, or open them in a split.
 - **Reading tools.** Fit to text width, lock horizontal panning, and follow the cursor with a reading focus band.
 - **Image copying.** Right-click an embedded image to copy it, or choose Copy Area and drag around a chart, text, or annotations. Release to copy; press Escape to cancel.
-- **Themes.** Settings → Appearance shows light and dark presets side by side using your current tab layout. Customize the page and window colors separately.
+- **Themes.** Press `⌘K` then `T` to search the presets. Preview with ↑ and ↓, press Return to save, or press Escape to cancel. Customize the page and window colors separately.
 - **Translation.** Translate Chinese and English selections, look up words, and save translations as comments.
 - **PDF library.** Browse local folders and reopen recent documents.
 - **Live reload.** Read PDFs alongside LaTeX or Typst and see updates as you compile.
@@ -44,7 +44,9 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 |---|---|
 | Sidebar tabs / titlebar tabs | `⇧⌘1` / `⇧⌘2` |
 | Show or hide vertical tabs / navigator | `⌘B` / `⌥⌘B` |
-| Command palette | `⌘K` |
+| Command palette | `⇧⌘P` |
+| Choose a theme | `⌘K` then `T` or `⌘T` |
+| Print | `⌘P` |
 | Open PDFs | `⌘O` |
 | Find in current PDF / open PDFs | `⌘F` / `⇧⌘F` |
 | Highlight / underline / strikethrough | `A` / `U` / `S` |
@@ -65,7 +67,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Temporarily toggle light / dark | `I` |
 | Save annotations | `⌘S` |
 
-In Settings → Shortcuts, press `⌘F` to search by name or click the keyboard icon and press a shortcut. Press `⌘K` to see all two-step commands.
+In Settings → Shortcuts, press `⌘F` to search by name or click the keyboard icon and press a shortcut. In keyboard search, press `⌘K` to see all two-step commands. In a reader window, press the second key within two seconds of `⌘K`.
 
 ## Development
 

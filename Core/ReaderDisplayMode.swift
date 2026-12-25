@@ -185,7 +185,13 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case undoLastHighlight = "undo_last_highlight"
     case redoLastHighlight = "redo_last_highlight"
 
-    static let commandPaletteShortcut = KeyboardShortcut(key: "k", modifiers: [.command])
+    static let commandPaletteShortcut = KeyboardShortcut(key: "p", modifiers: [.command, .shift])
+    static let chordPrefix = KeyboardShortcut(key: "k", modifiers: [.command])
+
+    static func commandAfterPrefix(_ event: NSEvent) -> Self? {
+        if KeyboardShortcut(key: "t", modifiers: []).matches(event: event) { return .switchCurrentTheme }
+        return allCases.first { $0.builtInShortcutSequence?.strokes.last?.matches(event: event) == true }
+    }
 
     var menuTitle: String {
         switch self {
@@ -214,7 +220,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .toggleHorizontalPanLock:
             L10n.text("Toggle Horizontal Pan Lock", "切换横向移动锁定")
         case .switchCurrentTheme:
-            L10n.text("Switch Current Theme", "切换当前主题")
+            L10n.text("Color Theme…", "选择主题…")
         case .openLibraryPDF:
             L10n.text("Open from PDF Library…", "从 PDF 库打开…")
         case .refreshLibraryIndex:
@@ -407,7 +413,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         default:
             return nil
         }
-        return KeyboardShortcutSequence([Self.commandPaletteShortcut, suffix])
+        return KeyboardShortcutSequence([Self.chordPrefix, suffix])
     }
 
     var builtInChordDisplay: String? {

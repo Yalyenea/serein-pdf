@@ -179,7 +179,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertEqual(invokedCommands, [.highlightSelection])
     }
 
-    func testCommandKClosesWithoutInvokingCommand() {
+    func testCommandShiftPClosesWithoutInvokingCommand() {
         _ = NSApplication.shared
         var invokedCommands: [ShortcutCommand] = []
         let controller = CommandPaletteController { command, _ in invokedCommands.append(command) }
@@ -194,8 +194,8 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(
             controller.testingHandlePanelKeyEvent(
                 makeKeyEvent(
-                    characters: "k",
-                    modifierFlags: [.command],
+                    characters: "p",
+                    modifierFlags: [.command, .shift],
                     window: controller.window
                 )
             )

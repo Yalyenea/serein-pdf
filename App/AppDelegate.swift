@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     var appearanceObservation: NSKeyValueObservation?
     private(set) var temporaryAppearanceMode: AppearanceMode?
     var readerShortcutsController: ReaderShortcutsController?
+    var themePaletteController: ThemePaletteController?
     var commandPaletteController: CommandPaletteController?
     var recentFilesPaletteController: RecentFilesPaletteController?
     var recentFilesPaletteWindowID: UUID?
@@ -268,6 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationDidResignActive(_ notification: Notification) {
+        themePaletteController?.dismiss(restoreParent: false)
         commandPaletteController?.dismiss(restoreParent: false)
         recentFilesPaletteController?.close()
         libraryPaletteController?.close()
@@ -543,6 +545,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         controller.onWindowActivationRequested = { [weak self] windowID in
             self?.bringWindowToFront(windowID)
+        }
+        (controller.window as? ReaderShortcutWindow)?.onShortcutSequence = { [weak self] command in
+            self?.invokePaletteCommand(command, in: windowID)
         }
         controller.installPlainShortcutHandler { [weak self] event, window in
             guard let self,
@@ -942,14 +947,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc
     func switchCurrentTheme(_ sender: Any?) {
-        let currentIsDark = (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
-        var updatedConfiguration = appConfiguration
-        if currentIsDark {
-            updatedConfiguration.appearance.darkTheme = appConfiguration.appearance.darkTheme.toggled
-        } else {
-            updatedConfiguration.appearance.lightTheme = appConfiguration.appearance.lightTheme.toggled
+        if let themePaletteController {
+            themePaletteController.dismiss()
+            return
         }
-        applyUpdatedConfiguration(updatedConfiguration)
+        let parent = mainWindowController?.window ?? NSApp.keyWindow
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let picker = ThemePaletteController(appearance: appConfiguration.appearance, isDark: isDark,
+            preview: { [weak self] choice in self?.applyApplicationAppearance(preview: choice) },
+            completion: { [weak self] choice in
+                guard let self else { return }
+                self.themePaletteController = nil
+                guard let choice else {
+                    self.applyApplicationAppearance()
+                    return
+                }
+                self.saveTheme(choice, wasDark: isDark)
+            })
+        themePaletteController = picker
+        picker.show(relativeTo: parent)
+    }
+
+    private func saveTheme(_ choice: ThemeChoice, wasDark: Bool) {
+        var updated = appConfiguration
+        updated.appearance = choice.applying(to: updated.appearance)
+        let previousOverride = temporaryAppearanceMode
+        if (choice.mode == .dark) != wasDark {
+            if previousOverride != nil {
+                temporaryAppearanceMode = nil
+            } else if updated.appearance.mode == .system {
+                temporaryAppearanceMode = choice.mode
+            } else {
+                updated.appearance.mode = choice.mode
+            }
+        }
+        if updated == appConfiguration {
+            applyApplicationAppearance()
+        } else if !applyUpdatedConfiguration(updated) {
+            temporaryAppearanceMode = previousOverride
+            applyApplicationAppearance()
+        }
     }
 
     @objc
@@ -1293,18 +1330,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshLanguage() }
     }
 
-    func applyApplicationAppearance() {
+    func applyApplicationAppearance(preview: ThemeChoice? = nil) {
+        let appearance = preview?.applying(to: appConfiguration.appearance) ?? appConfiguration.appearance
         ThemeManager.shared.apply(
-            light: appConfiguration.appearance.lightTheme,
-            dark: appConfiguration.appearance.darkTheme,
-            lightBackground: appConfiguration.appearance.lightBackground,
-            darkBackground: appConfiguration.appearance.darkBackground
+            light: appearance.lightTheme,
+            dark: appearance.darkTheme,
+            lightBackground: appearance.lightBackground,
+            darkBackground: appearance.darkBackground
         )
-        let effectiveMode = temporaryAppearanceMode ?? appConfiguration.appearance.mode
+        let effectiveMode = preview?.mode ?? temporaryAppearanceMode ?? appearance.mode
         NSApp.appearance = effectiveMode.appAppearance
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = effectiveMode.appAppearance
         settingsWindowController?.refreshChromeColors()
+        themePaletteController?.refreshChromeColors()
         commandPaletteController?.refreshChromeColors()
         recentFilesPaletteController?.refreshChromeColors()
         libraryPaletteController?.refreshChromeColors()
@@ -1313,7 +1352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func refreshThemeChromeIfFollowingSystem() {
-        guard temporaryAppearanceMode == nil,
+        guard themePaletteController == nil, temporaryAppearanceMode == nil,
               appConfiguration.appearance.mode == .system else { return }
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = nil

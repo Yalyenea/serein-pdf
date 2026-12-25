@@ -2,11 +2,37 @@ import AppKit
 import IOKit
 
 final class ReaderShortcutWindow: NSWindow {
+    var onShortcutSequence: ((ShortcutCommand) -> Void)?
+    private var prefixTimestamp: TimeInterval?
+
+    override func resignKey() {
+        prefixTimestamp = nil
+        super.resignKey()
+    }
+
+    private func handleSequence(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, let onShortcutSequence else { return false }
+        if ShortcutCommand.chordPrefix.matches(event: event) {
+            prefixTimestamp = event.timestamp
+            return true
+        }
+        guard let start = prefixTimestamp else { return false }
+        prefixTimestamp = nil
+        guard event.timestamp - start < 2 else { return false }
+        if let command = ShortcutCommand.commandAfterPrefix(event) {
+            onShortcutSequence(command)
+            return true
+        }
+        return event.keyCode == 53
+    }
+
     var plainShortcutHandler: ((NSEvent, NSWindow) -> Bool)?
     var presentationShortcutHandler: ((NSEvent) -> Bool)?
     var numberedTabShortcutHandler: ((Int) -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown { prefixTimestamp = nil }
+        if handleSequence(event) { return }
         if handleAreaSelectionKey(event) { return }
         if event.type == .keyDown,
            presentationShortcutHandler?(event) == true {
@@ -30,6 +56,7 @@ final class ReaderShortcutWindow: NSWindow {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleSequence(event) { return true }
         if handleAreaSelectionKey(event) { return true }
         if presentationShortcutHandler?(event) == true {
             return true

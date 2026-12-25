@@ -1,8 +1,15 @@
 import AppKit
 
 extension AppDelegate {
+    func invokePaletteCommand(_ command: ShortcutCommand, in windowID: UUID?) {
+        withCommandWindowContext(windowID) {
+            shortcutHandlerMap()[command]?()
+        }
+    }
+
     @objc
     func showCommandPalette(_ sender: Any?) {
+        themePaletteController?.dismiss()
         if commandPaletteController?.window?.isVisible == true {
             commandPaletteController?.dismiss(
                 restoreParent: commandPaletteController?.window?.isKeyWindow == true
@@ -13,10 +20,7 @@ extension AppDelegate {
         if commandPaletteController == nil {
             commandPaletteController = CommandPaletteController(
                 onInvokeCommand: { [weak self] command, windowID in
-                    guard let self else { return }
-                    self.withCommandWindowContext(windowID) {
-                        self.shortcutHandlerMap()[command]?()
-                    }
+                    self?.invokePaletteCommand(command, in: windowID)
                 },
                 onVisibilityChange: { [weak self] _ in
                     self?.refreshMenuShortcuts()

@@ -171,7 +171,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 配置文件:`~/Library/Application Support/Serein/config.toml` — schema 与默认值见 `Core/AppConfiguration.swift`;`access.root_bookmarks` 由 Serein 管理,默认用于跨重装保留 `/Users` 访问授权。`[updates]` 控制 GitHub Releases 自动更新(`auto_check` / 私有仓库所需的 `github_token`)。
 
-`Cmd+K` 保留给 Command Palette;配置项只定义可选的单段直接入口,设为 `none` 不会移除只读的内置二段组合。
+`Cmd+Shift+P` 打开命令面板。阅读窗口收到 `Cmd+K` 后等待第二段，超时 2 秒、按 Esc、点击鼠标或窗口失焦时取消。两组按键均保留。配置项只定义可选的单段入口，设为 `none` 不会移除内置两段式快捷键。
 
 **批注**
 - `A`:有选区 → 立即高亮;无选区 → 进入高亮模式
@@ -179,6 +179,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `S`:有选区 → 立即加删除线;无选区 → 进入删除线模式
 - `M`:有选区 → 创建高亮并进入评论编辑;无选区且命中高亮 → 编辑已有评论
 - `T`:翻译选中文字,小窗自动识别中英文并互译，可反转方向、朗读和将译文写入新高亮评论;macOS 15+ 可用
+- 粉色高亮的单段快捷键 `highlight_color_pink` 默认为 `none`。加载旧配置时解除原先的 `Cmd+Shift+P` 绑定，保留其他自定义按键。
 - 高亮模式内 `1` / `2` / `3`:切换粉 / 黄 / 绿;文本输入框优先接收数字
 - `Esc`:退出批注模式 / 关闭 Find bar / 退出全览;演示时先将笔或激光切回指针,再按退出演示
 - `D`:删除鼠标所在批注(多行整组删除)
@@ -190,7 +191,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+Z`:撤销最近一次批注编辑(上限 50,同一 PDF 的各阅读区共享)
 
 **阅读**
-- `Cmd+K`:打开紧凑网格 Command Palette;按分区两列排布当前可执行命令,`↑` / `↓` / `←` / `→` 选择,`Enter` 或点击执行,`Esc` 或再次 `Cmd+K` 关闭;面板打开时可直接按原有第二段组合
+- `Cmd+Shift+P` 打开两列命令网格。用方向键选择，按 Enter 或点击执行，按 Esc 或再次按 `Cmd+Shift+P` 关闭。面板打开时可直接按内置组合的第二段。
 - `Cmd+0` / `Cmd+9`:适应宽度 / 适应高度
 - `Cmd+Option+0`:主阅读区按当前页或当前双页的文字字形边界持续适配,左右各留 12pt,保持垂直阅读位置;保存 `fitTextWidth` 模式,阅读区尺寸或当前页变化后重算,无文本页保留该文档已保存的比例;`fit_text_width` 可在 Settings → Shortcuts 修改,`Cmd+0` 继续适应页面宽度
 - `Cmd+=` / `Cmd+-`:放大 / 缩小(进入 manual 缩放)
@@ -217,7 +218,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `F`:开启 / 关闭鼠标跟随阅读聚焦;遮罩按真实 PDF 页宽定位且不阻断选择、链接、拖拽与滚动
 - `Option+F`:调整当前窗口聚焦宽度(Page / Column / Custom)与高度;默认值在 Settings → Reading 或 `[reader]` 配置
 - `I`:仅在本次运行中临时切换 light / dark mode,不改配置;再次按下或在 Settings 明确修改 Mode 后恢复持久化设置,并保留各自已选 theme
-- `Cmd+K` → `Cmd+T`:切换当前外观侧的 theme(亮色切 `normal` / `rose_pine_dawn`,暗色切 `normal` / `rose_pine_moon`)
+- `Cmd+K` → `T` 或 `Cmd+T` 打开主题选择器。当前明暗组在前，支持模糊搜索。悬停只高亮，方向键实时预览纸面、窗口、文字和控件。按 Enter 或点击确认，按 Esc 或点击外部恢复。确认时仅更新所选组的预设，保留自定义背景。跨组时，固定外观切换到所选明暗模式，跟随系统则仅临时切换明暗。
 - `Cmd+K` → `Cmd+O`:从配置的 PDF 库文件夹扫描并打开二级库浏览面板
 - `Cmd+K` → `Cmd+R`:刷新并重扫 PDF 库索引
 - `Cmd+K` → `Cmd+L` / `Cmd+K` → `Cmd+S`:打开 Settings 的 Library / Shortcuts 页
@@ -377,6 +378,7 @@ App/                                      # AppKit 入口、窗口与设置/启�
   SettingsReaderIllustration.swift        # 外观和布局共用的阅读窗口示意图
   SettingsLibraryView.swift               # PDF 库文件夹列表与空态
   SettingsShortcutRow.swift               # 快捷键录制、默认值与内置组合键
+  ThemePaletteController.swift            # 明暗主题分组、筛选、色样和预览确认
   CommandPaletteController.swift          # 紧凑网格命令面板与键盘交互
   CommandPaletteState.swift               # 命令网格导航与高亮选择状态(纯模型)
   ShortcutSequenceView.swift              # 单段 / 二段快捷键的符号芯片视图
@@ -540,6 +542,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
   NightModeStyleTests.swift               # 夜间反色映射
   ReaderShortcutsControllerTests.swift    # reader 快捷键分发与文本上下文让路
   CommandPaletteStateTests.swift          # 命令网格导航、快捷键序列与高亮状态
+  ThemePaletteTests.swift                 # 前缀按键、临时预览、取消与持久化
   CommandPaletteControllerTests.swift     # 命令面板网格、执行与二段式键处理
   RecentFilesPaletteStateTests.swift      # 启动器模型的过滤 / 多选
   RecentFilesPaletteControllerTests.swift # 启动器控制器交互
@@ -623,7 +626,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 ### 8.4 多主题预设与自定义背景 ✅
 
-- 已实现 17 套浅色 / 28 套深色主题、当前外观主题循环及明暗独立的纸面 / 窗口背景覆盖；保留 `Mode + Light Theme + Dark Theme` 模型。
+- 已实现 17 套浅色 / 28 套深色主题、跨明暗组搜索与实时预览及明暗独立的纸面 / 窗口背景覆盖；保留 `Mode + Light Theme + Dark Theme` 模型。
 - 原设计记录：[docs/theme-presets-plan.md](docs/archive/theme-presets-plan.md)。
 
 ### 8.5 工程债(摘要)

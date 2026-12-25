@@ -20,6 +20,9 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Shortcuts
 
+- Press `⇧⌘P` to open the command palette. In a reader window, `⌘K` now waits for the second key without opening the palette. Printing stays on `⌘P`. Pink has no default standalone shortcut. You can assign one in Settings → Shortcuts.
+- Press `⌘K` then `T` or `⌘T` to search all 45 themes. Use the arrow keys to preview a theme on your PDF, Return or a click to save, and Escape or a click outside to cancel. When following macOS, choosing a theme from the other group switches appearance only for this session.
+
 - Search by action name or click the keyboard icon and press a shortcut. Press `⌘K` to see built-in sequences, then press the second shortcut to narrow the list.
 - The compact list shows reset controls only for changed bindings. Menus and shortcut labels now distinguish right Command for reading modes from left Command for numbered tabs.
 

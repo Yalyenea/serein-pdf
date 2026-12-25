@@ -53,6 +53,9 @@ final class SettingsShortcutSearchView: NSView, NSSearchFieldDelegate {
         guard !strokes.isEmpty else {
             return command.matchesShortcutSearch(field.stringValue, binding: binding)
         }
+        if command == .switchCurrentTheme, strokes == [ShortcutCommand.chordPrefix, KeyboardShortcut(key: "t", modifiers: [])] {
+            return true
+        }
         return (strokes.count == 1 && strokes.first == binding)
             || command.builtInShortcutSequence?.strokes.starts(with: strokes) == true
     }
@@ -129,6 +132,6 @@ final class SettingsShortcutSearchView: NSView, NSSearchFieldDelegate {
         guard let key = KeyboardShortcut.keyToken(for: event), KeyboardShortcut.isSupportedKeyToken(key) else { return }
         let modifiers = Set(KeyboardShortcutModifier.allCases.filter { event.modifierFlags.contains($0.eventModifier) })
         let stroke = KeyboardShortcut(key: key, modifiers: modifiers)
-        setStrokes(strokes == [ShortcutCommand.commandPaletteShortcut] ? strokes + [stroke] : [stroke])
+        setStrokes(strokes == [ShortcutCommand.chordPrefix] ? strokes + [stroke] : [stroke])
     }
 }

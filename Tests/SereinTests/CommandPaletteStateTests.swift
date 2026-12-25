@@ -11,7 +11,7 @@ final class CommandPaletteStateTests: XCTestCase {
         XCTAssertEqual(
             ShortcutCommand.shareDocument.builtInShortcutSequence,
             KeyboardShortcutSequence([
-                ShortcutCommand.commandPaletteShortcut,
+                ShortcutCommand.chordPrefix,
                 KeyboardShortcut(key: "e", modifiers: [.command]),
             ])
         )

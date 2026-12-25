@@ -2576,7 +2576,7 @@ struct WindowChromeTests {
         #expect(publishedConfigurations.isEmpty)
         #expect(
             textField(identifier: "shortcutsErrorLabel", in: contentView)?.stringValue ==
-                "⌘K is reserved for Command Palette."
+                "⌘K starts a two-step shortcut."
         )
     }
 

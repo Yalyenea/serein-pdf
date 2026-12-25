@@ -1100,8 +1100,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private func updateShortcut(_ shortcut: KeyboardShortcut?, for command: ShortcutCommand) {
         guard isApplyingConfiguration == false else { return }
 
-        if shortcut == ShortcutCommand.commandPaletteShortcut {
-            setShortcutError(L10n.text("⌘K is reserved for Command Palette.", "⌘K 已保留用于命令面板。"))
+        if shortcut == ShortcutCommand.commandPaletteShortcut || shortcut == ShortcutCommand.chordPrefix {
+            setShortcutError(shortcut == ShortcutCommand.chordPrefix
+                ? L10n.text("⌘K starts a two-step shortcut.", "⌘K 用于两段式快捷键。")
+                : L10n.text("⇧⌘P is reserved for Command Palette.", "⇧⌘P 已保留用于命令面板。"))
             NSSound.beep()
             shortcutRows[command]?.update(binding: configuration.shortcuts.bindings[command])
             return

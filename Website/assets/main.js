@@ -176,7 +176,7 @@
       "feature.tools.title": "精细化论文精读工具",
       "feature.tools.body": "文本宽度自适应与水平锁定、跟随鼠标的阅读聚焦带、书籍与全览网格模式，以及右键高清复制嵌入图片与框选区域。",
       "feature.workflow.title": "顺畅衔接科研与写作流",
-      "feature.workflow.body": "监听 LaTeX / Typst 编译自动热重载并保持阅读位置；全屏演讲配备画笔与激光笔；支持本地 PDF 库与 ⌘K 命令面板。",
+      "feature.workflow.body": "监听 LaTeX / Typst 编译自动热重载并保持阅读位置；全屏演讲配备画笔与激光笔；支持本地 PDF 库与 ⇧⌘P 命令面板。",
       "themes.eyebrow": "45 套精选主题 · 明暗双体系",
       "themes.title": "调成你舒服的光线。",
       "themes.lead": "浅色与深色各自独立选配主题，支持单独自定义纸面与窗口底色，并自由切换 Compact、Comfortable 与 macOS Liquid Glass。",

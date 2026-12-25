@@ -378,7 +378,8 @@
             <h2>8. Themes, Colors &amp; Panel Layout</h2>
             <ul>
               <li><strong>45 curated presets</strong>: choose separately from <strong>17 Light</strong> and <strong>28 Dark</strong> themes in <strong>Settings → Appearance</strong> (default: Normal Light + Rose Pine Moon Dark, following macOS appearance).</li>
-              <li><strong>Quick flips</strong>: press <kbd>I</kbd> to temporarily flip Light ↔ Dark for this session without editing your config; press <kbd>⌘K</kbd> then <kbd>⌘T</kbd> to cycle themes on the active appearance side.</li>
+              <li>Press <kbd>⌘K</kbd> then <kbd>T</kbd> or <kbd>⌘T</kbd> to search themes. Use ↑ and ↓ to preview a theme on your PDF. Press Return or click to save. Press Escape or click outside to cancel.</li>
+              <li>Press <kbd>I</kbd> to switch between light and dark temporarily. When following macOS, choosing a theme from the other group saves its preset but switches appearance only for this session. Press <kbd>I</kbd> to follow macOS again.</li>
               <li><strong>Independent Page &amp; Window colors</strong>: pick custom hex colors for PDF paper and window/sidebar chrome separately for light and dark appearances, with one-click reset. Source PDFs are never altered.</li>
               <li><strong>Compact vs. Comfortable &amp; Liquid Glass</strong>: choose edge-to-edge <em>Compact</em> or rounded inset <em>Comfortable</em> panels in <strong>Settings → Layout</strong>. On macOS 26+, toggle <em>Liquid Glass</em> independently.</li>
             </ul>
@@ -388,7 +389,8 @@
             <h2>8. 主题、自定义配色与面板风格</h2>
             <ul>
               <li><strong>45 套精选预设</strong>：在「设置 → 外观」并排预览并分别挑选 <strong>17 套浅色</strong>与 <strong>28 套深色</strong>主题（默认跟随系统：Normal 浅色 + Rose Pine Moon 深色）。</li>
-              <li><strong>快捷切换</strong>：按 <kbd>I</kbd> 在本次运行中临时反转明暗（不改配置文件）；按 <kbd>⌘K</kbd> → <kbd>⌘T</kbd> 在当前明暗侧循环切换预设。</li>
+              <li>按 <kbd>⌘K</kbd> 再按 <kbd>T</kbd> 或 <kbd>⌘T</kbd> 搜索主题。用 ↑ 和 ↓ 在 PDF 上预览，按回车或单击保存，按 Esc 或点击面板外取消。</li>
+              <li>按 <kbd>I</kbd> 临时切换明暗。跟随系统时，跨组选主题会保存该组预设，本次运行临时切换到对应外观。再按 <kbd>I</kbd> 回到跟随系统。</li>
               <li><strong>纸面与窗口独立配色</strong>：浅色和深色各自提供 Page（纸面）与 Window（窗口/侧栏）色井及重置按钮，所调颜色即时生效，且不改写源 PDF。</li>
               <li><strong>Compact / Comfortable 与 Liquid Glass</strong>：在「设置 → 布局」切换贴边紧凑或 4 pt 留白 + 10 pt 圆角的舒适面板；macOS 26+ 支持独立开关 Liquid Glass 材质。</li>
             </ul>
@@ -401,8 +403,9 @@
             <h2>9. Research Workflows &amp; Configuration</h2>
             <h3>LaTeX &amp; Typst live reload</h3>
             <p>Serein monitors open PDFs via file-system events (zero idle polling). When your compiler writes or atomically replaces a clean PDF, Serein reloads it in place and preserves your live page and scroll offset. If a document has unsaved annotations, Serein protects your in-memory edits instead of overwriting them.</p>
-            <h3>Command Palette (<kbd>⌘K</kbd>)</h3>
-            <p>Press <kbd>⌘K</kbd> to open the compact two-column command grid. Navigate with arrow keys and <kbd>↩</kbd>, or press built-in chord keys directly while the palette is open:</p>
+            <h3>Command Palette (<kbd>⇧⌘P</kbd>)</h3>
+            <p>Press <kbd>⇧⌘P</kbd> to open the command palette. Use the arrow keys and Return to run a command. Pink has no default standalone shortcut. You can assign one in Settings → Shortcuts.</p>
+            <p>In a reader window, press <kbd>⌘K</kbd> and enter the second shortcut within two seconds. Press Escape to cancel.</p>
             <ul>
               <li><kbd>⌘K</kbd> → <kbd>⌘T</kbd> switch theme · <kbd>⌘K</kbd> → <kbd>⌘O</kbd> open PDF library · <kbd>⌘K</kbd> → <kbd>⌘R</kbd> rescan library</li>
               <li><kbd>⌘K</kbd> → <kbd>⌘E</kbd> system Share (Original / Clean Copy / Highlights)</li>
@@ -425,8 +428,9 @@
             <h2>9. 科研工作流、集成与配置文件</h2>
             <h3>LaTeX / Typst 编译热重载</h3>
             <p>Serein 通过系统文件事件监听已打开的 PDF（空闲时不轮询）。外部原地写入或原子替换生成新版 PDF 后，干净会话会自动原地刷新并保持当前阅读位置；如果当前文档有未保存批注，会保留内存状态避免误覆盖。</p>
-            <h3>命令面板（<kbd>⌘K</kbd>）与内置二段组合</h3>
-            <p>按 <kbd>⌘K</kbd> 呼出紧凑两列命令网格，可用方向键 + <kbd>↩</kbd> 执行，也可在面板展开时直接按第二段快捷键：</p>
+            <h3>命令面板（<kbd>⇧⌘P</kbd>）与内置二段组合</h3>
+            <p>按 <kbd>⇧⌘P</kbd> 打开命令面板，用方向键选择后按回车执行。粉色高亮默认没有单独的快捷键，可在「设置 → 快捷键」中指定。</p>
+            <p>在阅读窗口中，按 <kbd>⌘K</kbd> 后两秒内按下第二组键，直接执行以下命令。按 Esc 取消等待。</p>
             <ul>
               <li><kbd>⌘K</kbd> → <kbd>⌘T</kbd> 切换主题 · <kbd>⌘K</kbd> → <kbd>⌘O</kbd> 打开 PDF 库 · <kbd>⌘K</kbd> → <kbd>⌘R</kbd> 重扫 PDF 库</li>
               <li><kbd>⌘K</kbd> → <kbd>⌘E</kbd> 系统分享（原文件 / 纯净副本 / 批注）</li>
