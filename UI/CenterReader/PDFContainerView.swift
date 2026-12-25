@@ -130,11 +130,13 @@ private final class PaneZoomIndicatorButton: NSButton {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        ReaderPaneMotion.fade(self)
         isHovered = true
         refreshHoverTint()
     }
 
     override func mouseExited(with event: NSEvent) {
+        ReaderPaneMotion.fade(self)
         isHovered = false
         refreshHoverTint()
     }
@@ -277,7 +279,6 @@ final class PDFContainerView: NSView {
     private var isStatusBarAllowed = false
     private var isStatusBarHovered = false
     private var isDraggingPane = false
-    private var isShowingDragIcon = false
     private var paneNumber: Int?
     private var totalPanes = 1
     private var isPaneFocused = false
@@ -363,6 +364,7 @@ final class PDFContainerView: NSView {
         panLockIndicator.symbolConfiguration = .init(pointSize: 10.5, weight: .medium)
         panLockIndicator.isHidden = true
 
+        paneSlot.wantsLayer = true
         paneSlot.translatesAutoresizingMaskIntoConstraints = false
         paneSlot.isHidden = true
         paneLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -422,7 +424,6 @@ final class PDFContainerView: NSView {
         dragCatcher.onBeforeSnapshot = { [weak self] in
             // Snapshot the readable page/pane capsule rather than the hover icon.
             self?.paneDragIcon.isHidden = true
-            self?.paneDragIcon.alphaValue = 0
             self?.paneLabel.alphaValue = 1
         }
         dragCatcher.onAfterSnapshot = { [weak self] in
@@ -578,33 +579,11 @@ final class PDFContainerView: NSView {
         let canDragPane = hasAnyContent && !isPaneZoomed && !pageCounterView.isEditing && paneDragPayload != nil
         let showDragIcon = canDragPane && showPaneSlot && (isStatusBarHovered || isDraggingPane)
 
-        let shouldAnimate = animated
-            && isShowingDragIcon != showDragIcon
-            && window?.isVisible == true
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        isShowingDragIcon = showDragIcon
-
-        if shouldAnimate {
-            if showDragIcon {
-                paneDragIcon.alphaValue = 0
-                paneDragIcon.isHidden = false
-            }
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = 0.12
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                paneDragIcon.animator().alphaValue = showDragIcon ? 1 : 0
-                paneLabel.animator().alphaValue = showDragIcon ? 0 : 1
-            }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.paneDragIcon.isHidden = !self.isShowingDragIcon
-                }
-            })
-        } else {
-            paneDragIcon.isHidden = !showDragIcon
-            paneDragIcon.alphaValue = showDragIcon ? 1 : 0
-            paneLabel.alphaValue = showDragIcon ? 0 : 1
+        if animated && paneDragIcon.isHidden == showDragIcon {
+            ReaderPaneMotion.fade(paneSlot)
         }
+        paneDragIcon.isHidden = !showDragIcon
+        paneLabel.alphaValue = showDragIcon ? 0 : 1
 
         dragCatcher.isHidden = !canDragPane
         statusBar.isHidden = !isStatusBarAllowed || !hasAnyContent

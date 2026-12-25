@@ -5,6 +5,44 @@ import XCTest
 
 @MainActor
 final class SidebarChromeRegressionTests: XCTestCase {
+    func testWindowControlsStayAlignedAcrossTabAndPaneFocusChanges() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let id = store.defaultWindowID
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        let a = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "controls-a", pageCount: 2))
+        let b = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "controls-b", pageCount: 2))
+        let controls = try [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map {
+            try XCTUnwrap(window.standardWindowButton($0))
+        }
+        func frames() -> [NSRect] { controls.map { $0.convert($0.bounds, to: nil) } }
+        window.layoutIfNeeded()
+        let expected = frames()
+        XCTAssertEqual(expected[0].midX, 18, accuracy: 0.5)
+        XCTAssertEqual(window.frame.height - expected[0].midY, 18, accuracy: 0.5)
+        func check(_ action: () -> Void, line: UInt = #line) {
+            action()
+            XCTAssertEqual(frames(), expected, line: line)
+            window.layoutIfNeeded()
+            XCTAssertEqual(frames(), expected, line: line)
+        }
+        check { store.activateTab(sessionID: a.id, in: id) }
+        check { _ = store.splitPane(from: .primary, layout: .sideBySide, sessionID: b.id, in: id) }
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let workspace = split.readerWorkspaceViewController
+        for mode in [TabPresentationMode.verticalSidebar, .horizontalTitlebar] {
+            store.setTabPresentationMode(mode, in: id)
+            window.layoutIfNeeded()
+            for pane in [ReaderPane.primary, .secondary] {
+                let reader = try XCTUnwrap(workspace.readerViewController(for: pane))
+                check { reader.onFocusRequested?() }
+                XCTAssertEqual(store.focusedPane(in: id), pane)
+            }
+        }
+    }
+
     func testSettingsLayoutFitsAtMinimumSizeAndTracksGlassWithoutEndingEdits() throws {
         var config = AppConfiguration.default
         let controller = SettingsWindowController(configuration: config) { _ in }

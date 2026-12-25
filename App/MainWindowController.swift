@@ -582,7 +582,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         appliedWindowTitleState = state
         window.title = state.title
         window.representedURL = state.representedURL
-        window.representedFilename = state.representedURL?.path ?? ""
+        // AppKit resets the buttons during title changes, before windowDidUpdate.
+        titlebar.alignWindowButtons()
     }
 
     private var readerWorkspace: ReaderWorkspaceViewController {

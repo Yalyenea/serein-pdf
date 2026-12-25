@@ -547,13 +547,17 @@ extension DocumentStore {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
               windowWorkspaces[index].isSplitEnabled != isEnabled,
               windowWorkspaces[index].activeSessionID != nil else { return }
+        var change: DocumentStoreChange = .content
         if isEnabled {
             windowWorkspaces[index].isSplitEnabled = true
         } else {
             guard let focusedID = windowWorkspaces[index].activeSessionID,
                   let publicID = publicSessionID(for: focusedID, in: windowWorkspaces[index]),
                   var group = windowWorkspaces[index].activeGroup else { return }
-            if focusedID != publicID, let focused = session(for: focusedID) { copyReadingState(from: focused, to: publicID) }
+            if focusedID != publicID, let focused = session(for: focusedID) {
+                copyReadingState(from: focused, to: publicID)
+                change.insert(.readingPosition)
+            }
             group.root = .pane(.primary)
             group.sessionIDsByPane = [.primary: publicID]
             group.focusedPane = .primary
@@ -562,7 +566,7 @@ extension DocumentStore {
         }
         removeUnreferencedSessions()
         rebuildSearchIfNeeded(in: windowID)
-        notifyChange(.content, windowIDs: [windowID])
+        notifyChange(change, windowIDs: [windowID])
     }
 
     func setTabPresentationMode(_ mode: TabPresentationMode) {

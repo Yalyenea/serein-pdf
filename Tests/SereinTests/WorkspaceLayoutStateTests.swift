@@ -693,6 +693,63 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         }
     }
 
+    func testInterruptedPaneTransitionsKeepLiveReadersAtFinalGeometry() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let windowID = store.defaultWindowID
+        _ = try store.open(documentAt: makePDF("pane-motion", pageCount: 8), in: windowID)
+        let workspace = ReaderWorkspaceViewController(documentStore: store, windowID: windowID)
+        let window = NSWindow(contentViewController: workspace)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.setContentSize(NSSize(width: 820, height: 560))
+        window.layoutIfNeeded()
+        workspace.showSplitPicker(layout: .stacked)
+        XCTAssertTrue(workspace.cancelSplitPicker())
+        XCTAssertTrue(workspace.splitActivePane(layout: .sideBySide))
+        let focused = workspace.activeReaderViewController()
+        let sibling = workspace.primaryReaderViewController
+        let split = try XCTUnwrap(workspace.testingSplitView as? ReaderSplitHostView)
+        let originalSize = sibling.view.bounds.size
+        XCTAssertTrue(focused.goToPage(4))
+        let before = try XCTUnwrap(focused.currentPosition)
+
+        // Do not spin the run loop between actions. The next command must
+        // already see the final layout without waiting for animation completion.
+        workspace.togglePaneZoom()
+        XCTAssertEqual(focused.currentPosition?.pageIndex, before.pageIndex)
+        XCTAssertEqual(focused.view.bounds.width, workspace.view.bounds.width, accuracy: 1)
+        XCTAssertEqual(sibling.view.bounds.size, originalSize)
+        workspace.togglePaneZoom()
+        XCTAssertEqual(focused.currentPosition?.pageIndex, before.pageIndex)
+        XCTAssertTrue(focused.view.superview?.superview === split)
+        XCTAssertTrue(workspace.swapFocusedPane(direction: .left))
+        XCTAssertTrue(split.subviews.first === focused.view.superview)
+
+        split.ratio = 0.4
+        split.resizeSubviews(withOldSize: split.bounds.size)
+        split.onRatioChanged?(split.splitID, split.ratio)
+        XCTAssertEqual(focused.currentPosition?.pageIndex, before.pageIndex)
+        split.onResetRatio?(split.splitID)
+        XCTAssertEqual(split.subviews[0].frame.width, split.subviews[1].frame.width, accuracy: 1)
+        workspace.togglePaneZoom()
+        XCTAssertEqual(focused.currentPosition?.pageIndex, before.pageIndex)
+        workspace.exitSplit()
+        window.layoutIfNeeded()
+        XCTAssertNil(workspace.testingSplitView)
+        XCTAssertNil(store.zoomedPane(in: windowID))
+        let remaining = workspace.activeReaderViewController()
+        XCTAssertEqual(remaining.view.bounds.width, workspace.view.bounds.width, accuracy: 1)
+        XCTAssertEqual(remaining.currentPosition?.pageIndex, before.pageIndex)
+        XCTAssertTrue(window.firstResponder === remaining.pdfView)
+
+        // Closing a pane discards its viewport instead of adopting it.
+        XCTAssertTrue(workspace.splitActivePane(layout: .stacked))
+        XCTAssertTrue(workspace.activeReaderViewController().goToPage(1))
+        XCTAssertTrue(workspace.closeFocusedPane())
+        XCTAssertEqual(remaining.currentPosition?.pageIndex, before.pageIndex)
+    }
+
     func testSwapFocusedPaneAndEqualizeSplitRatios() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()

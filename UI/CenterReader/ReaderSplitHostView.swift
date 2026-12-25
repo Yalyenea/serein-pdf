@@ -179,6 +179,7 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
     var onWillResize: (([ReaderPane]) -> Void)?
     var onDidResize: (([ReaderPane]) -> Void)?
     var onRatioChanged: ((UUID, Double) -> Void)?
+    var onResetRatio: ((UUID) -> Void)?
     private var isDraggingDivider = false
 
     override var isFlipped: Bool { true }
@@ -250,7 +251,7 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 {
-            resetRatioToEqual()
+            onResetRatio?(splitID)
             return
         }
         onWillResize?(paneIDs)
@@ -262,15 +263,6 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
             ratio = Double((isVertical ? first.frame.width : first.frame.height) / available)
             onRatioChanged?(splitID, ratio)
         }
-        onDidResize?(paneIDs)
-    }
-
-    func resetRatioToEqual() {
-        guard subviews.count == 2 else { return }
-        onWillResize?(paneIDs)
-        ratio = 0.5
-        resizeSubviews(withOldSize: bounds.size)
-        onRatioChanged?(splitID, 0.5)
         onDidResize?(paneIDs)
     }
 
