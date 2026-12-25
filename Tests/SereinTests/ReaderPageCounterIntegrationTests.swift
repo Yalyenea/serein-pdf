@@ -70,8 +70,11 @@ struct ReaderPageCounterIntegrationTests {
         controller.window?.layoutIfNeeded()
         #expect(!lock.isHiddenOrHasHiddenAncestor)
         #expect(lock.frame.maxX < counter.frame.minX)
-        // On 1× displays an odd-height symbol can only center to the nearest half point.
-        #expect(abs(lock.frame.midY - counter.frame.midY) <= 0.5)
+        // NSStackView centers the symbol's alignment rect, excluding its optical insets.
+        let lockCenter = lock.alignmentRect(forFrame: lock.frame).midY
+        let counterCenter = counter.alignmentRect(forFrame: counter.frame).midY
+        let pixel = 1 / (try #require(controller.window)).backingScaleFactor
+        #expect(abs(lockCenter - counterCenter) <= pixel)
         #expect(bar.frame.maxX == original.maxX)
         #expect(bar.frame.minY == original.minY)
         #expect(counter.frame.width == original.width)

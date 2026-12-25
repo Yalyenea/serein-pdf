@@ -3192,8 +3192,9 @@ struct WindowChromeTests {
         #expect(reader.pdfView.scaleFactor < scaleBefore - 0.01)
     }
 
-    @Test(arguments: [NSSize(width: 1100, height: 700), NSSize(width: 680, height: 960)])
-    func singlePageZoomKeepsViewportCenterStable(size: NSSize) throws {
+    @Test(arguments: [NSSize(width: 1100, height: 700), NSSize(width: 680, height: 960)],
+          [NSScroller.Style.overlay, .legacy])
+    func singlePageZoomKeepsViewportCenterStable(size: NSSize, scrollerStyle: NSScroller.Style) throws {
         let app = NSApplication.shared
         let previousAppearance = app.appearance
         app.appearance = NSAppearance(named: .aqua)
@@ -3220,6 +3221,9 @@ struct WindowChromeTests {
         }
 
         let reader = splitController.readerViewController
+        let scroller = try #require(reader.pdfScrollView())
+        scroller.scrollerStyle = scrollerStyle
+        flushLayout(controller.window)
         reader.fitToWidth()
         flushLayout(controller.window)
 
@@ -3244,7 +3248,12 @@ struct WindowChromeTests {
         }
 
         #expect(abs(afterAnchor.x - beforeAnchor.x) < 2.0)
-        let bottomLimit = reader.pdfView.bounds.height / (2 * reader.pdfView.scaleFactor)
+        // A non-overlay horizontal scroller moves the visible page edge above PDFView's bottom.
+        let pdf = reader.pdfView
+        let clip = scroller.contentView
+        let viewport = pdf.convert(clip.bounds, from: clip)
+        let bottomEdge = pdf.isFlipped ? viewport.maxY : viewport.minY
+        let bottomLimit = abs(pdf.bounds.midY - bottomEdge) / pdf.scaleFactor
         #expect(abs(afterAnchor.y - max(beforeAnchor.y, bottomLimit)) < 8.0)
         let storedPosition = try #require(store.session(for: session.id)?.lastReadPosition)
         let livePosition = try #require(reader.testingCurrentReadingPosition)
