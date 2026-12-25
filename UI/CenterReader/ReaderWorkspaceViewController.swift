@@ -399,6 +399,17 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         allReaderViewControllers.forEach { $0.prepareForChromeSizeChange(animated: animated) }
     }
 
+    func prepareChromePreviews(forWidth width: CGFloat) {
+        guard let layout = appliedLayout, width < view.bounds.width else { return }
+        var bounds = contentContainer.bounds
+        bounds.size.width -= view.bounds.width - width
+        let frames = ReaderPaneGeometry.frames(for: layout, in: bounds, divider: paneStyle.readerDividerThickness)
+        for (pane, frame) in frames {
+            let targetWidth = pane == appliedZoomedPane ? bounds.width : frame.width
+            readers[pane]?.prepareChromePreview(forPaneWidth: targetWidth)
+        }
+    }
+
     func reflowReadersForChromeLayoutChange() {
         allReaderViewControllers.forEach { $0.reflowForContainerSizeChange(completesChromeAnimation: true) }
     }

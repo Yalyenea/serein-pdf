@@ -4,6 +4,11 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### Reading
+
+- Opening a sidebar prepares the PDF at the narrower reading width before the animation starts, reducing flicker as the page shrinks.
+- The reader hides the floating horizontal scroll bar. You can still pan horizontally, and scroll bars set to always show in macOS remain visible.
+
 ### Website
 
 - Watch the [34-second introduction](https://serein.yfff.me/#film) on the homepage or directly in the GitHub README. You can seek to any scene during the first playback. The video shows tab layouts, Liquid Glass, split reading, citation previews, notes, and themes.

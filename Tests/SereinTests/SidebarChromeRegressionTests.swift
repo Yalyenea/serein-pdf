@@ -840,6 +840,46 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertTrue(reader.pdfView.bounds.intersects(reader.pdfView.convert(bounds, from: page)))
     }
 
+    func testOpeningRightSidebarInTitlebarModePreparesTheWholeFittedViewport() throws {
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Requires sidebar animation")
+        let policy = activateForKeyWindowTests()
+        defer { NSApp.setActivationPolicy(policy) }
+        let store = makeIsolatedDocumentStore()
+        let session = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(
+            named: "titlebar-fit", pageCount: 4, pageSize: NSSize(width: 594, height: 774)
+        ))
+        store.setTabPresentationMode(.horizontalTitlebar)
+        store.setRightSidebarVisible(false)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        window.makeKeyAndOrderFront(nil)
+        settle(window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let reader = split.readerViewController
+        reader.fitToWidth()
+        settle(window)
+        let clip = try XCTUnwrap(reader.pdfView.documentView?.superview as? NSClipView)
+        let layer = try XCTUnwrap(clip.layer)
+        let originalScale = reader.pdfView.scaleFactor
+        let originalWidth = clip.frame.width
+        let position = store.session(for: session.id)?.lastReadPosition
+
+        controller.toggleRightSidebar()
+        settle(window, duration: 0.06)
+        XCTAssertTrue(reader.testingIsAnimatingChromeSizeChange)
+        let preparedScale = reader.pdfView.scaleFactor
+        XCTAssertLessThan(preparedScale, originalScale)
+        XCTAssertEqual(preparedScale * layer.sublayerTransform.m11,
+                       originalScale * clip.frame.width / originalWidth, accuracy: 0.002)
+        XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, position)
+        XCTAssertEqual(try XCTUnwrap(store.session(for: session.id)).zoomScale, originalScale, accuracy: 0.001)
+
+        XCTAssertTrue(waitForChromeLayout(in: window))
+        XCTAssertEqual(reader.pdfView.scaleFactor, preparedScale, accuracy: 0.002)
+        XCTAssertTrue(CATransform3DIsIdentity(layer.sublayerTransform))
+    }
+
     func testAnimatedChromeResizeDefersFitAndPositionWritebackUntilFinalReflow() throws {
         for mode in [ReaderScaleMode.manual, .fitWidth, .fitHeight, .fitTextWidth] {
             _ = NSApplication.shared

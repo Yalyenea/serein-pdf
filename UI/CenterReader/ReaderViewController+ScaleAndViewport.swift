@@ -97,28 +97,48 @@ extension ReaderViewController {
         )
     }
 
-    /// Scale only the displayed PDF layers until the split settles. Changing
-    /// PDFKit's scale on every frame would relayout and persist transient zooms.
-    func previewChromeResize(in clip: NSClipView) {
-        guard let state = chromeResizeState, state.sessionID == displayedSessionID,
+    /// A layer transform alone cannot reveal tiles outside PDFKit's current viewport.
+    /// Render the wider page area once, then magnify it back to the starting view.
+    func prepareChromePreview(forPaneWidth width: CGFloat) {
+        guard isAnimatingChromeSizeChange, let state = chromeResizeState,
               let session = targetSession(), session.id == state.sessionID,
-              state.anchor.page.document === pdfView.document,
-              let layer = clip.layer, let document = clip.documentView,
-              clip.frame.width > 0, state.scale > 0 else { return }
+              let clip = pdfClipView(), clip.layer != nil else { return }
+        let targetWidth = clip.frame.width + width - view.bounds.width
+        guard targetWidth > 0, targetWidth < clip.frame.width,
+              let scale = chromePreviewScale(for: session, state: state, width: targetWidth),
+              scale < pdfView.scaleFactor else { return }
+        applyProgrammaticScale(scale, viewportAnchor: state.anchor)
+        previewChromeResize(in: clip)
+    }
+
+    private func chromePreviewScale(for session: DocumentSession, state: ChromeResizeState,
+                                    width: CGFloat) -> CGFloat? {
         let scale: CGFloat
         switch session.scaleMode {
         case .fitHeight:
             scale = state.scale
         case .fitWidth where session.displayMode.usesBookLayout:
-            guard let fit = fitWidthScaleFactor(for: session) else { return }
+            guard let fit = fitWidthScaleFactor(for: session, width: width) else { return nil }
             scale = fit
         case .fitTextWidth:
             let padding = Self.textFitHorizontalPadding
-            scale = state.scale * max(1, clip.frame.width - padding) / max(1, state.width - padding)
+            scale = state.scale * max(1, width - padding) / max(1, state.width - padding)
         case .manual, .fitWidth:
-            scale = state.scale * clip.frame.width / state.width
+            scale = state.scale * width / state.width
         }
-        let ratio = min(max(scale, pdfView.minScaleFactor), pdfView.maxScaleFactor) / state.scale
+        return min(max(scale, pdfView.minScaleFactor), pdfView.maxScaleFactor)
+    }
+
+    /// Scale only the displayed PDF layers until the split settles. Changing
+    /// PDFKit's scale on every frame would relayout and persist transient zooms.
+    func previewChromeResize(in clip: NSClipView) {
+        guard !isApplyingProgrammaticScale, let state = chromeResizeState, state.sessionID == displayedSessionID,
+              let session = targetSession(), session.id == state.sessionID,
+              state.anchor.page.document === pdfView.document,
+              let layer = clip.layer, let document = clip.documentView,
+              clip.frame.width > 0, pdfView.scaleFactor > 0,
+              let scale = chromePreviewScale(for: session, state: state, width: clip.frame.width) else { return }
+        let ratio = scale / pdfView.scaleFactor
         let anchor = clip.convert(pdfView.convert(state.anchor.pagePoint, from: state.anchor.page), from: pdfView)
         let bounds = clip.bounds
         let frame = document.frame
@@ -483,24 +503,24 @@ extension ReaderViewController {
         }
     }
 
-    func fitWidthScaleFactor(for session: DocumentSession) -> CGFloat? {
+    func fitWidthScaleFactor(for session: DocumentSession, width: CGFloat? = nil) -> CGFloat? {
         guard let document = pdfView.document else { return nil }
         let pages = spreadPages(for: session, in: document)
         guard let leadPage = pages.first else { return nil }
         if session.displayMode.usesBookLayout {
-            return bookSpreadScaleFactor(for: pages)
+            return bookSpreadScaleFactor(for: pages, width: width)
         }
 
         let currentScale = max(pdfView.scaleFactor, 0.001)
         let normalizedRowWidth = pdfView.rowSize(for: leadPage).width / currentScale
         guard normalizedRowWidth > 0 else { return nil }
 
-        let availableWidth = max(pdfClipView()?.frame.width ?? pdfView.bounds.width, 1)
+        let availableWidth = max(width ?? pdfClipView()?.frame.width ?? pdfView.bounds.width, 1)
         let unclamped = availableWidth / normalizedRowWidth
         return min(max(unclamped, pdfView.minScaleFactor), pdfView.maxScaleFactor)
     }
 
-    func bookSpreadScaleFactor(for pages: [PDFPage]) -> CGFloat? {
+    func bookSpreadScaleFactor(for pages: [PDFPage], width: CGFloat? = nil) -> CGFloat? {
         let pageSizes = pages.map { $0.bounds(for: pdfView.displayBox).size }
         guard let firstSize = pageSizes.first,
               firstSize.width > 0,
@@ -519,7 +539,7 @@ extension ReaderViewController {
         guard spreadWidth > 0, spreadHeight > 0 else { return nil }
 
         let clipFrame = pdfClipView()?.frame ?? pdfView.bounds
-        let availableWidth = max(clipFrame.width - Self.bookFitHorizontalInset * 2, 1)
+        let availableWidth = max((width ?? clipFrame.width) - Self.bookFitHorizontalInset * 2, 1)
         let availableHeight = max(clipFrame.height - Self.bookFitVerticalInset * 2, 1)
         let unclamped = min(
             availableWidth / spreadWidth,
@@ -974,6 +994,9 @@ extension ReaderViewController {
                 ?? NightModeStyle.pageBackgroundColor
 
             if let scrollView = pdfScrollView() {
+                // PDFKit re-enables the scroller during layout. Keep horizontal panning
+                // available and leave space-consuming system scrollbars usable.
+                scrollView.horizontalScroller?.alphaValue = scrollView.scrollerStyle == .overlay ? 0 : 1
                 scrollView.wantsLayer = true
                 scrollView.drawsBackground = false
                 scrollView.backgroundColor = backgroundColor

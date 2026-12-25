@@ -365,6 +365,13 @@ final class SplitViewController: NSSplitViewController {
         // A reversed expansion can leave AppKit with the partially open width.
         // Resolve the hidden item's width before AppKit measures the next slide.
         if let widths = targetSidebarWidths() {
+            if pendingSidebarAnimations == 0 {
+                // Divider positions mark the trailing edge of the left pane and the
+                // leading edge of the right divider, respectively.
+                let left = widths.left.map { $0 + splitView.dividerThickness } ?? 0
+                let width = splitView.bounds.width - left - (widths.right ?? 0)
+                readerWorkspaceViewController.prepareChromePreviews(forWidth: width)
+            }
             if tabsSidebarItem.isCollapsed, let left = widths.left {
                 tabsSidebarItem.minimumThickness = left
             }

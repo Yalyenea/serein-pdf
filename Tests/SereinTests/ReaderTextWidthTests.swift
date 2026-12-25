@@ -72,6 +72,7 @@ struct ReaderTextWidthTests {
             settle(controller)
 
             try expectTextFillsViewport([page], in: reader.pdfView)
+            #expect(scroll.horizontalScroller?.alphaValue == (scrollers == .overlay ? 0 : 1))
             #expect(reader.pdfView.scaleFactor > pageWidthScale * 1.2)
             let session = try #require(store.session(for: sessionID))
             #expect(session.scaleMode == .fitTextWidth)
