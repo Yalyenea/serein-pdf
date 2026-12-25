@@ -351,7 +351,7 @@ final class SplitViewController: NSSplitViewController {
         guard change.intersection([.content, .tabs, .appearance]).isEmpty == false else { return }
 
         guard appliedChromeLayoutState != chromeLayoutState() else { return }
-        applyChromeLayout(syncRightSidebarMode: false, forceWidthReapply: collapseStateDiffersFromStore)
+        applyChromeLayout(syncRightSidebarMode: false)
     }
 
     /// Chrome pass from store:
@@ -363,10 +363,10 @@ final class SplitViewController: NSSplitViewController {
         guard isApplyingChromeLayout == false else { return }
         let state = chromeLayoutState()
         let remount = state.needsNewHosts(comparedTo: appliedChromeLayoutState)
-        let animate = forceWidthReapply && !remount
-            && canAnimateSidebarChanges
-            && appliedChromeLayoutState != nil
-            && collapseStateDiffersFromStore
+        // On first open, fit against the final sidebar widths without scaling
+        // the new PDF's manual zoom relative to the empty window.
+        let visibilityChanged = appliedChromeLayoutState != nil && collapseStateDiffersFromStore
+        let animate = forceWidthReapply && !remount && canAnimateSidebarChanges && visibilityChanged
         // A tab-layout transfer measures the real final layout synchronously,
         // then animates all navigation items together above it.
         let transfersTabs = animate && (onWillAnimateSidebarChange?() ?? false)
@@ -389,7 +389,7 @@ final class SplitViewController: NSSplitViewController {
             context.allowsImplicitAnimation = false
             applyCollapseStateFromStore(animated: false)
         }
-        finishChromeLayout(syncRightSidebarMode: syncRightSidebarMode, forceWidthReapply: forceWidthReapply)
+        finishChromeLayout(syncRightSidebarMode: syncRightSidebarMode, forceWidthReapply: forceWidthReapply || visibilityChanged)
         isApplyingChromeLayout = false
         onDidApplyChromeLayout?()
     }

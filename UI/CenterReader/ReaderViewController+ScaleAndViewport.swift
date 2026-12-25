@@ -299,14 +299,7 @@ extension ReaderViewController {
             adjustOverviewZoom(scale: 1.1)
             return
         }
-        guard let session = targetSession(),
-              session.id == displayedSessionID else { return }
-        let nextScale = min(pdfView.scaleFactor * 1.1, pdfView.maxScaleFactor)
-        applyProgrammaticScale(nextScale, preserveViewportCenter: true)
-        // Pin before store writeback so the notification does not re-apply scale.
-        displayedScaleMode = .manual
-        flushPendingReadingPositionWriteback()
-        documentStore.setScaleMode(.manual, scaleFactor: nextScale, for: session.id)
+        applyManualZoom(min(pdfView.scaleFactor * 1.1, pdfView.maxScaleFactor))
     }
 
     func zoomOut() {
@@ -314,16 +307,23 @@ extension ReaderViewController {
             adjustOverviewZoom(scale: 1 / 1.1)
             return
         }
-        guard let session = targetSession(),
-              session.id == displayedSessionID else { return }
-        let nextScale = max(pdfView.scaleFactor / 1.1, pdfView.minScaleFactor)
-        applyProgrammaticScale(nextScale, preserveViewportCenter: true)
-        // Pin before store writeback so the notification does not re-apply scale.
-        displayedScaleMode = .manual
-        flushPendingReadingPositionWriteback()
-        documentStore.setScaleMode(.manual, scaleFactor: nextScale, for: session.id)
+        applyManualZoom(max(pdfView.scaleFactor / 1.1, pdfView.minScaleFactor))
     }
 
+    private func applyManualZoom(_ scale: CGFloat) {
+        guard let session = targetSession(), session.id == displayedSessionID else { return }
+        applyProgrammaticScale(scale, preserveViewportCenter: true)
+        displayedScaleMode = .manual
+        // At a page edge PDFKit can clamp the zoom without a final scroll notification.
+        if let position = currentReadingPosition() {
+            displayedReadingPosition = position
+            pendingReadingPositionWriteback = PendingReadingPositionWriteback(
+                sessionID: session.id, position: position, scaleFactor: pdfView.scaleFactor
+            )
+        }
+        flushPendingReadingPositionWriteback()
+        documentStore.setScaleMode(.manual, scaleFactor: pdfView.scaleFactor, for: session.id)
+    }
 
     func applyDisplayModeIfNeeded(_ session: DocumentSession) -> Bool {
         guard displayedDisplayMode != session.displayMode else { return false }

@@ -992,11 +992,12 @@ struct WindowChromeTests {
             Issue.record("Failed to create main split view")
             return
         }
+        window.setContentSize(NSSize(width: 1000, height: 700))
         window.layoutIfNeeded()
 
         let session = try store.open(documentAt: makeTemporaryPDF(named: "split-width"))
         window.layoutIfNeeded()
-        controller.splitView.setPosition(900, ofDividerAt: 1)
+        controller.splitView.setPosition(controller.splitView.bounds.width - 240, ofDividerAt: 1)
         controller.splitView.adjustSubviews()
         window.layoutIfNeeded()
 
@@ -1813,7 +1814,7 @@ struct WindowChromeTests {
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
         prepareMainWindowForLayoutTests(controller)
-        _ = try store.open(documentAt: makeTemporaryPDFWithOutline(named: "outline-navigation"))
+        let session = try store.open(documentAt: makeTemporaryPDFWithOutline(named: "outline-navigation"))
         flushLayout(controller.window)
 
         guard let splitController = controller.window?.contentViewController as? SplitViewController,
@@ -1825,6 +1826,9 @@ struct WindowChromeTests {
             Issue.record("Failed to locate outline UI")
             return
         }
+        #expect(session.scaleMode == .manual)
+        #expect(abs(splitController.readerViewController.pdfView.scaleFactor - session.zoomScale) < 0.001)
+        #expect(store.activeSession?.zoomScale == session.zoomScale)
         let origin = try #require(store.activeSession?.lastReadPosition)
         let targetPoint = try #require(outlineRow.node.destinationPoint)
 
@@ -3188,8 +3192,8 @@ struct WindowChromeTests {
         #expect(reader.pdfView.scaleFactor < scaleBefore - 0.01)
     }
 
-    @Test
-    func singlePageZoomKeepsViewportCenterStable() throws {
+    @Test(arguments: [NSSize(width: 1100, height: 700), NSSize(width: 680, height: 960)])
+    func singlePageZoomKeepsViewportCenterStable(size: NSSize) throws {
         let app = NSApplication.shared
         let previousAppearance = app.appearance
         app.appearance = NSAppearance(named: .aqua)
@@ -3198,6 +3202,7 @@ struct WindowChromeTests {
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
         defer { controller.close() }
+        controller.window?.setContentSize(size)
         let session = try store.open(
             documentAt: makeTemporaryPDF(
                 named: "single-page-zoom-anchor",
@@ -3218,7 +3223,7 @@ struct WindowChromeTests {
         reader.fitToWidth()
         flushLayout(controller.window)
 
-        // Leave the top edge so zooming out can preserve the center without clamping.
+        // A tall viewport reaches the bottom of this page during the half-page scroll.
         controller.scrollHalfPageDown()
         reader.flushPendingReadingPosition()
         flushLayout(controller.window)
@@ -3239,7 +3244,8 @@ struct WindowChromeTests {
         }
 
         #expect(abs(afterAnchor.x - beforeAnchor.x) < 2.0)
-        #expect(abs(afterAnchor.y - beforeAnchor.y) < 8.0)
+        let bottomLimit = reader.pdfView.bounds.height / (2 * reader.pdfView.scaleFactor)
+        #expect(abs(afterAnchor.y - max(beforeAnchor.y, bottomLimit)) < 8.0)
         let storedPosition = try #require(store.session(for: session.id)?.lastReadPosition)
         let livePosition = try #require(reader.testingCurrentReadingPosition)
         #expect(storedPosition.pageIndex == livePosition.pageIndex)

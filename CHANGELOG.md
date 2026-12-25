@@ -14,6 +14,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
 - The document switcher fades in while you hold Control.
 - Split panes now move and resize with short transitions that respect Reduce Motion. Exiting a split keeps your place in the focused copy of a PDF.
+- Opening the first PDF in an empty window preserves its zoom when the sidebars reappear. Zooming out at the bottom of a page now saves the visible reading position.
 - Window controls stay in place when you switch tabs or focus another pane.
 - Page headers and text at the right edge stay visible as the PDF shrinks to make room for a sidebar.
 - Toggling a sidebar no longer flashes the vertical scroll bar. It reappears when you scroll. The reader hides the floating horizontal scroll bar and still supports horizontal panning. Scroll bars set to always show in macOS remain visible.

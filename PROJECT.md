@@ -564,6 +564,10 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 `ff34354` 让纯批注更新不再重放旧阅读位置。常显滚动条下，PDFKit 漏发手动缩放通知时可能没有滚动事件补写倍率。新增高亮先提交待写位置，再单独同步手动倍率。`WindowChromeTests.highlightingKeepsLiveManualScaleWhenStoreMissedScaleChange` 在占位滚动条下移除缩放监听，验证界面和会话倍率一致。
 
+首次在空窗口打开 PDF 时，恢复侧栏只分配布局，保留文档的手动缩放。`6418dc6` 引入的侧栏切换路径曾把初始阅读区宽度从 1480 pt 缩到 939 pt 的过程计入缩放，导致目录跳至第二页时视口顶部仍显示第一页。`SplitViewController.handleDocumentStoreDidChange` 将显式侧栏操作和内容加载分开处理。`WindowChromeTests.outlineSelectionNavigatesToExactPointAndBack` 检查初始缩放、目录目标、实时页码和返回位置。
+
+窄屏回归（680 × 960 pt）：`8590f75` 修正过小屏幕的侧栏与缩放测试。此次 `documentStoreRefreshKeepsAdjustedRightSidebarWidth` 按窗口宽度定位分隔线，避免把分隔线拖出窗口。`singlePageZoomKeepsViewportCenterStable` 覆盖普通视口和页底受限视口。手动缩放在页底可能没有最后一次滚动通知，`applyManualZoom` 主动记录实际视口，避免沿用缩放前的位置。
+
 文本宽度适配下切换 PDF 时，恢复目标位置前的临时首页视口不能写回阅读状态。`4390745` 已覆盖连续布局中顶部页与当前页不同的情况，`1373849` 已处理标签移至标题栏时的阅读中心；本次入口为 `fitTextWidth` 模式下重新绑定文档，修复 `applyFitTextWidth` 提前覆盖保存位置的问题。`ReaderTabPositionTests.textFitTabSwitchPreservesStoredAndVisibleReadingPosition` 使用完整窗口，覆盖两种标签布局、页间距开关、三次往返切换，同时检查会话与独立阅读状态中的页码，以及后续状态通知后的视口坐标。
 
 本地复现远端 870 pt 宽窗口与常显滚动条后，固定在 x=860 的分隔条会触发最小宽度约束，两个侧栏还会挤占分屏需要的最小宽度。侧栏持久化测试按窗口宽度设置分隔条，分屏与单页缩放测试先收起侧栏，确保能分出两个阅读区、缩小后不会碰到页面边界。页码与锁图标在 1× 屏幕上按半点精度比较中心。保留原有布局与缩放断言。
