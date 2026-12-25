@@ -1,52 +1,25 @@
-# AGENTS.md
+# Serein
 
-## Project
+Swift + AppKit + PDFKit 原生 macOS 阅读器。先读 [PROJECT.md](PROJECT.md) 和 [README.md](README.md)。
 
-Native macOS PDF reader.
+## 开发
 
-- Stack: `Swift + AppKit + PDFKit`
-- UI: minimal, flat, compact
-- Tabs: switchable between `verticalSidebar` and `horizontalTitlebar`
-- Layout: right outline sidebar, immersive center reader
+- 界面极简、扁平、紧凑。优先原生实现，不加兜底、兼容层或多余说明。
+- 左侧与标题栏标签共用文档和会话模型，右侧显示目录。默认高亮为低饱和浅粉色。
+- 按控件实际外观解析共享主题色。所有预设、明暗和自定义背景实时生效，检查文字、图标、边框、背景及编辑中的输入框。
+- 使用 justfile。核心状态和持久化变更加测试，日常只跑 `swift test --filter …`。优先用 `~/Downloads` 的真实 PDF。
+- 后台测试，UI 改完主动在工作区 4 提供开发版预览。按 [serein-aerospace](.agents/skills/serein-aerospace/SKILL.md) 操作。
+- 指定应用打开 PDF 用 `open -a <app> <pdf>`，不用 `open -n`。未经要求不用 computer-use。
+- 临时文件放 `.tmp/`。仅按要求提交，提交前同步相关文档、变更日志和配置默认值。运行配置在 `~/Library/Application Support/Serein/config.toml`。
 
-## Source Of Truth
+## 记录
 
-- Read [PROJECT.md](PROJECT.md) and [README.md](README.md) before coding.
-- using justfile for make
-- Track open work in [TASKS.md](TASKS.md); open debt in [REVIEW.md](REVIEW.md).
-- Completed milestone checklists live under [docs/archive/](docs/archive/) — do not re-expand them into live TASKS.
-- Keep docs in sync when scope or behavior changes.
-- Before every commit, update the relevant documentation in that commit to match its final behavior and configuration. Keep changes scoped to the work being committed.
-- When a similar bug recurs, compare earlier fixes and record the distinct trigger, affected entry points, and regression coverage. For PDF links, consult [docs/reference-link-regressions.md](docs/reference-link-regressions.md) and check destination resolution, column geometry, navigation, and history separately.
-- Multi-theme expansion plan: [docs/archive/theme-presets-plan.md](docs/archive/theme-presets-plan.md).
+- [TASKS.md](TASKS.md) 记待办，[REVIEW.md](REVIEW.md) 记技术债。已完成项留在 [归档](docs/archive/)，含[主题方案](docs/archive/theme-presets-plan.md)。
+- 问题复发时对照旧修复，记录新触发条件、入口和回归测试。PDF 链接参照[回归记录](docs/reference-link-regressions.md)，分别查目标解析、分栏几何、导航和历史。
 
-## Product Rules
+## 发布
 
-- Do not add fallback logic or unnecessary compatibility layers.
-- Prefer simple native AppKit solutions over abstraction-heavy designs.
-- Keep left tab UI and titlebar tab UI on one shared document/session model.
-- Default highlight color: light, low-saturation pink.
-- Every new or changed UI component must support all theme presets and live theme switching, including light/dark appearance and custom background colors. Use shared theme colors resolved against the component's effective appearance; refresh text, icons, borders, backgrounds, and active input editors without requiring a page change or reopening the UI. Verify both display and editing states when themes change.
-
-## Engineering Rules
-
-- Use `just run` for routine development and UI testing. Use `just build` only when validating a release bundle or preparing a release.
-- Before launching, check for an existing development instance and avoid duplicate launches. Leave the installed `/Applications/Serein.app` instance alone unless asked.
-- Do not use `open -n` for routine testing. When opening a PDF in a specific app bundle, use `open -a <app> <pdf>`; passing the app and PDF as separate targets can launch multiple instances.
-- Put temporary files in `.tmp/`.
-- Use git, but never commit automatically unless asked.
-- Add tests for core state and persistence logic.
-- Run only the tests that cover a change (`swift test --filter …`). Run the full `just test` once before a release; skip it for routine commits.
-- Runtime config file lives at `~/Library/Application Support/Serein/config.toml`; keep docs and defaults aligned with it.
-- Prefer validating UI and interaction changes with real PDFs from `~/Downloads` when available.
-- Prefer clarity and compactness over premature flexibility.
-- Don't use computer-use tool unless i ask.
-- Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
-
-## Release Process
-
-1. Prepare the version, build number, and changelog, then run `just test` locally. Confirm that both XCTest and Swift Testing finish with passing summaries; a zero exit code with an incomplete test run is insufficient.
-2. Run `just dmg` locally to build the release app and package the DMG. Verify the app's version, build number, and code signature, then mount the DMG and check the bundled app.
-3. Create and push the release tag only after all local checks pass. Keep GitHub's release tests enabled and avoid using repeated release runs to discover issues that can be checked locally.
-4. If GitHub Actions fails, inspect the logs, reproduce the failing conditions locally, and verify the fix before retrying. Rebuild and recheck the release package when application code changes.
-5. After publication, download the public DMG and verify its checksum, bundled version, and code signature before reporting the release complete. Install and launch the local app when requested.
+1. 更新版本、构建号和日志。跑一次 `just test`，确认 XCTest 和 Swift Testing 都有通过摘要。
+2. `just build` 仅用于发布验证。用 `just dmg` 打包，检查版本、构建号和签名，挂载复核包内应用。
+3. 本地通过后再创建并推送标签。保留 GitHub 发布测试。失败时查日志、本地复现并验证修复后重试，代码有改动则重新打包核验。
+4. 发布后下载公开 DMG，核对校验和、版本和签名。按要求安装和启动。

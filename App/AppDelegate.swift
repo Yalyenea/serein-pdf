@@ -142,7 +142,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         runRecentFilesCleanupIfNeeded()
         updateRecentFilesMenu()
         startAutoSaveTimer()
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SEREIN_BACKGROUND_PREVIEW"] != "1" { NSApp.activate() }
+        #else
         NSApp.activate()
+        #endif
         requestDefaultUsersAccessIfNeeded()
 
         if pendingOpenURLs.isEmpty == false {
