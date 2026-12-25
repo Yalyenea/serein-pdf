@@ -590,6 +590,30 @@ final class ReaderShortcutsControllerTests: XCTestCase {
         XCTAssertEqual(activatedTabs, [1, 2, 3])
     }
 
+    func testRightCommandHintsFollowTheConfiguredNumberBinding() throws {
+        _ = NSApplication.shared
+        let app = AppDelegate()
+        let menu = try XCTUnwrap(app.buildViewMenuItem().submenu)
+        let item = try XCTUnwrap(menu.items.first { $0.representedObject as? ShortcutCommand == .singlePage })
+        let binding = try XCTUnwrap(app.appConfiguration.shortcuts.bindings[.singlePage])
+        let side = L10n.text("Right", "右")
+        XCTAssertEqual(binding.displayString, "\(side) ⌘1")
+        XCTAssertTrue(item.title.contains("\(side) ⌘"))
+        XCTAssertEqual(item.keyEquivalent, "1")
+        XCTAssertEqual(binding.serializedValue, "command+1")
+        let capture = SettingsShortcutCaptureButton(frame: NSRect(x: 0, y: 0, width: 122, height: 30))
+        capture.shortcut = binding
+        let keys = try XCTUnwrap(capture.subviews.compactMap { $0 as? ShortcutSequenceView }.first)
+        XCTAssertEqual(keys.accessibilityLabel(), binding.displayString)
+        XCTAssertLessThan(keys.fittingSize.width, capture.bounds.width)
+        XCTAssertNil(KeyboardShortcut(key: "5", modifiers: [.command]).commandSideLabel)
+        let alternate = KeyboardShortcut(key: "1", modifiers: [.command, .shift])
+        app.appConfiguration.shortcuts.bindings[.singlePage] = alternate
+        app.refreshMenuShortcuts(in: menu)
+        XCTAssertNil(alternate.commandSideLabel)
+        XCTAssertEqual(item.title, ShortcutCommand.singlePage.menuTitle)
+    }
+
     func testReaderWindowLeavesRightCommandNumbersForConfiguredMenuShortcuts() {
         let window = ReaderShortcutWindow(
             contentRect: .init(x: 0, y: 0, width: 400, height: 300),

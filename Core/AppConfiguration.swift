@@ -465,6 +465,14 @@ struct KeyboardShortcut: Equatable, Sendable {
         }
     }
 
+    static let sidedCommandNumbers = 1...4
+
+    var commandSideLabel: String? {
+        guard modifiers == [.command], let number = Int(key),
+              Self.sidedCommandNumbers.contains(number) else { return nil }
+        return L10n.text("Right", "右")
+    }
+
     var isPlainShortcut: Bool {
         modifiers.isEmpty
     }
@@ -570,7 +578,8 @@ struct KeyboardShortcut: Equatable, Sendable {
             keyDisplay = key.uppercased()
         }
 
-        return modifierPrefix + keyDisplay
+        let side = commandSideLabel.map { $0 + " " } ?? ""
+        return side + modifierPrefix + keyDisplay
     }
 
     static func parse(_ rawValue: String) throws -> KeyboardShortcut {

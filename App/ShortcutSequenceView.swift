@@ -37,6 +37,9 @@ final class ShortcutSequenceView: NSStackView {
                 keys.spacing = 3
                 keys.translatesAutoresizingMaskIntoConstraints = false
                 keys.heightAnchor.constraint(equalToConstant: 22).isActive = true
+                if let side = stroke.commandSideLabel {
+                    keys.addArrangedSubview(makeLabel(side))
+                }
                 for modifier in [KeyboardShortcutModifier.control, .option, .shift, .command] where stroke.modifiers.contains(modifier) {
                     keys.addArrangedSubview(makeSymbol(modifier.rawValue))
                 }

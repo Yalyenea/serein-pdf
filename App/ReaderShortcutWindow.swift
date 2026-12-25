@@ -68,7 +68,7 @@ final class ReaderShortcutWindow: NSWindow {
               let characters = event.charactersIgnoringModifiers,
               characters.count == 1,
               let number = Int(characters),
-              (1...4).contains(number) else { return false }
+              KeyboardShortcut.sidedCommandNumbers.contains(number) else { return false }
 
         let rawModifiers = event.modifierFlags.rawValue
         let usesLeftCommand = rawModifiers & UInt(NX_DEVICELCMDKEYMASK) != 0

@@ -128,13 +128,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let shortcutsScrollView = NSScrollView()
     private let shortcutsContentView = SettingsContentView()
     private let shortcutsStackView = NSStackView()
-    private let shortcutsHintLabel = NSTextField(
-        wrappingLabelWithString: L10n.text(
-            "Click a shortcut to record. Esc cancels. Right-click to set it to Esc.",
-            "点击快捷键开始录制，按 Esc 取消。右键可设为 Esc。"
-        )
-    )
-    private let shortcutSearchField = SettingsChrome.SearchField(frame: .zero)
+    private let shortcutSearch = SettingsShortcutSearchView(frame: .zero)
     private let resetAllShortcutsButton = SettingsListActionButton(label: L10n.text("Reset All", "全部重置"))
     private let shortcutsErrorLabel = NSTextField(wrappingLabelWithString: "")
 
@@ -308,7 +302,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         libraryPage.update(configuration.library.folderURLs)
 
         if shortcutsChanged, !shortcutsStackView.arrangedSubviews.isEmpty {
-            if !shortcutSearchField.stringValue.isEmpty { rebuildShortcutRows() }
+            if shortcutSearch.hasQuery { rebuildShortcutRows() }
             applyShortcutRows(configuration)
         }
     }
@@ -938,28 +932,20 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
 
     func controlTextDidChange(_ obj: Notification) {
         guard let field = obj.object as? NSTextField else { return }
-        if field === shortcutSearchField {
-            rebuildShortcutRows()
-            applyShortcutRows(configuration)
-        } else if field === leftSidebarWidthField || field === rightSidebarWidthField {
+        if field === leftSidebarWidthField || field === rightSidebarWidthField {
             editedSidebarWidthField = field
             setSidebarWidthError(false, for: field)
         }
     }
 
     private func buildShortcutsPage() {
-        shortcutsHintLabel.identifier = .init("shortcutsHintLabel")
-        shortcutsHintLabel.font = .systemFont(ofSize: 12)
-        SettingsChrome.setTextStyle(.secondary, for: shortcutsHintLabel)
-        shortcutsHintLabel.maximumNumberOfLines = 0
-        shortcutsHintLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        shortcutSearchField.translatesAutoresizingMaskIntoConstraints = false
-        shortcutSearchField.identifier = NSUserInterfaceItemIdentifier("shortcutSearchField")
-        shortcutSearchField.placeholderString = L10n.text("Filter actions", "搜索操作")
-        shortcutSearchField.font = .systemFont(ofSize: 13)
-        shortcutSearchField.delegate = self
-
+        shortcutSearch.onChange = { [weak self] in
+            guard let self else { return }
+            setShortcutError("")
+            rebuildShortcutRows()
+            applyShortcutRows(configuration)
+            shortcutsContentView.scroll(.zero)
+        }
         resetAllShortcutsButton.target = self
         resetAllShortcutsButton.action = #selector(resetAllShortcuts(_:))
 
@@ -968,42 +954,34 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         SettingsChrome.setTextStyle(.error, for: shortcutsErrorLabel)
         shortcutsErrorLabel.maximumNumberOfLines = 0
         shortcutsErrorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let messages = NSStackView(views: [shortcutsHintLabel, shortcutsErrorLabel])
+        let messages = NSStackView(views: [shortcutsErrorLabel])
         messages.orientation = .vertical
         messages.alignment = .leading
-        messages.spacing = 5
-        messages.detachesHiddenViews = true
         setShortcutError("")
 
         shortcutsStackView.orientation = .vertical
         shortcutsStackView.alignment = .leading
-        shortcutsStackView.spacing = 0
+        shortcutsStackView.spacing = 16
         shortcutsStackView.translatesAutoresizingMaskIntoConstraints = false
 
         shortcutsContentView.addSubview(shortcutsStackView)
-        let divider = SettingsForm.divider()
-        for control in [shortcutSearchField, resetAllShortcutsButton, messages, divider, shortcutsScrollView] {
+        for control in [shortcutSearch, resetAllShortcutsButton, messages, shortcutsScrollView] {
             control.translatesAutoresizingMaskIntoConstraints = false
             shortcutsContainer.addSubview(control)
         }
         shortcutsScrollView.identifier = .init("shortcutsScrollView")
         SettingsForm.configureVerticalScrollView(shortcutsScrollView, document: shortcutsContentView)
         NSLayoutConstraint.activate([
-            shortcutSearchField.leadingAnchor.constraint(equalTo: shortcutsContainer.leadingAnchor),
-            shortcutSearchField.topAnchor.constraint(equalTo: shortcutsContainer.topAnchor),
-            shortcutSearchField.trailingAnchor.constraint(equalTo: resetAllShortcutsButton.leadingAnchor,
-                                                          constant: -SettingsFormMetrics.horizontalInset),
-            shortcutSearchField.heightAnchor.constraint(equalToConstant: 30),
-            resetAllShortcutsButton.widthAnchor.constraint(equalToConstant: SettingsListActionButton.textWidth),
+            shortcutSearch.leadingAnchor.constraint(equalTo: shortcutsContainer.leadingAnchor),
+            shortcutSearch.topAnchor.constraint(equalTo: shortcutsContainer.topAnchor),
+            shortcutSearch.trailingAnchor.constraint(equalTo: resetAllShortcutsButton.leadingAnchor, constant: -12),
+            resetAllShortcutsButton.widthAnchor.constraint(equalToConstant: 76),
             resetAllShortcutsButton.trailingAnchor.constraint(equalTo: shortcutsContainer.trailingAnchor, constant: -4),
-            resetAllShortcutsButton.centerYAnchor.constraint(equalTo: shortcutSearchField.centerYAnchor),
-            messages.topAnchor.constraint(equalTo: shortcutSearchField.bottomAnchor, constant: 9),
+            resetAllShortcutsButton.centerYAnchor.constraint(equalTo: shortcutSearch.centerYAnchor),
+            messages.topAnchor.constraint(equalTo: shortcutSearch.bottomAnchor, constant: 7),
             messages.leadingAnchor.constraint(equalTo: shortcutsContainer.leadingAnchor),
             messages.trailingAnchor.constraint(equalTo: shortcutsContainer.trailingAnchor),
-            divider.topAnchor.constraint(equalTo: messages.bottomAnchor, constant: 11),
-            divider.leadingAnchor.constraint(equalTo: shortcutsContainer.leadingAnchor),
-            divider.trailingAnchor.constraint(equalTo: shortcutsContainer.trailingAnchor),
-            shortcutsScrollView.topAnchor.constraint(equalTo: divider.bottomAnchor),
+            shortcutsScrollView.topAnchor.constraint(equalTo: messages.bottomAnchor, constant: 3),
             shortcutsScrollView.leadingAnchor.constraint(equalTo: shortcutsContainer.leadingAnchor),
             shortcutsScrollView.trailingAnchor.constraint(equalTo: shortcutsContainer.trailingAnchor),
             shortcutsScrollView.bottomAnchor.constraint(equalTo: shortcutsContainer.bottomAnchor),
@@ -1022,10 +1000,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         shortcutRows.removeAll(keepingCapacity: true)
 
         let matchingCommands = ShortcutCommand.allCases.filter {
-            $0.matchesShortcutSearch(
-                shortcutSearchField.stringValue,
-                binding: configuration.shortcuts.bindings[$0]
-            )
+            shortcutSearch.matches($0, binding: configuration.shortcuts.bindings[$0])
         }
         if matchingCommands.isEmpty {
             let empty = NSTextField(labelWithString: L10n.text("No matching actions", "没有匹配的操作"))
@@ -1037,39 +1012,17 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         for section in ShortcutSection.allCases {
             let sectionCommands = matchingCommands.filter { $0.shortcutSection == section }
             guard sectionCommands.isEmpty == false else { continue }
-            if let precedingRow = shortcutsStackView.arrangedSubviews.last {
-                shortcutsStackView.setCustomSpacing(8, after: precedingRow)
-            }
-            let header = makeShortcutSectionHeader(section.title)
-            shortcutsStackView.addArrangedSubview(header)
-            header.widthAnchor.constraint(equalTo: shortcutsStackView.widthAnchor).isActive = true
-            for command in sectionCommands {
+            let rows = sectionCommands.map { command in
                 let row = SettingsShortcutRow(command: command) { [weak self] shortcut in
                     self?.updateShortcut(shortcut, for: command)
                 }
                 shortcutRows[command] = row
-                shortcutsStackView.addArrangedSubview(row)
-                row.widthAnchor.constraint(equalTo: shortcutsStackView.widthAnchor).isActive = true
+                return row
             }
+            let group = SettingsForm.section(section.title, rows: rows)
+            shortcutsStackView.addArrangedSubview(group)
+            group.widthAnchor.constraint(equalTo: shortcutsStackView.widthAnchor).isActive = true
         }
-    }
-
-    private func makeShortcutSectionHeader(_ title: String) -> NSView {
-        let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
-        SettingsChrome.setTextStyle(.secondary, for: label)
-        label.translatesAutoresizingMaskIntoConstraints = false
-
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
-            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -5),
-            container.heightAnchor.constraint(equalToConstant: 29),
-        ])
-        return container
     }
 
     private func updateLibraryFolderURLs(_ folderURLs: [URL]) {

@@ -48,6 +48,11 @@ enum SettingsChrome {
             return
         }
         switch view.identifier?.rawValue {
+        case "shortcutSearchBar":
+            setBackground(colors.input.background, on: view)
+            let focused = (view as? SettingsShortcutSearchView)?.isSearching == true
+            view.layer?.borderWidth = focused ? 1 : 0.5
+            view.layer?.borderColor = colors.primary.withAlphaComponent(focused ? 0.4 : 0.1).cgColor
         case "settingsGroupSurface":
             setBackground(colors.groupSurface, on: view)
             view.layer?.cornerRadius = 9
@@ -106,7 +111,7 @@ enum SettingsChrome {
                               onThumb: colors.onThumb, offThumb: colors.offThumb, focus: colors.primary)
         case let capture as SettingsShortcutCaptureButton:
             capture.refreshChromeColors(
-                text: colors.primary, border: colors.input.border,
+                text: colors.primary,
                 hover: (colors.input.text, colors.input.background),
                 recording: (colors.input.selectionText, colors.input.selectionBackground)
             )
@@ -141,6 +146,10 @@ enum SettingsChrome {
             button.ruleColor = colors.navigationRule
             button.needsDisplay = true
             applyButtonContentColor(foreground, to: button)
+        } else if button.identifier?.rawValue == "shortcutSearchKeyboard" {
+            let active = button.state == .on
+            setBackground(active ? colors.input.selectionBackground : .clear, on: button)
+            applyButtonContentColor(active ? colors.input.selectionText : colors.secondary, to: button)
         } else if button.identifier?.rawValue == "addLibraryFolder" {
             setBackground(colors.input.background, on: button)
             button.layer?.cornerRadius = 7
@@ -342,8 +351,6 @@ enum SettingsChrome {
     }
 
     final class SearchField: NSSearchField {
-        fileprivate static let cornerRadius: CGFloat = 6
-
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             cell = SearchCell(textCell: "")
@@ -353,12 +360,6 @@ enum SettingsChrome {
             isEditable = true
             isSelectable = true
             drawsBackground = false
-        }
-
-        override var focusRingMaskBounds: NSRect { bounds }
-
-        override func drawFocusRingMask() {
-            NSBezierPath(roundedRect: bounds, xRadius: Self.cornerRadius, yRadius: Self.cornerRadius).fill()
         }
 
         @available(*, unavailable)
@@ -387,7 +388,6 @@ enum SettingsChrome {
         }
 
         override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
-            style?.draw(in: cellFrame, cornerRadius: SearchField.cornerRadius)
             drawInterior(withFrame: cellFrame, in: controlView)
         }
 

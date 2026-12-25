@@ -337,7 +337,6 @@ struct ThemeCustomizationTests {
         var publications = 0
         let controller = SettingsWindowController(configuration: configuration) { _ in publications += 1 }
         defer { controller.close() }
-        controller.showWindow(nil)
         controller.selectPage(.layout)
         let window = try #require(controller.window)
         let content = try #require(window.contentView)
@@ -380,8 +379,8 @@ struct ThemeCustomizationTests {
             expectColor(NSColor(cgColor: rootBackground), .splitBackground)
             expectColor(NSColor(cgColor: dividerColor), .chromeDivider)
             expectColor(heading.textColor, .primaryText)
-            let hint: NSTextField = try control("shortcutsHintLabel", in: content)
-            try expectReadable(try #require(hint.textColor), on: window.backgroundColor)
+            let search: NSSearchField = try control("shortcutSearchField", in: content)
+            try expectReadable(try #require(search.textColor), on: try #require(search.backgroundColor))
             let surface = try #require(ThemeHexColor(color: window.backgroundColor)).components
             let nativeAppearance: NSAppearance.Name = surface.luminance <= 0.179 ? .darkAqua : .aqua
             #expect(stepper.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == nativeAppearance)

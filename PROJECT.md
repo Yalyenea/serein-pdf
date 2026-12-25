@@ -157,7 +157,7 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - Appearance 按当前窗口的标签方向并排预览浅色与深色主题，点击样张或标题即可选择预设。Layout 可为当前窗口选择标签方向，全部控件在最小窗口内可见。两页的示意图同步显示面板样式和玻璃效果。
 - 阅读区和设置内容区共用全局 `layout.pane_style`，默认 `compact` 贴边，`comfortable` 使用 4 pt 留白和 10 pt 四角圆角。调整面板样式或玻璃效果时保留侧栏宽度输入框中的编辑内容。
 - `layout.glass_enabled` 默认 `false`。macOS 26 及以上可独立启用玻璃效果，以 26 pt 高的玻璃选中背景替代水平标签的底线、垂直标签和设置分类的左侧线。
-- Library 为空时可直接添加文件夹，已有文件夹按名称和路径列出。Shortcuts 可按操作或快捷键筛选，仅修改过的绑定或含内置组合键的命令显示第二行。点击键帽开始录制，Esc 取消，右键菜单可将 Esc 设为快捷键。
+- Library 为空时可直接添加文件夹，已有文件夹按名称和路径列出。Shortcuts 使用单行分组列表。Cmd+F 聚焦文字搜索，点击键盘图标后按键可匹配当前绑定和内置两段式命令，Esc 返回文字搜索。点击快捷键录制，右键可绑定 Esc。悬停显示清除按钮，仅修改过的绑定显示恢复按钮。
 - 高亮模式提示使用轻量 inline 状态,不使用居中大块 badge
 - 评论预览卡与右栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),右栏行内不重复 section 的 Page 文案
 - 切换 PDF 后在阅读区顶部短暂显示当前文件名,帮助快速定位但不常驻占位
@@ -195,7 +195,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+Option+0`:主阅读区按当前页或当前双页的文字字形边界持续适配,左右各留 12pt,保持垂直阅读位置;保存 `fitTextWidth` 模式,阅读区尺寸或当前页变化后重算,无文本页保留该文档已保存的比例;`fit_text_width` 可在 Settings → Shortcuts 修改,`Cmd+0` 继续适应页面宽度
 - `Cmd+=` / `Cmd+-`:放大 / 缩小(进入 manual 缩放)
 - 触控板捏合与缩放快捷键保持阅读区中心,保留 PDFKit 原生倍率变化;滑动平移后,后续捏合保持新的中心位置。目录只指定目标页时,按该页顶部定位。
-- 物理右 `Cmd+1` / `Cmd+2` / `Cmd+3` / `Cmd+4` 保持 `Single Page` / `Single Page Continuous` / `Two-Up` / `Two-Up Continuous`;`Book` / `Book · Continuous Turn` 默认无快捷键,可从 View 菜单或 Settings 选择
+- 菜单、设置和命令面板按实际绑定标注右 Command。物理右 `Cmd+1` / `Cmd+2` / `Cmd+3` / `Cmd+4` 保持 `Single Page` / `Single Page Continuous` / `Two-Up` / `Two-Up Continuous`;`Book` / `Book · Continuous Turn` 默认无快捷键,可从 View 菜单或 Settings 选择
 - `C` 在当前单页、双页或书籍布局内切换对应连续状态
 - 手动缩放后切换显示模式,按新单页 / 双页布局适应宽度并保留实时阅读锚点
 - 书籍模式以居中封面开场,之后显示稳定页面尺寸的左右双页;Fit Width 按实际 spread 尺寸保留水平 32pt / 垂直 24pt 安全边距并完整居中,手动缩小到完整可见时继续居中;普通状态每个横向手势翻一组,Continuous Turn 可在持续手势中逐组翻页;放大时先在 spread 内惯性平移,到边缘后翻页,翻页后的惯性不会连跳;`H` / `←` 与 `L` / `→` 分别翻到上一 / 下一 spread

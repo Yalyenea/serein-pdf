@@ -14,6 +14,11 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Page headers and text at the right edge stay visible as the PDF shrinks to make room for a sidebar.
 - Toggling a sidebar no longer flashes the vertical scroll bar. It reappears when you scroll. The reader hides the floating horizontal scroll bar and still supports horizontal panning. Scroll bars set to always show in macOS remain visible.
 
+### Shortcuts
+
+- Search by action name or click the keyboard icon and press a shortcut. Press `⌘K` to see built-in sequences, then press the second shortcut to narrow the list.
+- The compact list shows reset controls only for changed bindings. Menus and shortcut labels now distinguish right Command for reading modes from left Command for numbered tabs.
+
 ### Website
 
 - Watch the [34-second introduction](https://serein.yfff.me/#film) on the homepage or directly in the GitHub README. You can seek to any scene during the first playback. The video shows tab layouts, Liquid Glass, split reading, citation previews, notes, and themes.

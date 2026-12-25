@@ -2474,7 +2474,6 @@ struct WindowChromeTests {
         )
         let controller = SettingsWindowController(configuration: configuration) { _ in }
         defer { controller.close() }
-        controller.showWindow(nil)
         controller.selectPage(.shortcuts)
         let window = try #require(controller.window)
         window.setContentSize(window.contentMinSize)
@@ -2526,7 +2525,6 @@ struct WindowChromeTests {
     func settingsShortcutPageShowsFilterAndTwoStageBuiltInShortcut() throws {
         let controller = SettingsWindowController(configuration: .default) { _ in }
         defer { controller.close() }
-        controller.showWindow(nil)
         controller.selectPage(.shortcuts)
         flushLayout(controller.window)
 
@@ -2539,7 +2537,7 @@ struct WindowChromeTests {
         #expect(findView(identifier: "shortcutSearchField", in: contentView) is NSSearchField)
         #expect(findView(identifier: "shortcutBuiltIn.\(command.rawValue)", in: row) is ShortcutSequenceView)
         let labels = findAllDescendants(of: NSTextField.self, in: row).map(\.stringValue)
-        #expect(labels.contains("Direct shortcut optional"))
+        #expect(!labels.contains("Direct shortcut optional"))
         #expect(labels.contains("Default: None") == false)
     }
 
@@ -2551,7 +2549,6 @@ struct WindowChromeTests {
             publishedConfigurations.append($0)
         }
         defer { controller.close() }
-        controller.showWindow(nil)
         controller.selectPage(.shortcuts)
         flushLayout(controller.window)
 
@@ -2593,7 +2590,6 @@ struct WindowChromeTests {
             publishedConfigurations.append($0)
         }
         defer { controller.close() }
-        controller.showWindow(nil)
         controller.selectPage(.shortcuts)
 
         let window = try #require(controller.window)
@@ -2641,7 +2637,6 @@ struct WindowChromeTests {
             controller.sync(configuration: updatedConfiguration)
         }
         defer { controller.close() }
-        controller.showWindow(nil)
         controller.selectPage(.shortcuts)
         let window = try #require(controller.window)
         window.appearance = NSAppearance(named: .aqua)

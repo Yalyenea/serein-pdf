@@ -56,6 +56,8 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Focus pane left / down / up / right | `⌃H` / `⌃J` / `⌃K` / `⌃L` |
 | Expand focused pane / restore layout | `⇧⌘Return` |
 | Focus / swap with a neighboring pane | `⌥` / `⌘` + arrow key |
+| Select tabs 1–3 | Left `⌘` + `1`–`3` |
+| Switch reading modes | Right `⌘` + `1`–`4` |
 | New blank tab | `⌘T` |
 | Open recent documents | `⇧⌘Space` |
 | Reopen a closed tab | `⇧⌘T` |
@@ -63,7 +65,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Temporarily toggle light / dark | `I` |
 | Save annotations | `⌘S` |
 
-The Command Palette and Settings → Shortcuts list the available commands.
+In Settings → Shortcuts, press `⌘F` to search by name or click the keyboard icon and press a shortcut. Press `⌘K` to see all two-step commands.
 
 ## Development
 

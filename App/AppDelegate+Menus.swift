@@ -305,6 +305,7 @@ extension AppDelegate {
         let tabsMenuItem = NSMenuItem(title: L10n.text("Tabs", "标签页"), action: nil, keyEquivalent: "")
         let tabsMenu = managedMenu(title: L10n.text("Tabs", "标签页"))
         tabsMenu.items = [
+            .sectionHeader(title: L10n.text("Left ⌘1–3 selects a tab", "左 ⌘1–3 切换标签页")),
             makeConfiguredMenuItem(
                 title: L10n.text("Previous Tab", "上一个标签页"),
                 command: .previousTab,
@@ -718,8 +719,9 @@ extension AppDelegate {
     }
 
     func menuTitle(_ title: String, for command: ShortcutCommand) -> String {
-        guard let builtInChordDisplay = command.builtInChordDisplay else { return title }
-        return "\(title) (\(builtInChordDisplay))"
+        let side = appConfiguration.shortcuts.bindings[command]?.commandSideLabel
+        let hints = [side.map { "\($0) ⌘" }, command.builtInChordDisplay].compactMap { $0 }
+        return hints.isEmpty ? title : "\(title) (\(hints.joined(separator: " / ")))"
     }
 
 

@@ -15,12 +15,17 @@ final class SettingsShortcutCaptureButton: NSButton {
     }
 
     var shortcut: KeyboardShortcut? {
-        didSet {
-            guard shortcut != oldValue else { return }
-            shortcutView.configure(sequences: shortcut.map { [KeyboardShortcutSequence([$0])] } ?? [])
-            updateDisplay()
-            SettingsChrome.apply(to: self)
-        }
+        didSet { if shortcut != oldValue { updateKeys() } }
+    }
+    var builtIn: KeyboardShortcutSequence? {
+        didSet { if builtIn != oldValue { updateKeys() } }
+    }
+
+    private func updateKeys() {
+        let sequence = shortcut.map { KeyboardShortcutSequence([$0]) } ?? builtIn
+        shortcutView.configure(sequences: sequence.map { [$0] } ?? [])
+        updateDisplay()
+        SettingsChrome.apply(to: self)
     }
 
     var onShortcutCaptured: ((KeyboardShortcut?) -> Void)?
@@ -42,7 +47,6 @@ final class SettingsShortcutCaptureButton: NSButton {
         action = #selector(beginCapture(_:))
         wantsLayer = true
         layer?.cornerRadius = 6
-        layer?.borderWidth = 0.5
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                       owner: self, userInfo: nil))
 
@@ -140,13 +144,14 @@ final class SettingsShortcutCaptureButton: NSButton {
     }
 
     func refreshChromeColors(
-        text: NSColor, border: NSColor,
+        text: NSColor,
         hover: (text: NSColor, background: NSColor),
         recording: (text: NSColor, background: NSColor)
     ) {
         let style = isCapturing ? recording : isHovered ? hover : (text: text, background: NSColor.clear)
         layer?.backgroundColor = style.background.cgColor
-        layer?.borderColor = (isFocused || isCapturing ? style.text.withAlphaComponent(0.65) : border).cgColor
+        layer?.borderWidth = isFocused || isCapturing ? 1 : 0
+        layer?.borderColor = style.text.withAlphaComponent(0.5).cgColor
         statusLabel.textColor = style.text
         shortcutView.refreshChromeColors(style.text)
     }
@@ -165,14 +170,17 @@ final class SettingsShortcutCaptureButton: NSButton {
     }
 
     private func updateDisplay() {
-        let status = isCapturing ? L10n.text("Press keys…", "请按键…") : L10n.text("None", "无")
-        shortcutView.isHidden = isCapturing || shortcut == nil
+        let status = isCapturing ? L10n.text("Press keys…", "请按键…") : "—"
+        shortcutView.isHidden = isCapturing || (shortcut == nil && builtIn == nil)
         shortcutView.setAccessibilityHidden(true)
         statusLabel.stringValue = status
         statusLabel.isHidden = !shortcutView.isHidden
-        setAccessibilityValue(isCapturing ? status : shortcut?.displayString ?? status)
+        setAccessibilityValue(isCapturing ? status : shortcut?.displayString ?? builtIn?.displayString ?? status)
         let cancelHelp = L10n.text("Press Esc to cancel.", "按 Esc 取消。")
-        toolTip = isCapturing ? cancelHelp : L10n.text("Right-click to set to Esc.", "右键可设为 Esc。")
+        let help = builtIn != nil && shortcut == nil
+            ? L10n.text("Click to add a direct shortcut.", "点击添加单段快捷键。")
+            : L10n.text("Click to record. Right-click to set to Esc.", "点击录制，右键设为 Esc。")
+        toolTip = isCapturing ? cancelHelp : help
         setAccessibilityHelp(isCapturing ? cancelHelp : L10n.text("Choose Set to Esc in Actions.", "在操作中选择设为 Esc。"))
     }
 }
