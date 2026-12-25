@@ -91,10 +91,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Add the recent-windows list on `W`, configurable right/below split shortcuts in all three document lists, and full PDF filename tooltips in both tab layouts. Ordinary opening reuses a tab within the active workspace.
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Keep the zoom center stable with always-visible scrollbars as well as overlay scrollbars.
 - Preserve the live page and scroll position when annotation state changes before a page-turn update reaches the document store.
 - Keep floating-outline scrolling independent of the PDF reader, including at outline edges, with non-default scroll speeds, and while horizontal pan lock is enabled. Preserve the original reader's momentum when the pointer moves onto the outline.
@@ -154,10 +150,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Release overview resources when leaving a PDF, reset library filters on refresh, and preserve input-method composition and Unicode caret positions in launchers.
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Allow explicit zoom and page/text fitting while horizontal pan lock is enabled. Preserve the viewport anchor during scaling and lock the resulting horizontal position; magnification gestures remain blocked.
 - Select text by clicking a starting point and Shift-clicking an endpoint, including across pages and from whitespace at line boundaries. Further Shift-clicks adjust the endpoint; switching documents clears the anchor. Preserve native dragging and double-click selection.
 - Fix a crash during PDFKit's background form recognition by preserving its native document getter and clearing comment-icon caches explicitly when replacing documents.
@@ -199,10 +191,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Refresh open comment panels and hover previews when the theme changes, including the highlight color strip and editor controls.
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Add Fit Text Width (`cmd+option+0`) to the main reader: fit the current page or spread's text bounds with 12pt side margins and preserve vertical reading position. Apply once as manual zoom; leave textless pages unchanged. Configure `fit_text_width` in Settings → Shortcuts; `cmd+0` still fits page width.
 - Keep formula references in their target preview column when body lines are staggered or contain short equations and superscripts; include equation numbers in the column bounds.
 - Internal-link previews fit text width by default with 12pt side margins. Detect two-column text near the destination and zoom to its target column; single-column text, spanning headings, and uncertain layouts use the page's full text bounds. Pages without extractable text keep full-page width. Preserve the source PDF and restore user-adjusted zoom and position through preview history.
@@ -258,10 +246,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Keep fit-width active and recompute scale when a page turn changes page shape.
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Let trackpad pinch, smart zoom, and PDFKit `zoomIn`/`zoomOut` leave fit-width or fit-height instead of snapping back; keep layout/page-turn refits.
 - Horizontal pan lock now also blocks pinch, smart zoom, Option/Command+scroll zoom, and `cmd+=` / `cmd+-`, so scale cannot drift the locked X.
 - Copy the current page as an image (`cmd+option+c`, File menu, or reader context menu). Rasterizes the focused pane's current page at 2× mediaBox with annotations, without the night-mode display filter.
@@ -307,10 +291,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Shared test Support: PDF fixtures, view query, key events, temp config roots; migrate Annotations/VerticalTabs/SearchNav/Highlight/DocumentStore/WindowChrome; collapse AppConfiguration default laundry-lists; search perf asserts correctness not wall-clock.
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Center the PDF horizontally when zoomed out so the page is narrower than the viewport (continuous and two-up modes, not only Single Page).
 - Fix zoom-out visual centering: AppKit was pinning clip origin to the document frame min, canceling margin offsets; keep clip origin at zero when content fits.
 - Simplify zoom path: pin manual scale mode before store writeback and drop the triple post-store viewport restore loop.
@@ -362,10 +342,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Sign local app builds with a stable `Serein Local Code Signing` identity instead of ad-hoc cdhash-only signatures, so reinstalling the app keeps a consistent macOS identity for persisted file access.
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Make compare split behave like a browser split pair: normal tab activation restores or hides the pair, while Option activation edits the focused pane
 - Add a compact secondary-pane candidate chooser for compare split, including a same-PDF comparison session with independent reading state and no regular tab/history/persistence footprint
 - Fit both panes to width automatically when compare split opens, including PDFs that were previously pinned at a manual zoom level
@@ -418,10 +394,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Add `cmd+shift+w` to close the current window without changing `cmd+w` tab-closing behavior
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Hot-reload clean PDFs when LaTeX, Typst, or another external tool rewrites the open file in place or replaces it atomically, while leaving dirty annotation sessions untouched
 - Briefly show the current PDF file name at the top of the reader after switching documents
 - Request and persist `/Users` access with a security-scoped bookmark on first launch so reinstalling the app does not repeatedly prompt for PDFs under user folders
@@ -450,10 +422,6 @@ Serein 0.9.0 is released under the MIT License. The license is included in the a
 - Add commands to merge all Serein windows into the current window and move the current PDF into a new window
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Add continuous reading groups for multiple selected PDFs: `cmd+shift+c` or the tab context menu enables ordered cross-PDF page turns, tab group indentation, and a combined right-sidebar Outline grouped by PDF
 - Add configurable PDF Library folders with a two-pane library browser for root tabs, folder scopes, search, and opening library PDFs
 
@@ -489,10 +457,6 @@ search, compare split, multi-window workspaces, and a Spotlight-style recent
 files launcher.
 
 ### Reading
-
-- Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Right-click the bar to expand a pane, equalize splits, close a pane, or exit split view.
-- In split view, use Option–Arrow to focus a neighbor and Command–Arrow to swap panes. The default shortcuts are now `⇧⌘Return` for expanding or restoring a pane and `⌘T` for a blank tab.
-- The document switcher fades in while you hold Control.
 - Four display modes (single page / single page continuous / two-up / two-up continuous)
 - Fit-width calibrated from PDFKit row width so slide and paper PDFs land without horizontal crop
 - Single-page mode recenters short pages when zoomed out
