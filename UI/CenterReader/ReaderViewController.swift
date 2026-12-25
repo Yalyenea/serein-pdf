@@ -43,6 +43,10 @@ final class ReaderViewController: NSViewController {
     var onHistorySessionNavigationRequested: ((UUID) -> UUID?)?
     var onPageBoundaryRequested: (Int) -> Bool = { _ in false }
     var onSplitRequested: ((UUID, ReadingPosition, ReaderSplitLayout) -> Bool)?
+    var onRestoreSplitZoomRequested: (() -> Void)?
+    var onEqualizeSplitRequested: (() -> Void)?
+    var onClosePaneRequested: (() -> Void)?
+    var onExitSplitRequested: (() -> Void)?
     var onSendSelectionToCodexRequested: ((String) -> Void)?
     var onSendPageImageToCodexRequested: ((NSImage, Int) -> Void)?
     /// When true for a groupID, hover preview is suppressed (e.g. same row selected in Annotations sidebar).
@@ -211,6 +215,18 @@ final class ReaderViewController: NSViewController {
         pdfContainerView.pageCounterView.onReturnFocus = { [weak self] in
             guard let self else { return }
             self.pdfView.window?.makeFirstResponder(self.pdfView)
+        }
+        pdfContainerView.onRestoreSplitZoom = { [weak self] in
+            self?.onRestoreSplitZoomRequested?()
+        }
+        pdfContainerView.onEqualizeSplit = { [weak self] in
+            self?.onEqualizeSplitRequested?()
+        }
+        pdfContainerView.onClosePane = { [weak self] in
+            self?.onClosePaneRequested?()
+        }
+        pdfContainerView.onExitSplit = { [weak self] in
+            self?.onExitSplitRequested?()
         }
         pdfView.onUserMagnificationRequested = { [weak self] event in
             if event.type == .magnify {
@@ -1465,6 +1481,7 @@ final class ReaderViewController: NSViewController {
         if emptyStateContainer.isHidden, pdfView.document != nil {
             pdfView.isHidden = false
         }
+        pdfContainerView.usesGlass = documentStore.appConfiguration.layout.usesGlass
         pdfContainerView.setNightModeEnabled(isNightModeEnabled)
         findBarView.refreshChromeColors()
         updateSwitchTitleToastAppearance()

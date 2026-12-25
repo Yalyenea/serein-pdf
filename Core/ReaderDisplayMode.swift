@@ -176,6 +176,10 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case focusPaneDown = "focus_pane_down"
     case focusPaneUp = "focus_pane_up"
     case focusPaneRight = "focus_pane_right"
+    case swapPaneLeft = "swap_pane_left"
+    case swapPaneDown = "swap_pane_down"
+    case swapPaneUp = "swap_pane_up"
+    case swapPaneRight = "swap_pane_right"
     case togglePaneZoom = "toggle_pane_zoom"
     case toggleRightSidebarMode = "toggle_right_sidebar_mode"
     case undoLastHighlight = "undo_last_highlight"
@@ -353,6 +357,14 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             L10n.text("Focus Pane Above", "聚焦上方阅读区")
         case .focusPaneRight:
             L10n.text("Focus Pane Right", "聚焦右侧阅读区")
+        case .swapPaneLeft:
+            L10n.text("Swap Pane Left", "与左侧阅读区交换")
+        case .swapPaneDown:
+            L10n.text("Swap Pane Below", "与下方阅读区交换")
+        case .swapPaneUp:
+            L10n.text("Swap Pane Above", "与上方阅读区交换")
+        case .swapPaneRight:
+            L10n.text("Swap Pane Right", "与右侧阅读区交换")
         case .togglePaneZoom:
             L10n.text("Toggle Pane Zoom", "切换阅读区放大")
         case .toggleRightSidebarMode:
@@ -431,7 +443,8 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
              .newWindow, .mergeAllWindows,
              .moveCurrentPDFToNewWindow, .toggleImmersiveMode, .toggleReaderSplit,
              .splitCurrentPDFRight, .splitCurrentPDFDown, .focusPaneLeft,
-             .focusPaneDown, .focusPaneUp, .focusPaneRight, .togglePaneZoom,
+             .focusPaneDown, .focusPaneUp, .focusPaneRight,
+             .swapPaneLeft, .swapPaneDown, .swapPaneUp, .swapPaneRight, .togglePaneZoom,
              .toggleRightSidebarMode:
             .windows
         }

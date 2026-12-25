@@ -562,6 +562,14 @@ extension AppDelegate {
                                    command: .focusPaneUp, action: #selector(focusPaneUp(_:))),
             makeConfiguredMenuItem(title: ShortcutCommand.focusPaneRight.menuTitle,
                                    command: .focusPaneRight, action: #selector(focusPaneRight(_:))),
+            makeConfiguredMenuItem(title: ShortcutCommand.swapPaneLeft.menuTitle,
+                                   command: .swapPaneLeft, action: #selector(swapPaneLeft(_:))),
+            makeConfiguredMenuItem(title: ShortcutCommand.swapPaneDown.menuTitle,
+                                   command: .swapPaneDown, action: #selector(swapPaneDown(_:))),
+            makeConfiguredMenuItem(title: ShortcutCommand.swapPaneUp.menuTitle,
+                                   command: .swapPaneUp, action: #selector(swapPaneUp(_:))),
+            makeConfiguredMenuItem(title: ShortcutCommand.swapPaneRight.menuTitle,
+                                   command: .swapPaneRight, action: #selector(swapPaneRight(_:))),
             makeConfiguredMenuItem(
                 title: ShortcutCommand.toggleRightSidebarMode.menuTitle,
                 command: .toggleRightSidebarMode,
@@ -942,7 +950,9 @@ extension AppDelegate {
         case #selector(showQuickOutline(_:)), #selector(splitCurrentPDFRight(_:)), #selector(splitCurrentPDFDown(_:)):
             return canUseReaderShortcuts && activePDFSession != nil
         case #selector(focusPaneLeft(_:)), #selector(focusPaneDown(_:)),
-             #selector(focusPaneUp(_:)), #selector(focusPaneRight(_:)):
+             #selector(focusPaneUp(_:)), #selector(focusPaneRight(_:)),
+             #selector(swapPaneLeft(_:)), #selector(swapPaneDown(_:)),
+             #selector(swapPaneUp(_:)), #selector(swapPaneRight(_:)):
             return canUseReaderShortcuts && controller?.isReaderSplitEnabled == true
         case #selector(togglePaneZoom(_:)):
             menuItem.state = windowID.flatMap { documentStore.zoomedPane(in: $0) } != nil ? .on : .off

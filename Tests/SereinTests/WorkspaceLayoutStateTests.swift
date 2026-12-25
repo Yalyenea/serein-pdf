@@ -575,6 +575,218 @@ final class WorkspaceLayoutStateTests: XCTestCase {
         }
     }
 
+    func testMovePaneSwapsAndReDocksPanesInSplitTree() throws {
+        let store = makeIsolatedDocumentStore()
+        let windowID = store.defaultWindowID
+        let first = try store.open(documentAt: makePDF("pane-swap-first"), in: windowID)
+        let second = try store.open(documentAt: makePDF("pane-swap-second"), in: windowID)
+        store.activateTab(sessionID: first.id, in: windowID)
+        let rightPane = try XCTUnwrap(store.splitPane(from: .primary, layout: .sideBySide, sessionID: second.id, in: windowID))
+
+        // Swap center: [primary | rightPane] -> [rightPane | primary]
+        XCTAssertTrue(store.movePane(rightPane, onto: .primary, zone: .center, in: windowID))
+        XCTAssertEqual(store.readerPanes(in: windowID).map(\.id), [rightPane, .primary])
+        XCTAssertEqual(store.focusedPane(in: windowID), rightPane)
+
+        // Move rightPane onto primary's bottom -> stacked [primary / rightPane]
+        XCTAssertTrue(store.movePane(rightPane, onto: .primary, zone: .bottom, in: windowID))
+        if case let .split(_, layout, _, .pane(top), .pane(bottom)) = store.readerLayout(in: windowID) {
+            XCTAssertEqual(layout, .stacked)
+            XCTAssertEqual(top, .primary)
+            XCTAssertEqual(bottom, rightPane)
+        } else {
+            XCTFail("Expected stacked split after moving pane to bottom")
+        }
+
+        // Redundant move to the same edge is a no-op.
+        XCTAssertFalse(store.movePane(rightPane, onto: .primary, zone: .bottom, in: windowID))
+    }
+
+    func testStatusBarShowsDragHandleOnHoverZoomIndicatorAndGlassSurface() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let windowID = store.defaultWindowID
+        let first = try store.open(documentAt: makePDF("status-first", pageCount: 12), in: windowID)
+        let second = try store.open(documentAt: makePDF("status-second", pageCount: 8), in: windowID)
+        store.activateTab(sessionID: first.id, in: windowID)
+        let rightPane = try XCTUnwrap(store.splitPane(from: .primary, layout: .sideBySide, sessionID: second.id, in: windowID))
+
+        let workspace = ReaderWorkspaceViewController(documentStore: store, windowID: windowID)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
+            styleMask: [.titled, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = workspace
+        window.setContentSize(NSSize(width: 920, height: 640))
+        window.layoutIfNeeded()
+        defer { window.close() }
+
+        let primaryReader = workspace.primaryReaderViewController
+        let container = primaryReader.pdfContainerView
+        XCTAssertTrue(container.testingDragHandle.isHidden)
+        XCTAssertTrue(container.testingZoomButton.isHidden)
+
+        // Hover reveals in-place drag overlay without changing status bar width.
+        let baseWidth = container.statusBar.frame.width
+        container.testingSetStatusBarHovered(true)
+        window.layoutIfNeeded()
+        XCTAssertFalse(container.testingDragHandle.isHidden)
+        XCTAssertEqual(container.statusBar.frame.width, baseWidth, accuracy: 0.5)
+        container.pageCounterView.beginEditing()
+        XCTAssertTrue(container.testingDragHandle.isHidden)
+        container.pageCounterView.cancelEditing()
+        XCTAssertFalse(container.testingDragHandle.isHidden)
+        container.testingSetStatusBarHovered(false)
+        XCTAssertTrue(container.testingDragHandle.isHidden)
+
+        // Evaluating pane drag from rightPane onto primary center returns .center, and onto itself returns nil.
+        let panePayload = PaneDragPayload(windowID: windowID, pane: rightPane)
+        let bounds = NSRect(x: 0, y: 0, width: 450, height: 640)
+        XCTAssertEqual(workspace.evaluatePaneDrop(panePayload, at: NSPoint(x: 225, y: 320), in: bounds, targetPane: .primary), .center)
+        XCTAssertEqual(workspace.evaluatePaneDrop(panePayload, at: NSPoint(x: 225, y: 600), in: bounds, targetPane: .primary), .bottom)
+        XCTAssertNil(workspace.evaluatePaneDrop(panePayload, at: NSPoint(x: 225, y: 320), in: bounds, targetPane: rightPane))
+
+        // Zooming focused pane (now pane 1 after beginEditing) shows zoom indicator even when page counter is hidden.
+        workspace.togglePaneZoom()
+        window.layoutIfNeeded()
+        let zoomedContainer = workspace.activeReaderViewController().pdfContainerView
+        zoomedContainer.testingSetStatusBarHovered(true)
+        XCTAssertTrue(zoomedContainer.testingDragHandle.isHidden)
+        XCTAssertTrue(zoomedContainer.testingDragCatcher.isHidden)
+        XCTAssertFalse(zoomedContainer.testingZoomButton.isHidden)
+        XCTAssertNotNil(zoomedContainer.testingZoomButton.image)
+        XCTAssertTrue(zoomedContainer.testingZoomButton.title.isEmpty)
+
+        var config = store.appConfiguration
+        config.reader.showPageCounter = false
+        store.updateAppConfiguration(config)
+        window.layoutIfNeeded()
+        XCTAssertFalse(zoomedContainer.statusBar.isHidden)
+        XCTAssertFalse(zoomedContainer.testingZoomButton.isHidden)
+        XCTAssertEqual(zoomedContainer.statusBar.frame.width, zoomedContainer.statusBar.frame.height, accuracy: 0.5)
+        XCTAssertEqual(zoomedContainer.testingStatusBarContextMenu?.items.count, 2)
+
+        // Clicking zoom button restores split; with page counter hidden, split pane still keeps circular badge & drag.
+        zoomedContainer.testingZoomButton.performClick(nil)
+        window.layoutIfNeeded()
+        XCTAssertNil(store.zoomedPane(in: windowID))
+        XCTAssertFalse(zoomedContainer.statusBar.isHidden)
+        XCTAssertEqual(zoomedContainer.statusBar.frame.width, zoomedContainer.statusBar.frame.height, accuracy: 0.5)
+        zoomedContainer.testingSetStatusBarHovered(true)
+        XCTAssertFalse(zoomedContainer.testingDragHandle.isHidden)
+        XCTAssertFalse(zoomedContainer.testingDragCatcher.isHidden)
+        XCTAssertEqual(zoomedContainer.testingStatusBarContextMenu?.items.count, 5)
+
+        if #available(macOS 26.0, *) {
+            config.layout.glassEnabled = true
+            store.updateAppConfiguration(config)
+            workspace.refreshThemeAppearance()
+            XCTAssertNotNil(zoomedContainer.statusBar.subviews.first { $0 is NSGlassEffectView })
+
+            config.layout.glassEnabled = false
+            store.updateAppConfiguration(config)
+            workspace.refreshThemeAppearance()
+            XCTAssertNil(zoomedContainer.statusBar.subviews.first { $0 is NSGlassEffectView })
+        }
+    }
+
+    func testSwapFocusedPaneAndEqualizeSplitRatios() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let windowID = store.defaultWindowID
+        let first = try store.open(documentAt: makePDF("swap-key-first"), in: windowID)
+        let second = try store.open(documentAt: makePDF("swap-key-second"), in: windowID)
+        store.activateTab(sessionID: first.id, in: windowID)
+        let rightPane = try XCTUnwrap(store.splitPane(from: .primary, layout: .sideBySide, sessionID: second.id, in: windowID))
+        if case let .split(id, _, _, _, _) = store.readerLayout(in: windowID) {
+            store.updateSplitRatio(0.32, splitID: id, in: windowID)
+        }
+
+        let workspace = ReaderWorkspaceViewController(documentStore: store, windowID: windowID)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
+            styleMask: [.titled, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = workspace
+        window.setContentSize(NSSize(width: 920, height: 640))
+        window.layoutIfNeeded()
+        defer { window.close() }
+
+        // Equalize resets custom 0.32 ratio back to 0.5.
+        workspace.equalizeSplitRatios()
+        if case let .split(_, _, ratio, _, _) = store.readerLayout(in: windowID) {
+            XCTAssertEqual(ratio, 0.5, accuracy: 0.001)
+        } else {
+            XCTFail("Expected split root")
+        }
+
+        // Focused rightPane swaps left with primary.
+        XCTAssertTrue(workspace.swapFocusedPane(direction: .left))
+        XCTAssertEqual(store.readerPanes(in: windowID).map(\.id), [rightPane, .primary])
+        XCTAssertEqual(store.focusedPane(in: windowID), rightPane)
+    }
+
+    func testSplitArrowFocusAndSwapShortcutsRespectSplitState() throws {
+        _ = NSApplication.shared
+        var isSplit = false
+        var focusedDirections: [String] = []
+        var swappedDirections: [String] = []
+        let controller = ReaderShortcutsController(
+            shortcutsProvider: { AppConfiguration.Shortcuts.default.bindings },
+            handlerProvider: {
+                [
+                    .focusPaneLeft: { focusedDirections.append("left") },
+                    .focusPaneRight: { focusedDirections.append("right") },
+                    .swapPaneLeft: { swappedDirections.append("left") },
+                    .swapPaneUp: { swappedDirections.append("up") },
+                ]
+            },
+            isSplitEnabledProvider: { _ in isSplit }
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let optLeft = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.option], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil,
+            characters: "\u{F702}", charactersIgnoringModifiers: "\u{F702}", isARepeat: false, keyCode: 123
+        )!
+        let cmdLeft = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil,
+            characters: "\u{F702}", charactersIgnoringModifiers: "\u{F702}", isARepeat: false, keyCode: 123
+        )!
+        let cmdUp = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil,
+            characters: "\u{F700}", charactersIgnoringModifiers: "\u{F700}", isARepeat: false, keyCode: 126
+        )!
+
+        // Single-pane reading passes arrow shortcuts through natively.
+        XCTAssertFalse(controller.handleShortcutEvent(for: optLeft, in: window))
+        XCTAssertFalse(controller.handleShortcutEvent(for: cmdLeft, in: window))
+
+        // Split reading routes Option+Arrow to focus and Command+Arrow to swap.
+        isSplit = true
+        XCTAssertTrue(controller.handleShortcutEvent(for: optLeft, in: window))
+        XCTAssertTrue(controller.handleShortcutEvent(for: cmdLeft, in: window))
+        XCTAssertTrue(controller.handleShortcutEvent(for: cmdUp, in: window))
+        XCTAssertEqual(focusedDirections, ["left"])
+        XCTAssertEqual(swappedDirections, ["left", "up"])
+    }
+
     private func makePDF(_ name: String, pageCount: Int = 1) throws -> URL {
         try TestPDFFixtures.makeBlankPDF(named: name, pageCount: pageCount)
     }

@@ -693,6 +693,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         _ = splitViewController.readerWorkspaceViewController.focusPane(direction: direction)
     }
 
+    func swapReaderPane(_ direction: ReaderPaneDirection) {
+        _ = splitViewController.readerWorkspaceViewController.swapFocusedPane(direction: direction)
+    }
+
     func toggleReaderPaneZoom() {
         splitViewController.readerWorkspaceViewController.togglePaneZoom()
     }

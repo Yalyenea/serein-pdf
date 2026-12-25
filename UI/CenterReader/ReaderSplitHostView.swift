@@ -249,6 +249,10 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            resetRatioToEqual()
+            return
+        }
         onWillResize?(paneIDs)
         isDraggingDivider = true
         super.mouseDown(with: event)
@@ -258,6 +262,15 @@ final class ReaderSplitHostView: NSSplitView, NSSplitViewDelegate {
             ratio = Double((isVertical ? first.frame.width : first.frame.height) / available)
             onRatioChanged?(splitID, ratio)
         }
+        onDidResize?(paneIDs)
+    }
+
+    func resetRatioToEqual() {
+        guard subviews.count == 2 else { return }
+        onWillResize?(paneIDs)
+        ratio = 0.5
+        resizeSubviews(withOldSize: bounds.size)
+        onRatioChanged?(splitID, 0.5)
         onDidResize?(paneIDs)
     }
 

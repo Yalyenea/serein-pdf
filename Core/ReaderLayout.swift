@@ -89,6 +89,53 @@ indirect enum ReaderLayoutNode: Equatable, Codable, Sendable {
                    second: second.updatingRatio(ratio, splitID: splitID))
         }
     }
+
+    func swapping(_ a: ReaderPane, _ b: ReaderPane) -> ReaderLayoutNode {
+        switch self {
+        case let .pane(id):
+            if id == a { return .pane(b) }
+            if id == b { return .pane(a) }
+            return self
+        case let .split(id, layout, ratio, first, second):
+            return .split(id: id, layout: layout, ratio: ratio,
+                          first: first.swapping(a, b), second: second.swapping(a, b))
+        }
+    }
+
+    func moving(
+        _ source: ReaderPane,
+        to target: ReaderPane,
+        layout: ReaderSplitLayout,
+        placement: ReaderSplitPlacement
+    ) -> ReaderLayoutNode? {
+        guard source != target, paneIDs.contains(source), paneIDs.contains(target),
+              let pruned = removing(source) else { return nil }
+        let first: ReaderLayoutNode = placement == .before ? .pane(source) : .pane(target)
+        let second: ReaderLayoutNode = placement == .before ? .pane(target) : .pane(source)
+        return pruned.replacing(target, with: .split(id: UUID(), layout: layout, ratio: 0.5, first: first, second: second))
+    }
+
+    func hasSameStructure(as other: ReaderLayoutNode) -> Bool {
+        switch (self, other) {
+        case let (.pane(a), .pane(b)):
+            return a == b
+        case let (.split(_, layoutA, _, firstA, secondA), .split(_, layoutB, _, firstB, secondB)):
+            return layoutA == layoutB
+                && firstA.hasSameStructure(as: firstB)
+                && secondA.hasSameStructure(as: secondB)
+        default:
+            return false
+        }
+    }
+
+    func equalizingRatios() -> ReaderLayoutNode {
+        switch self {
+        case .pane: self
+        case let .split(id, layout, _, first, second):
+            .split(id: id, layout: layout, ratio: 0.5,
+                   first: first.equalizingRatios(), second: second.equalizingRatios())
+        }
+    }
 }
 
 struct ReaderPaneState: Equatable, Sendable {

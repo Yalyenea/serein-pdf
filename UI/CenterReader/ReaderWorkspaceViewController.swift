@@ -10,10 +10,17 @@ private final class ReaderPaneDropPreviewView: NSView {
 }
 
 private final class ReaderPaneHostView: WorkspacePanelView {
+    private enum DragOperation {
+        case tab(TabDragPayload)
+        case pane(PaneDragPayload)
+    }
+
     let focusMark = ReaderPaneFocusMark()
     private let dropPreviewView = ReaderPaneDropPreviewView()
     var onEvaluateTabDrop: ((TabDragPayload, NSPoint, NSRect) -> ReaderPaneDropZone?)?
     var onPerformTabDrop: ((TabDragPayload, ReaderPaneDropZone) -> Bool)?
+    var onEvaluatePaneDrop: ((PaneDragPayload, NSPoint, NSRect) -> ReaderPaneDropZone?)?
+    var onPerformPaneDrop: ((PaneDragPayload, ReaderPaneDropZone) -> Bool)?
     private var activeDropZone: ReaderPaneDropZone?
 
     override func viewDidChangeEffectiveAppearance() {
@@ -29,7 +36,7 @@ private final class ReaderPaneHostView: WorkspacePanelView {
     }
 
     func installOverlays() {
-        registerForDraggedTypes([TabDragPayload.pasteboardType])
+        registerForDraggedTypes([TabDragPayload.pasteboardType, PaneDragPayload.pasteboardType])
 
         dropPreviewView.identifier = .init("readerPaneDropPreview")
         dropPreviewView.wantsLayer = true
@@ -87,15 +94,26 @@ private final class ReaderPaneHostView: WorkspacePanelView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { setDropZone(nil) }
-        guard let (payload, zone) = resolvedDrop(for: sender) else { return false }
-        return onPerformTabDrop?(payload, zone) ?? false
+        guard let (operation, zone) = resolvedDrop(for: sender) else { return false }
+        switch operation {
+        case let .tab(payload):
+            return onPerformTabDrop?(payload, zone) ?? false
+        case let .pane(payload):
+            return onPerformPaneDrop?(payload, zone) ?? false
+        }
     }
 
-    private func resolvedDrop(for sender: NSDraggingInfo) -> (TabDragPayload, ReaderPaneDropZone)? {
-        guard let payload = TabDragPayload.read(from: sender.draggingPasteboard) else { return nil }
+    private func resolvedDrop(for sender: NSDraggingInfo) -> (DragOperation, ReaderPaneDropZone)? {
         let point = convert(sender.draggingLocation, from: nil)
-        guard let zone = onEvaluateTabDrop?(payload, point, bounds) else { return nil }
-        return (payload, zone)
+        if let payload = PaneDragPayload.read(from: sender.draggingPasteboard),
+           let zone = onEvaluatePaneDrop?(payload, point, bounds) {
+            return (.pane(payload), zone)
+        }
+        if let payload = TabDragPayload.read(from: sender.draggingPasteboard),
+           let zone = onEvaluateTabDrop?(payload, point, bounds) {
+            return (.tab(payload), zone)
+        }
+        return nil
     }
 
     private func updateDropPreview(for sender: NSDraggingInfo) -> NSDragOperation {
@@ -109,16 +127,53 @@ private final class ReaderPaneHostView: WorkspacePanelView {
 
     private func setDropZone(_ zone: ReaderPaneDropZone?) {
         guard activeDropZone != zone || dropPreviewView.isHidden == (zone != nil) else { return }
+        let wasHidden = dropPreviewView.isHidden
         activeDropZone = zone
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        let shouldAnimate = window?.isVisible == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if let zone {
-            dropPreviewView.frame = ReaderPaneGeometry.dropPreviewRect(for: zone, in: bounds)
-            dropPreviewView.isHidden = false
+            let targetFrame = ReaderPaneGeometry.dropPreviewRect(for: zone, in: bounds)
+            if wasHidden {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                dropPreviewView.frame = targetFrame
+                dropPreviewView.alphaValue = shouldAnimate ? 0 : 1
+                dropPreviewView.isHidden = false
+                CATransaction.commit()
+                if shouldAnimate {
+                    NSAnimationContext.runAnimationGroup { context in
+                        context.duration = 0.12
+                        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                        dropPreviewView.animator().alphaValue = 1
+                    }
+                }
+            } else if shouldAnimate {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.12
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                    dropPreviewView.animator().frame = targetFrame
+                }
+            } else {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                dropPreviewView.frame = targetFrame
+                CATransaction.commit()
+            }
+        } else if shouldAnimate && !wasHidden {
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.10
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                dropPreviewView.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.activeDropZone == nil else { return }
+                    self.dropPreviewView.isHidden = true
+                    self.dropPreviewView.alphaValue = 1
+                }
+            })
         } else {
             dropPreviewView.isHidden = true
+            dropPreviewView.alphaValue = 1
         }
-        CATransaction.commit()
     }
 }
 
@@ -127,6 +182,7 @@ private final class ReaderWorkspaceContainerView: NSView {
 }
 
 final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
+    static var paneZoomAnimationDuration: TimeInterval = 0.22
     let documentStore: DocumentStore
     let windowID: UUID
     let floatingOutlineViewController: FloatingOutlineViewController
@@ -174,6 +230,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     private var appliedLayout: ReaderLayoutNode?
     private var appliedGroupID: UUID?
     private var appliedZoomedPane: ReaderPane?
+    private var zoomAnimationGeneration = 0
     private var appliedFocusedPane: ReaderPane?
     private var appliedSearchSource: SearchSnapshotSource?
     private var appliedReadingFocusSettings: ReadingFocusSettings?
@@ -304,10 +361,41 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         return true
     }
 
-    func togglePaneZoom() {
+    @discardableResult
+    func swapFocusedPane(direction: ReaderPaneDirection) -> Bool {
+        guard let layout = documentStore.readerLayout(in: windowID),
+              layout.paneIDs.count > 1 else { return false }
+        let focused = documentStore.focusedPane(in: windowID)
+        guard let target = ReaderPaneGeometry.neighbour(
+            from: focused, direction: direction,
+            frames: paneFrames(for: layout), recentFocus: recentFocus
+        ) else { return false }
+        flushPendingReadingPositions()
+        guard documentStore.movePane(focused, onto: target, zone: .center, in: windowID) else { return false }
+        focusActiveReader()
+        return true
+    }
+
+    func togglePaneZoom(for pane: ReaderPane? = nil) {
+        if let pane, documentStore.focusedPane(in: windowID) != pane {
+            documentStore.setFocusedPane(pane, in: windowID)
+        }
         flushPendingReadingPositions()
         documentStore.togglePaneZoom(in: windowID)
         focusActiveReader()
+    }
+
+    func equalizeSplitRatios() {
+        flushPendingReadingPositions()
+        documentStore.equalizeSplitRatios(in: windowID)
+    }
+
+    @discardableResult
+    func closePane(_ pane: ReaderPane) -> Bool {
+        flushPendingReadingPositions()
+        let closed = documentStore.closePane(pane, in: windowID)
+        if closed { focusActiveReader() }
+        return closed
     }
 
     @discardableResult
@@ -468,6 +556,71 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         ) else { return false }
         focusActiveReader()
         view.window?.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    func evaluatePaneDrop(
+        _ payload: PaneDragPayload,
+        at point: NSPoint,
+        in bounds: NSRect,
+        targetPane: ReaderPane
+    ) -> ReaderPaneDropZone? {
+        guard payload.windowID == windowID,
+              payload.pane != targetPane,
+              !isPresentationEnabled, !isOverviewPresentationActive,
+              splitPicker == nil, appliedZoomedPane == nil,
+              let layout = documentStore.readerLayout(in: windowID),
+              layout.paneIDs.count > 1 else { return nil }
+
+        let canMove: (ReaderSplitLayout, ReaderSplitPlacement) -> Bool = { splitLayout, placement in
+            guard let proposed = layout.moving(payload.pane, to: targetPane, layout: splitLayout, placement: placement),
+                  !proposed.hasSameStructure(as: layout) else { return false }
+            let minimum = ReaderPaneGeometry.minimumSize(for: proposed, divider: self.paneStyle.readerDividerThickness)
+            return self.contentContainer.bounds.width >= minimum.width
+                && self.contentContainer.bounds.height >= minimum.height
+        }
+
+        let canLeft = canMove(.sideBySide, .before)
+        let canRight = canMove(.sideBySide, .after)
+        let canTop = canMove(.stacked, .before)
+        let canBottom = canMove(.stacked, .after)
+        guard let zone = ReaderPaneGeometry.dropZone(
+            at: point,
+            in: bounds,
+            canSplitSideBySide: canLeft || canRight,
+            canSplitStacked: canTop || canBottom,
+            allowsCenter: true
+        ) else { return nil }
+
+        switch zone {
+        case .left: return canLeft ? .left : .center
+        case .right: return canRight ? .right : .center
+        case .top: return canTop ? .top : .center
+        case .bottom: return canBottom ? .bottom : .center
+        case .center: return .center
+        }
+    }
+
+    @discardableResult
+    func performPaneDrop(
+        _ payload: PaneDragPayload,
+        onto targetPane: ReaderPane,
+        zone: ReaderPaneDropZone
+    ) -> Bool {
+        guard payload.windowID == windowID, payload.pane != targetPane,
+              !isPresentationEnabled, !isOverviewPresentationActive,
+              splitPicker == nil, appliedZoomedPane == nil else { return false }
+        if let splitLayout = zone.splitLayout, let placement = zone.splitPlacement,
+           let layout = documentStore.readerLayout(in: windowID) {
+            guard let proposed = layout.moving(payload.pane, to: targetPane, layout: splitLayout, placement: placement),
+                  !proposed.hasSameStructure(as: layout) else { return false }
+            let minimum = ReaderPaneGeometry.minimumSize(for: proposed, divider: paneStyle.readerDividerThickness)
+            guard contentContainer.bounds.width >= minimum.width,
+                  contentContainer.bounds.height >= minimum.height else { return false }
+        }
+        flushPendingReadingPositions()
+        guard documentStore.movePane(payload.pane, onto: targetPane, zone: zone, in: windowID) else { return false }
+        focusActiveReader()
         return true
     }
 
@@ -921,47 +1074,98 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             }
         }
         let isNewSplit = appliedGroupID == groupID && appliedLayout != nil && !addedIDs.isEmpty && oldIDs.isSubset(of: Set(paneIDs))
+        let isPureZoomTransition = layoutChanged
+            && !paneCollectionChanged
+            && changedSessionIDs.isEmpty
+            && appliedLayout == layout
+            && appliedZoomedPane != zoomedPane
+            && Self.paneZoomAnimationDuration > 0
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            && view.window?.isVisible == true
+
         if layoutChanged || paneCollectionChanged {
-            NSLayoutConstraint.deactivate(zoomConstraints)
-            zoomConstraints = []
-            NSLayoutConstraint.deactivate(rootConstraints)
-            rootConstraints = []
-            zoomContainer.subviews.forEach { $0.removeFromSuperview() }
-            let root = render(layout)
-            updateSplitGeometry(for: layout)
-            if renderedRoot !== root {
-                if renderedRoot?.superview === contentContainer { renderedRoot?.removeFromSuperview() }
-                contentContainer.addSubview(root)
-                renderedRoot = root
-            }
-            rootConstraints = edgeConstraints(for: root, in: contentContainer)
-            NSLayoutConstraint.activate(rootConstraints)
-            root.frame = contentContainer.bounds
-            root.layoutSubtreeIfNeeded()
-            let liveSplitIDs = splitIDs(in: layout)
-            for id in Set(splitHosts.keys).subtracting(liveSplitIDs) {
-                splitHosts.removeValue(forKey: id)?.removeFromSuperview()
-            }
-            contentContainer.isHidden = zoomedPane != nil
-            zoomContainer.isHidden = zoomedPane == nil
-            if let pane = zoomedPane, let host = hosts[pane] {
+            zoomAnimationGeneration += 1
+            let generation = zoomAnimationGeneration
+            let desiredFrames = paneFrames(for: layout)
+
+            if isPureZoomTransition, let targetPane = zoomedPane, let host = hosts[targetPane] {
+                let startFrame = desiredFrames[targetPane] ?? zoomContainer.bounds
+                NSLayoutConstraint.deactivate(zoomConstraints)
+                zoomConstraints = []
+                zoomContainer.subviews.forEach { $0.removeFromSuperview() }
                 host.removeFromSuperview()
+                host.translatesAutoresizingMaskIntoConstraints = true
+                host.autoresizingMask = []
                 zoomContainer.addSubview(host)
+                host.frame = startFrame
+                zoomContainer.isHidden = false
+                contentContainer.isHidden = false
+                contentContainer.alphaValue = 1
+                appliedLayout = layout
+                appliedZoomedPane = zoomedPane
+                let capturedAnchors = anchors
+                let capturedResized = resizedIDs
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = Self.paneZoomAnimationDuration
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                    host.animator().frame = zoomContainer.bounds
+                    contentContainer.animator().alphaValue = 0
+                }, completionHandler: { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.zoomAnimationGeneration == generation else { return }
+                        self.contentContainer.isHidden = true
+                        self.contentContainer.alphaValue = 1
+                        self.zoomConstraints = self.edgeConstraints(for: host, in: self.zoomContainer)
+                        NSLayoutConstraint.activate(self.zoomConstraints)
+                        self.view.layoutSubtreeIfNeeded()
+                        self.applyFloatingOutlineSize()
+                        for pane in capturedResized {
+                            guard let reader = self.readers[pane] else { continue }
+                            reader.reflowForContainerSizeChange()
+                            if let anchor = capturedAnchors[pane] { _ = reader.go(to: anchor, recordHistory: false) }
+                        }
+                    }
+                })
+            } else if isPureZoomTransition, let previousPane = appliedZoomedPane, let host = hosts[previousPane] {
+                let targetFrame = desiredFrames[previousPane] ?? zoomContainer.bounds
+                NSLayoutConstraint.deactivate(zoomConstraints)
+                zoomConstraints = []
+                host.translatesAutoresizingMaskIntoConstraints = true
+                host.autoresizingMask = []
                 host.frame = zoomContainer.bounds
-                zoomConstraints = edgeConstraints(for: host, in: zoomContainer)
-                NSLayoutConstraint.activate(zoomConstraints)
+                zoomContainer.isHidden = false
+                contentContainer.isHidden = false
+                contentContainer.alphaValue = 0
+                appliedLayout = layout
+                appliedZoomedPane = nil
+                let capturedAnchors = anchors
+                let capturedResized = resizedIDs
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = Self.paneZoomAnimationDuration
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                    host.animator().frame = targetFrame
+                    contentContainer.animator().alphaValue = 1
+                }, completionHandler: { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.zoomAnimationGeneration == generation else { return }
+                        self.mountLayoutSynchronously(layout, zoomedPane: nil)
+                        for pane in capturedResized {
+                            guard let reader = self.readers[pane] else { continue }
+                            reader.reflowForContainerSizeChange()
+                            if let anchor = capturedAnchors[pane] { _ = reader.go(to: anchor, recordHistory: false) }
+                        }
+                    }
+                })
+            } else {
+                mountLayoutSynchronously(layout, zoomedPane: zoomedPane)
             }
-            appliedLayout = layout
-            appliedZoomedPane = zoomedPane
-            view.layoutSubtreeIfNeeded()
-            applyFloatingOutlineSize()
         }
         // PDFKit restores its viewport while binding a document. New readers
         // must already occupy their final pane bounds before that restoration.
         for pane in changedSessionIDs {
             readers[pane]?.targetSessionID = pendingSessionIDs[pane]
         }
-        if layoutChanged || paneCollectionChanged {
+        if (layoutChanged && !isPureZoomTransition) || paneCollectionChanged {
             for pane in resizedIDs.union(addedIDs) {
                 guard let reader = readers[pane] else { continue }
                 reader.reflowForContainerSizeChange()
@@ -980,7 +1184,15 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         appliedGroupID = groupID
         let focusedPane = documentStore.focusedPane(in: windowID)
         for (index, pane) in paneIDs.enumerated() {
-            readers[pane]?.setPaneNumber(paneIDs.count > 1 ? index + 1 : nil, focused: pane == focusedPane)
+            let isSplit = paneIDs.count > 1
+            let isZoomed = zoomedPane == pane && isSplit
+            readers[pane]?.setPaneNumber(
+                isSplit ? index + 1 : nil,
+                totalPanes: paneIDs.count,
+                focused: pane == focusedPane,
+                isZoomed: isZoomed,
+                dragPayload: isSplit && zoomedPane == nil ? PaneDragPayload(windowID: windowID, pane: pane) : nil
+            )
             readers[pane]?.setLocalEventMonitoringEnabled(zoomedPane == nil || zoomedPane == pane)
         }
         documentStore.rebuildSearchIfNeeded(in: windowID)
@@ -1000,6 +1212,43 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             activeReaderViewController().publishViewportPosition(force: true)
         }
         updateFloatingOutlineSuppression()
+    }
+
+    private func mountLayoutSynchronously(_ layout: ReaderLayoutNode, zoomedPane: ReaderPane?) {
+        NSLayoutConstraint.deactivate(zoomConstraints)
+        zoomConstraints = []
+        NSLayoutConstraint.deactivate(rootConstraints)
+        rootConstraints = []
+        zoomContainer.subviews.forEach { $0.removeFromSuperview() }
+        let root = render(layout)
+        updateSplitGeometry(for: layout)
+        if renderedRoot !== root {
+            if renderedRoot?.superview === contentContainer { renderedRoot?.removeFromSuperview() }
+            contentContainer.addSubview(root)
+            renderedRoot = root
+        }
+        rootConstraints = edgeConstraints(for: root, in: contentContainer)
+        NSLayoutConstraint.activate(rootConstraints)
+        root.frame = contentContainer.bounds
+        root.layoutSubtreeIfNeeded()
+        let liveSplitIDs = splitIDs(in: layout)
+        for id in Set(splitHosts.keys).subtracting(liveSplitIDs) {
+            splitHosts.removeValue(forKey: id)?.removeFromSuperview()
+        }
+        contentContainer.alphaValue = 1
+        contentContainer.isHidden = zoomedPane != nil
+        zoomContainer.isHidden = zoomedPane == nil
+        if let pane = zoomedPane, let host = hosts[pane] {
+            host.removeFromSuperview()
+            zoomContainer.addSubview(host)
+            host.frame = zoomContainer.bounds
+            zoomConstraints = edgeConstraints(for: host, in: zoomContainer)
+            NSLayoutConstraint.activate(zoomConstraints)
+        }
+        appliedLayout = layout
+        appliedZoomedPane = zoomedPane
+        view.layoutSubtreeIfNeeded()
+        applyFloatingOutlineSize()
     }
 
     private func updateFocusMark() {
@@ -1036,11 +1285,29 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         reader.onSplitRequested = { [weak self] sessionID, position, layout in
             self?.splitPane(from: pane, layout: layout, sessionID: sessionID, readingPosition: position) ?? false
         }
+        reader.onRestoreSplitZoomRequested = { [weak self] in
+            self?.togglePaneZoom(for: pane)
+        }
+        reader.onEqualizeSplitRequested = { [weak self] in
+            self?.equalizeSplitRatios()
+        }
+        reader.onClosePaneRequested = { [weak self] in
+            _ = self?.closePane(pane)
+        }
+        reader.onExitSplitRequested = { [weak self] in
+            self?.exitSplit()
+        }
         host.onEvaluateTabDrop = { [weak self] payload, point, bounds in
             self?.evaluateTabDrop(payload, at: point, in: bounds, pane: pane)
         }
         host.onPerformTabDrop = { [weak self] payload, zone in
             self?.performTabDrop(payload, onto: pane, zone: zone) ?? false
+        }
+        host.onEvaluatePaneDrop = { [weak self] payload, point, bounds in
+            self?.evaluatePaneDrop(payload, at: point, in: bounds, targetPane: pane)
+        }
+        host.onPerformPaneDrop = { [weak self] payload, zone in
+            self?.performPaneDrop(payload, onto: pane, zone: zone) ?? false
         }
         embed(reader, in: host)
         host.installOverlays()

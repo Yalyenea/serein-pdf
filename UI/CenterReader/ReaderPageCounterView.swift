@@ -5,6 +5,7 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     var onBeginEditing: (() -> Void)?
     var onGoToPage: ((Int) -> Bool)?
     var onReturnFocus: (() -> Void)?
+    var onEditingStateChanged: ((Bool) -> Void)?
 
     private let button = NSButton(title: "", target: nil, action: nil)
     private let field = NSTextField(string: "")
@@ -34,8 +35,8 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
             control.translatesAutoresizingMaskIntoConstraints = false
             addSubview(control)
             NSLayoutConstraint.activate([
-                control.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-                control.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+                control.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+                control.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
                 control.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         }
@@ -57,7 +58,7 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
         let width = NSString(string: displayText).size(withAttributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
         ]).width
-        return NSSize(width: max(60, ceil(width) + 16), height: 24)
+        return NSSize(width: max(46, ceil(width) + 16), height: 24)
     }
 
     func update(pageIndex: Int, pageCount: Int, displayMode: ReaderDisplayMode, displayPrefix: String = "") {
@@ -116,6 +117,7 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
         guard pageCount > 0, !isEditing else { return }
         onBeginEditing?()
         isEditing = true
+        onEditingStateChanged?(true)
         field.stringValue = "\(pageIndex + 1)"
         button.isHidden = true
         field.isHidden = false
@@ -135,6 +137,7 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     func cancelEditing(restoreFocus: Bool = false) {
         guard isEditing else { return }
         isEditing = false
+        onEditingStateChanged?(false)
         if let editor = field.currentEditor(), window?.firstResponder === editor {
             window?.makeFirstResponder(nil)
         }

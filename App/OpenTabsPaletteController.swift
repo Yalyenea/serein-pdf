@@ -381,10 +381,30 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
         (window as? OpenTabsSwitcherPanel)?.center(relativeTo: parentWindow)
         window.invalidateShadow()
 
+        let wasVisible = window.isVisible
+        let willCommitImmediately: Bool
+        if case .heldControl = activationMode, !modifierFlags().contains(.control) {
+            willCommitImmediately = true
+        } else {
+            willCommitImmediately = false
+        }
+
+        if !wasVisible && !willCommitImmediately && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            window.alphaValue = 0
+        } else {
+            window.alphaValue = 1
+        }
         showWindow(nil)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(tableView)
         NSApp.activate()
+        if !wasVisible && !willCommitImmediately && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.11
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().alphaValue = 1
+            }
+        }
         activateIfControlReleased(modifierFlags())
     }
 

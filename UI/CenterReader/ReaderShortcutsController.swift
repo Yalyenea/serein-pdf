@@ -12,6 +12,16 @@ final class ReaderShortcutsController {
         (KeyboardShortcut(key: "2", modifiers: []), .highlightColorYellow),
         (KeyboardShortcut(key: "3", modifiers: []), .highlightColorGreen),
     ]
+    private static let optionArrowFocusShortcuts: [(KeyboardShortcut, ShortcutCommand)] = [
+        (KeyboardShortcut(key: "left", modifiers: [.option]), .focusPaneLeft),
+        (KeyboardShortcut(key: "down", modifiers: [.option]), .focusPaneDown),
+        (KeyboardShortcut(key: "up", modifiers: [.option]), .focusPaneUp),
+        (KeyboardShortcut(key: "right", modifiers: [.option]), .focusPaneRight),
+    ]
+    private static let splitOnlyCommands: Set<ShortcutCommand> = [
+        .focusPaneLeft, .focusPaneDown, .focusPaneUp, .focusPaneRight,
+        .swapPaneLeft, .swapPaneDown, .swapPaneUp, .swapPaneRight,
+    ]
     static let windowRoutedCommands: [ShortcutCommand] = [
         .navigateBack,
         .navigateForward,
@@ -23,11 +33,16 @@ final class ReaderShortcutsController {
         .focusPaneDown,
         .focusPaneUp,
         .focusPaneRight,
+        .swapPaneLeft,
+        .swapPaneDown,
+        .swapPaneUp,
+        .swapPaneRight,
     ]
 
     private let shortcutsProvider: @MainActor () -> [ShortcutCommand: KeyboardShortcut]
     private let handlerProvider: @MainActor () -> [ShortcutCommand: ShortcutHandler]
     private let isAnnotationModeEnabledProvider: @MainActor (NSWindow) -> Bool
+    private let isSplitEnabledProvider: @MainActor (NSWindow) -> Bool
     private let bookPageTurnHandler: BookPageTurnHandler
     private let verticalPageTurnHandler: VerticalPageTurnHandler
 
@@ -35,12 +50,14 @@ final class ReaderShortcutsController {
         shortcutsProvider: @escaping @MainActor () -> [ShortcutCommand: KeyboardShortcut],
         handlerProvider: @escaping @MainActor () -> [ShortcutCommand: ShortcutHandler],
         isAnnotationModeEnabledProvider: @escaping @MainActor (NSWindow) -> Bool = { _ in false },
+        isSplitEnabledProvider: @escaping @MainActor (NSWindow) -> Bool = { _ in true },
         bookPageTurnHandler: @escaping BookPageTurnHandler = { _, _ in false },
         verticalPageTurnHandler: @escaping VerticalPageTurnHandler = { _, _ in false }
     ) {
         self.shortcutsProvider = shortcutsProvider
         self.handlerProvider = handlerProvider
         self.isAnnotationModeEnabledProvider = isAnnotationModeEnabledProvider
+        self.isSplitEnabledProvider = isSplitEnabledProvider
         self.bookPageTurnHandler = bookPageTurnHandler
         self.verticalPageTurnHandler = verticalPageTurnHandler
     }
@@ -67,7 +84,7 @@ final class ReaderShortcutsController {
             return true
         }
 
-        if handleWindowRoutedShortcut(for: event) {
+        if handleWindowRoutedShortcut(for: event, in: window) {
             return true
         }
 
@@ -91,15 +108,25 @@ final class ReaderShortcutsController {
         return bookPageTurnHandler(direction, window)
     }
 
-    private func handleWindowRoutedShortcut(for event: NSEvent) -> Bool {
+    private func handleWindowRoutedShortcut(for event: NSEvent, in window: NSWindow) -> Bool {
         let shortcuts = shortcutsProvider()
         let handlers = handlerProvider()
+        let isSplit = isSplitEnabledProvider(window)
         for command in Self.windowRoutedCommands {
+            if Self.splitOnlyCommands.contains(command), !isSplit { continue }
             guard let shortcut = shortcuts[command],
                   shortcut.matches(event: event),
                   let handler = handlers[command] else { continue }
             handler()
             return true
+        }
+        if isSplit {
+            for (shortcut, command) in Self.optionArrowFocusShortcuts {
+                guard shortcut.matches(event: event),
+                      let handler = handlers[command] else { continue }
+                handler()
+                return true
+            }
         }
         return false
     }

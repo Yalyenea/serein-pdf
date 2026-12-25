@@ -103,6 +103,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                     $0.window === window
                 }?.isAnnotationModeEnabled == true
             },
+            isSplitEnabledProvider: { [weak self] window in
+                guard let self else { return false }
+                return self.mainWindowControllers.values.first {
+                    $0.window === window
+                }?.isReaderSplitEnabled == true
+            },
             bookPageTurnHandler: { [weak self] direction, window in
                 guard let self,
                       let entry = self.mainWindowControllers.first(where: { $0.value.window === window }),
@@ -492,6 +498,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .focusPaneDown: { [weak self] in self?.focusPaneDown(nil) },
             .focusPaneUp: { [weak self] in self?.focusPaneUp(nil) },
             .focusPaneRight: { [weak self] in self?.focusPaneRight(nil) },
+            .swapPaneLeft: { [weak self] in self?.swapPaneLeft(nil) },
+            .swapPaneDown: { [weak self] in self?.swapPaneDown(nil) },
+            .swapPaneUp: { [weak self] in self?.swapPaneUp(nil) },
+            .swapPaneRight: { [weak self] in self?.swapPaneRight(nil) },
             .togglePaneZoom: { [weak self] in self?.togglePaneZoom(nil) },
             .openContainingFolder: { [weak self] in self?.openContainingFolder(nil) },
             .reopenLastClosed: { [weak self] in self?.reopenLastClosed(nil) },
@@ -770,6 +780,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func focusPaneDown(_ sender: Any?) { mainWindowController?.focusReaderPane(.down) }
     @objc func focusPaneUp(_ sender: Any?) { mainWindowController?.focusReaderPane(.up) }
     @objc func focusPaneRight(_ sender: Any?) { mainWindowController?.focusReaderPane(.right) }
+    @objc func swapPaneLeft(_ sender: Any?) { mainWindowController?.swapReaderPane(.left) }
+    @objc func swapPaneDown(_ sender: Any?) { mainWindowController?.swapReaderPane(.down) }
+    @objc func swapPaneUp(_ sender: Any?) { mainWindowController?.swapReaderPane(.up) }
+    @objc func swapPaneRight(_ sender: Any?) { mainWindowController?.swapReaderPane(.right) }
     @objc func togglePaneZoom(_ sender: Any?) { mainWindowController?.toggleReaderPaneZoom() }
 
     @objc

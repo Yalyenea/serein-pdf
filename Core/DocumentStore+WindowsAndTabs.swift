@@ -980,6 +980,37 @@ extension DocumentStore {
     }
 
     @discardableResult
+    func movePane(
+        _ source: ReaderPane,
+        onto target: ReaderPane,
+        zone: ReaderPaneDropZone,
+        in windowID: UUID
+    ) -> Bool {
+        guard source != target,
+              let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
+              var group = windowWorkspaces[index].activeGroup,
+              group.root.paneIDs.contains(source),
+              group.root.paneIDs.contains(target) else { return false }
+        let updatedRoot: ReaderLayoutNode
+        if let layout = zone.splitLayout, let placement = zone.splitPlacement {
+            guard let moved = group.root.moving(source, to: target, layout: layout, placement: placement),
+                  !moved.hasSameStructure(as: group.root) else { return false }
+            updatedRoot = moved
+        } else {
+            updatedRoot = group.root.swapping(source, target)
+        }
+        group.root = updatedRoot
+        group.focusedPane = source
+        group.zoomedPane = nil
+        windowWorkspaces[index].activeGroup = group
+        syncSplitTabSelection(in: windowID)
+        recordActiveDocument(in: windowID)
+        rebuildSearchIfNeeded(in: windowID)
+        notifyChange(.content, windowIDs: [windowID])
+        return true
+    }
+
+    @discardableResult
     func splitPane(from pane: ReaderPane, layout: ReaderSplitLayout, documentAt url: URL,
                    in windowID: UUID) throws -> ReaderPane? {
         guard readerPanes(in: windowID).contains(where: { $0.id == pane && $0.sessionID != nil }) else { return nil }
@@ -1025,6 +1056,17 @@ extension DocumentStore {
         group.root = root
         windowWorkspaces[index].activeGroup = group
         persistDocumentStoreState()
+    }
+
+    func equalizeSplitRatios(in windowID: UUID) {
+        guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
+              var group = windowWorkspaces[index].activeGroup,
+              group.root.paneIDs.count > 1 else { return }
+        let updated = group.root.equalizingRatios()
+        guard updated != group.root else { return }
+        group.root = updated
+        windowWorkspaces[index].activeGroup = group
+        notifyChange(.content, windowIDs: [windowID])
     }
 
     func togglePaneZoom(in windowID: UUID) {

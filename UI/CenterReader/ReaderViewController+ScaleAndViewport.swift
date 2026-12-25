@@ -632,8 +632,20 @@ extension ReaderViewController {
         pdfContainerView.positionStatusBar(avoiding: rail.isEmpty ? .zero : pdfContainerView.convert(rail, from: panel))
     }
 
-    func setPaneNumber(_ number: Int?, focused: Bool) {
-        pdfContainerView.setPaneNumber(documentStore.appConfiguration.reader.showPageCounter ? number : nil, focused: focused)
+    func setPaneNumber(
+        _ number: Int?,
+        totalPanes: Int = 1,
+        focused: Bool,
+        isZoomed: Bool = false,
+        dragPayload: PaneDragPayload? = nil
+    ) {
+        pdfContainerView.setPaneNumber(
+            number,
+            totalPanes: totalPanes,
+            focused: focused,
+            isZoomed: isZoomed,
+            dragPayload: dragPayload
+        )
     }
 
     func syncPageCounter() {
@@ -643,10 +655,10 @@ extension ReaderViewController {
               session.id == displayedSessionID,
               !session.isBlank else {
             counter.update(pageIndex: 0, pageCount: 0, displayMode: .singlePage)
-            pdfContainerView.statusBar.isHidden = true
+            pdfContainerView.setStatusBarAllowed(false, showsPageCounter: false)
             return
         }
-        pdfContainerView.statusBar.isHidden = isAllPagesOverviewActive || presentationOverlay.isPresentationEnabled || pdfView.isHidden
+        let statusAllowed = !isAllPagesOverviewActive && !presentationOverlay.isPresentationEnabled && !pdfView.isHidden
         let showPages = documentStore.appConfiguration.reader.showPageCounter
         if showPages {
             let index = pdfView.currentPage.map { document.index(for: $0) } ?? session.currentPageIndex
@@ -654,7 +666,7 @@ extension ReaderViewController {
         } else {
             counter.cancelEditing(restoreFocus: true)
         }
-        counter.isHidden = !showPages || pdfContainerView.statusBar.isHidden
+        pdfContainerView.setStatusBarAllowed(statusAllowed, showsPageCounter: showPages)
         updatePanLockIndicator()
     }
 

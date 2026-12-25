@@ -222,7 +222,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+K` → `Cmd+L` / `Cmd+K` → `Cmd+S`:打开 Settings 的 Library / Shortcuts 页
 
 **文档与 tab**
-- `Cmd+Option+T`:新建空白 tab;空白 tab 不绑定 PDF、不进入最近 / 重开历史、不跨启动恢复
+- `Cmd+T`:新建空白 tab;空白 tab 不绑定 PDF、不进入最近 / 重开历史、不跨启动恢复
 - `Cmd+O`:打开 PDF 或文件夹(自动扫描并打开文件夹内 PDF,支持多选文件夹)
 - `Cmd+R`:在 Finder 中显示当前 PDF
 - `Cmd+Shift+C`:复制当前 PDF 路径到剪贴板
@@ -255,7 +255,8 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+Shift+L`:右栏 Outline / Pages 切换
 - `B` / `Shift+B`:向右 / 向下预览新窗格，可搜索当前窗口已打开的 PDF 和最近文件，方向键选择，Enter 确认，或直接单击文档行或 PDF 标签。默认选择当前 PDF，保留页内位置。确认后才保存分屏，Esc 或 Cmd+W 取消选择。空间不足时停止新增。
 - `Ctrl+H/J/K/L`:按左 / 下 / 上 / 右移动 pane 焦点,编辑文本时保留原生输入快捷键
-- `Cmd+T`:焦点 pane 临时占满主阅读空间,再次按恢复布局、位置与比例
+- 分屏时也可用 `Option+方向键` 移动焦点，`Cmd+方向键` 交换相邻窗格。拖动右下角状态栏到另一窗格中央可交换位置，拖到边缘可重新分屏。右键状态栏可放大、均分布局、关闭窗格或退出分屏。放大后点击右下角图标恢复。
+- `Cmd+Shift+Return`:焦点 pane 临时占满主阅读空间,再次按恢复布局、位置与比例
 - `Cmd+Ctrl+\`: 仅在已分屏时启用（`Exit Split` / `退出分屏`），将当前分屏组折叠为焦点文档单屏；从左侧栏或顶栏将 PDF 标签拖到任意阅读区左 / 右 / 上 / 下边缘可四向分屏，拖到中心替换该窗格，跨窗拖拽直接移入并分屏；View 菜单提供向右 / 向下新增分屏与退出分屏。
 - `Cmd+Shift+O`:进入 / 退出全览(自动隐藏左右侧栏,视口自适应铺满页网格,缩放后为手动尺寸,`Esc` 退出)
 - `Cmd+L`:进入 / 退出演示模式(直接全屏播放,页面完整适配并复用单页居中钳制,退出后恢复进入前布局)

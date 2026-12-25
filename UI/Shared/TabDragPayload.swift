@@ -19,6 +19,25 @@ struct TabDragPayload: Codable, Equatable, Sendable {
     }
 }
 
+struct PaneDragPayload: Codable, Equatable, Sendable {
+    static let pasteboardType = NSPasteboard.PasteboardType("local.yfff.Serein.pane-move")
+
+    let windowID: UUID
+    let pane: ReaderPane
+
+    func makePasteboardItem() -> NSPasteboardItem? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        let item = NSPasteboardItem()
+        item.setData(data, forType: Self.pasteboardType)
+        return item
+    }
+
+    static func read(from pasteboard: NSPasteboard) -> PaneDragPayload? {
+        guard let data = pasteboard.data(forType: pasteboardType) else { return nil }
+        return try? JSONDecoder().decode(PaneDragPayload.self, from: data)
+    }
+}
+
 final class TabDragSourceButton: NSButton, NSDraggingSource {
     var dragPayload: TabDragPayload?
     weak var dragPreviewView: NSView?

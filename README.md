@@ -24,7 +24,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 
 - **Tabs and windows.** Group PDFs in separate windows and move tabs between them. Choose sidebar or titlebar tabs for each window in Settings → Layout. With vertical tabs, closing either sidebar keeps the PDF at the top of the window beneath the floating controls.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
-- **Split reading.** Press `B` or `⇧B` to choose a PDF for a new pane. Press Return to compare two parts of the current PDF, or Escape to cancel. Click a tab to focus its pane or replace the PDF in the focused pane. Pane numbers appear on tabs and beside page counts.
+- **Split reading.** Press `B` or `⇧B` to choose a PDF for a new pane. Press Return to compare two parts of the current PDF, or Escape to cancel. Click a tab to focus its pane or replace the PDF in the focused pane. Pane numbers appear on tabs and beside page counts. Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there.
 - **Reading modes.** Single-page, two-page, and book layouts, continuous scrolling, and an all-pages overview.
 - **Navigation.** Search the current PDF or open documents, browse outlines, and move through reading history.
 - **Annotations.** Highlight, underline, strike through, and add comments. Export annotations as Markdown, plain text, or JSON.
@@ -54,7 +54,9 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Choose a PDF for a split to the right / below | `B` / `⇧B` |
 | Add a PDF to the right | `⌥` + click its tab |
 | Focus pane left / down / up / right | `⌃H` / `⌃J` / `⌃K` / `⌃L` |
-| Expand focused pane / restore layout | `⌘T` |
+| Expand focused pane / restore layout | `⇧⌘Return` |
+| Focus / swap with a neighboring pane | `⌥` / `⌘` + arrow key |
+| New blank tab | `⌘T` |
 | Open recent documents | `⇧⌘Space` |
 | Reopen a closed tab | `⇧⌘T` |
 | Switch document in this window | `⌃Tab` |

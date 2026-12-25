@@ -338,7 +338,8 @@ fit_width = "command+9"
             XCTAssertTrue(content.contains("[access]"))
             // Sample of self-healed defaults (not every key).
             XCTAssertTrue(content.contains("highlight_selection = \"a\""))
-            XCTAssertTrue(content.contains("new_blank_tab = \"command+option+t\""))
+            XCTAssertTrue(content.contains("new_blank_tab = \"command+t\""))
+            XCTAssertTrue(content.contains("toggle_pane_zoom = \"command+shift+return\""))
         }
     }
 
@@ -371,12 +372,12 @@ fit_width = "command+9"
             let fileURL = rootURL.appendingPathComponent("config.toml")
             try """
             [shortcuts]
-            new_blank_tab = "command+t"
+            new_blank_tab = "command+option+t"
             toggle_pane_zoom = "none"
             """.write(to: fileURL, atomically: true, encoding: .utf8)
 
             let configuration = try AppConfigurationStore(fileURL: fileURL).load()
-            XCTAssertEqual(configuration.shortcuts.bindings[.newBlankTab], KeyboardShortcut(key: "t", modifiers: [.command]))
+            XCTAssertEqual(configuration.shortcuts.bindings[.newBlankTab], KeyboardShortcut(key: "t", modifiers: [.command, .option]))
             XCTAssertNil(configuration.shortcuts.bindings[.togglePaneZoom])
         }
     }
@@ -448,12 +449,12 @@ fit_width = "command+9"
         defer { try? FileManager.default.removeItem(at: rootURL) }
         let fileURL = rootURL.appendingPathComponent("config.toml")
         try AppConfigurationFile.defaultContents
-            .replacingOccurrences(of: "new_blank_tab = \"command+option+t\"\n", with: "")
+            .replacingOccurrences(of: "new_blank_tab = \"command+t\"\n", with: "")
             .write(to: fileURL, atomically: true, encoding: .utf8)
 
         _ = try AppConfigurationStore(fileURL: fileURL)
         let content = try String(contentsOf: fileURL, encoding: .utf8)
-        XCTAssertTrue(content.contains("new_blank_tab = \"command+option+t\""))
+        XCTAssertTrue(content.contains("new_blank_tab = \"command+t\""))
     }
 
     private func assignmentKeys(in content: String, section filterSection: String? = nil) -> Set<String> {

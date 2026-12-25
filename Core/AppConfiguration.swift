@@ -357,7 +357,7 @@ struct AppConfiguration: Equatable, Sendable {
             .paletteSplitDown: KeyboardShortcut(key: "return", modifiers: [.option, .shift]),
             .openContainingFolder: KeyboardShortcut(key: "r", modifiers: [.command]),
             .reopenLastClosed: KeyboardShortcut(key: "t", modifiers: [.command, .shift]),
-            .newBlankTab: KeyboardShortcut(key: "t", modifiers: [.command, .option]),
+            .newBlankTab: KeyboardShortcut(key: "t", modifiers: [.command]),
             .showAllTabs: KeyboardShortcut(key: "tab", modifiers: [.control]),
             .newWindow: KeyboardShortcut(key: "n", modifiers: [.command, .shift]),
             .toggleAllPagesOverview: KeyboardShortcut(key: "o", modifiers: [.command, .shift]),
@@ -370,7 +370,11 @@ struct AppConfiguration: Equatable, Sendable {
             .focusPaneDown: KeyboardShortcut(key: "j", modifiers: [.control]),
             .focusPaneUp: KeyboardShortcut(key: "k", modifiers: [.control]),
             .focusPaneRight: KeyboardShortcut(key: "l", modifiers: [.control]),
-            .togglePaneZoom: KeyboardShortcut(key: "t", modifiers: [.command]),
+            .swapPaneLeft: KeyboardShortcut(key: "left", modifiers: [.command]),
+            .swapPaneDown: KeyboardShortcut(key: "down", modifiers: [.command]),
+            .swapPaneUp: KeyboardShortcut(key: "up", modifiers: [.command]),
+            .swapPaneRight: KeyboardShortcut(key: "right", modifiers: [.command]),
+            .togglePaneZoom: KeyboardShortcut(key: "return", modifiers: [.command, .shift]),
             .toggleRightSidebarMode: KeyboardShortcut(key: "l", modifiers: [.command, .shift]),
             .undoLastHighlight: KeyboardShortcut(key: "z", modifiers: [.command]),
             .redoLastHighlight: KeyboardShortcut(key: "z", modifiers: [.command, .shift]),
@@ -479,6 +483,10 @@ struct KeyboardShortcut: Equatable, Sendable {
             "\u{F702}"
         case "right":
             "\u{F703}"
+        case "up":
+            "\u{F700}"
+        case "down":
+            "\u{F701}"
         default:
             // AppKit matches Shift-only letter equivalents against uppercase event text.
             modifiers == [.shift] && key.count == 1 ? key.uppercased() : key
@@ -496,6 +504,8 @@ struct KeyboardShortcut: Equatable, Sendable {
         if event.keyCode == 36 || event.keyCode == 76 { return "return" }
         if event.keyCode == 123 { return "left" }
         if event.keyCode == 124 { return "right" }
+        if event.keyCode == 125 { return "down" }
+        if event.keyCode == 126 { return "up" }
         guard let characters = event.charactersIgnoringModifiers?.lowercased() else { return nil }
         return switch characters {
         case "\u{1b}":
@@ -552,6 +562,10 @@ struct KeyboardShortcut: Equatable, Sendable {
             keyDisplay = "←"
         case "right":
             keyDisplay = "→"
+        case "up":
+            keyDisplay = "↑"
+        case "down":
+            keyDisplay = "↓"
         default:
             keyDisplay = key.uppercased()
         }
@@ -581,7 +595,7 @@ struct KeyboardShortcut: Equatable, Sendable {
     }
 
     static func isSupportedKeyToken(_ token: String) -> Bool {
-        if ["escape", "space", "tab", "plus", "return", "enter", "left", "right"].contains(token) {
+        if ["escape", "space", "tab", "plus", "return", "enter", "left", "right", "up", "down"].contains(token) {
             return true
         }
         return token.count == 1 && token.unicodeScalars.allSatisfy {
