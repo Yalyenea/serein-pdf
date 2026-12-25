@@ -1,0 +1,45 @@
+name: Reader tests
+
+on:
+  push:
+    branches: [main]
+    paths: &reader_paths
+      - "App/**"
+      - "Core/**"
+      - "Features/**"
+      - "UI/**"
+      - "Tests/**"
+      - "Package.swift"
+      - "Scripts/test.sh"
+      - ".github/workflows/tests.yml"
+  pull_request:
+    paths: *reader_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run XCTest and Swift Testing
+        run: ./Scripts/test.sh
+      - name: Save failure logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reader-test-logs
+          path: |
+            .tmp/xctest.log
+            .tmp/swift-testing.log
+          include-hidden-files: true
+          retention-days: 7

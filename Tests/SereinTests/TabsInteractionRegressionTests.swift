@@ -68,11 +68,7 @@ final class TabsInteractionRegressionTests: XCTestCase {
             XCTAssertTrue(window.firstResponder === editor)
             editor.insertText("Renamed tab", replacementRange: editor.selectedRange())
             NSApp.sendEvent(makeReturnKeyEvent(in: window))
-            // As in the workspace-switch regression, wait for the queued rename
-            // callback instead of assuming a fixed delay advances the main queue.
-            let renameCommitted = expectation(description: "Return tab rename completed")
-            DispatchQueue.main.async { renameCommitted.fulfill() }
-            wait(for: [renameCommitted], timeout: 2)
+            waitForRenameCommit()
 
             XCTAssertEqual(store.session(for: session.id)?.title, "Renamed tab")
             XCTAssertFalse(field.isEditable)
@@ -437,12 +433,19 @@ final class TabsInteractionRegressionTests: XCTestCase {
             let otherItem = try XCTUnwrap(tabItems(in: controller.view).first)
             let button = try XCTUnwrap(otherItem.hitTest(NSPoint(x: otherItem.frame.midX, y: otherItem.frame.midY)) as? NSButton)
             button.performClick(nil)
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            waitForRenameCommit()
 
             XCTAssertEqual(store.activeSessionID, first.id)
             XCTAssertEqual(store.session(for: editedSession.id)?.title, "Saved by tab switch")
             XCTAssertFalse(field.isEditable)
         }
+    }
+
+    private func waitForRenameCommit() {
+        // DocumentTabItemView posts the rename on the next main-queue turn.
+        let committed = expectation(description: "Tab rename completed")
+        DispatchQueue.main.async { committed.fulfill() }
+        wait(for: [committed], timeout: 2)
     }
 
     private func makeTabsController(mode: TabPresentationMode, store: DocumentStore) -> NSViewController {

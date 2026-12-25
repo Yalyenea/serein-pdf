@@ -91,6 +91,14 @@ just dmg              # Package a full Release DMG
 
 Local installation keeps `-O` optimization and Release behavior, with per-file compilation cached in `.build/install`. The first install initializes this cache. `just build`, `just install release`, `just dmg`, and `just ship` use full whole-module optimization. Local installation currently uses SwiftPM's native build backend, which recent toolchains mark as deprecated.
 
+### GitHub Actions
+
+Reader tests run independently on pull requests and pushes to `main` that change the app, tests, or their build inputs. You can also start them manually. Website checks run separately.
+
+After `just test` and local package checks pass, push a `vX.Y.Z` tag matching `Resources/Info.plist` and `CHANGELOG.md`. Release builds and mounts the DMG, checks the packaged app, and passes the checked files to a separate publishing job. If publishing fails, rerun only the failed job while the artifact is available (seven days).
+
+To build a DMG without publishing it, run **Release** manually with `release_tag` blank. To recover a failed tag build using the current workflow, select `main` and enter the existing tag. The build uses that tag’s source.
+
 See [PROJECT.md](PROJECT.md) for architecture and behavior, [TASKS.md](TASKS.md) for planned work, and [REVIEW.md](REVIEW.md) for engineering debt.
 
 ## License

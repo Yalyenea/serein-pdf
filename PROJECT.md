@@ -580,7 +580,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 评论双击测试先固定 100% 缩放并显示目标高亮，再通过 AppKit 事件队列派发按下 / 抬起事件，验证评论卡进入编辑状态且右栏保持关闭。此前 `a2844fc` 修复图标命中对 `currentEvent` 的依赖；本次入口为 `AnnotationsViewControllerTests.testDoubleClickHighlightOpensOwnCommentPanel`，补充首次 fit-width 重排使点击坐标失效，以及缺少抬起事件使 PDFKit 等待的触发条件。
 
-标签改名测试等待主队列提交回调后再检查名称与焦点。`51bb52e` 已覆盖切换工作区时提交，本次补齐 Enter 提交入口，移除固定 20ms 等待。缩略图回滚测试允许 `NSCache` 回收离屏图片，检查已恢复图片与待渲染页的对应关系，并等待缺失图片恢复完整。
+标签改名测试等待主队列提交回调后再检查名称与焦点。`51bb52e` 已覆盖切换工作区时提交，本次补齐 Enter 提交入口，移除固定 20ms 等待。`v0.10.0` 的 GitHub 发布测试中，点击另一标签触发改名时，`testClickingAnotherTabCommitsRenameBeforeEditedItemIsRebuilt` 仍使用固定 20ms 等待，曾读到旧标题。现在这条用例和回车提交共用 `waitForRenameCommit()`，均在主队列处理完回调后检查。缩略图回滚测试允许 `NSCache` 回收离屏图片，检查已恢复图片与待渲染页的对应关系，并等待缺失图片恢复完整。
 
 2026-10-23 验证：设置 `SEREIN_REFERENCE_TEST_PDF` 后完整 `just test` 通过，685 项 XCTest、247 项 Swift Testing，0 失败、0 跳过；真实 PDF 的 73 个引用预览通过。
 
@@ -649,6 +649,12 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 | UI 过早打磨 | 主路径优先于视觉;新功能进 M7+ |
 | config schema 四清单漂移 | `requiredKeys` 自愈 + default/render/required 一致性单测;根治见 [REVIEW.md](REVIEW.md) §5.2 表驱动 |
 | 工程债与路线 | 亮点 / 短板 / 改进清单以 [REVIEW.md](REVIEW.md) 为权威;执行勾选同步 [TASKS.md](TASKS.md) |
+
+### 9.1 GitHub Actions
+
+- `tests.yml` 在涉及阅读器代码、测试或构建输入的 PR 和 `main` 推送时运行 `Scripts/test.sh`，也支持手动运行。同一分支的新任务取消过期测试。失败时保留两套测试日志 7 天。
+- 本地发布仍按 `AGENTS.md` 完成测试与 DMG 检查。`release.yml` 在版本标签推送时核对标签、版本和变更日志，构建并挂载 DMG，检查应用标识、版本、构建号、arm64 架构、签名、可执行文件与 Applications 链接。全量测试独立运行，不阻塞标签打包。
+- 发布任务在 Ubuntu 上读取同一次构建产出的 DMG 和说明，只有该任务持有仓库写权限。上传失败可在 7 天内仅重试发布任务。手动运行默认只打包。恢复已有标签的发布时，在 `main` 运行并填写 `release_tag`，按标签取源码。
 
 ## 10. 开发约束
 

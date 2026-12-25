@@ -4,6 +4,11 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### Development
+
+- Run reader tests on code changes and check the packaged app on release tags. A failed upload can reuse the DMG for seven days.
+- Wait for tab renames to finish before checking the title in the tab-switch test.
+
 ## [0.10.0] - 2026-12-26
 
 ### Layout and navigation

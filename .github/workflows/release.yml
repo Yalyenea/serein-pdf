@@ -2,97 +2,131 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*.*.*"
+    tags: ["v*.*.*"]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing tag to publish from main (leave blank to build an artifact only)"
+        required: false
+        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    # GitHub's macOS 27 ARM64 image is published under the xcode-27 label.
+  package:
     runs-on: xcode-27
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Verify release tag
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
-          test "$GITHUB_REF_NAME" = "v$VERSION"
-
-      - name: Show tool versions
-        run: |
-          sw_vers
-          test "$(sw_vers -productVersion | cut -d. -f1)" = 27
-          swift --version
-          xcodebuild -version
-
-      - name: Test
-        run: ./Scripts/test.sh
-
-      - name: Build .app
+      - name: Check release request
         env:
-          SEREIN_CODESIGN_IDENTITY: "-"
-        run: ./Scripts/make-app.sh build
-
-      - name: Package DMG
-        run: ./Scripts/make-dmg.sh build
-
-      - name: Resolve version
-        id: version
+          TAG: ${{ inputs.release_tag }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/Serein.app/Contents/Info.plist)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "dmg=build/Serein-$VERSION.dmg" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare release notes
-        run: |
-          mkdir -p .tmp
-          VERSION="${{ steps.version.outputs.version }}"
-          awk -v version="$VERSION" '
-            /^## \[/ {
-              if (capture) {
-                exit
-              }
-              if ($0 ~ ("^## \\[" version "\\]")) {
-                capture = 1
-              }
-            }
-            capture {
-              print
-            }
-          ' CHANGELOG.md > .tmp/release-notes.md
-
-          if [ ! -s .tmp/release-notes.md ]; then
-            echo "Failed to find changelog entry for $VERSION" >&2
-            exit 1
+          if [[ -n "$TAG" ]]; then
+            test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH"
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           fi
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+          persist-credentials: false
 
-          cat >> .tmp/release-notes.md <<'EOF'
+      - name: Check version and prepare release notes
+        id: version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.plist)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ -z "$TAG" ]]; then exit 0; fi
+          test "$TAG" = "v$version"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          mkdir -p build
+          awk -v heading="[$version]" '
+            /^## \[/ { if (capture) exit; capture = ($2 == heading) }
+            capture { print }
+          ' CHANGELOG.md > build/release-notes.md
+          grep -q '^- ' build/release-notes.md
+          cat >> build/release-notes.md <<'EOF'
 
-          Install (Apple silicon, macOS 14 or later):
-          1. Download the DMG attached to this release
-          2. Open it and drag `Serein.app` to `/Applications`
+          Install on Apple silicon with macOS 14 or later
+
+          1. Download the DMG attached to this release.
+          2. Open it and drag `Serein.app` to `/Applications`.
           3. This build is not notarized. If macOS blocks the first launch, follow [Apple’s instructions](https://support.apple.com/en-us/102445) to open a trusted app through System Settings → Privacy & Security → Open Anyway.
 
           Serein is licensed under the MIT License. The matching source is available in the source archives below.
           EOF
 
-      - name: Upload DMG artifact
-        uses: actions/upload-artifact@v6
+      - name: Build and package the app
+        env:
+          SEREIN_CODESIGN_IDENTITY: "-"
+        run: |
+          ./Scripts/make-app.sh build
+          ./Scripts/make-dmg.sh build
+
+      - name: Test the packaged app
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.plist)
+          build=$(plutil -extract CFBundleVersion raw -o - Resources/Info.plist)
+          dmg="build/Serein-$version.dmg"
+
+          mkdir -p .tmp
+          mount=$(mktemp -d "$PWD/.tmp/dmg.XXXXXX")
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount" && rmdir "$mount"' EXIT
+
+          app="$mount/Serein.app"
+          plist="$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" = "$version"
+          test "$(plutil -extract CFBundleVersion raw -o - "$plist")" = "$build"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" = local.yfff.Serein
+          test "$(readlink "$mount/Applications")" = /Applications
+          lipo "$app/Contents/MacOS/Serein" -verify_arch arm64
+          codesign --verify --deep --strict --verbose=2 "$app"
+          cmp build/Serein.app/Contents/MacOS/Serein "$app/Contents/MacOS/Serein"
+          echo "Verified Serein $version ($build)"
+          shasum -a 256 "$dmg"
+
+      - name: Save the checked DMG
+        id: upload
+        uses: actions/upload-artifact@v7
         with:
           name: Serein-${{ steps.version.outputs.version }}-dmg
-          path: ${{ steps.version.outputs.dmg }}
+          path: |
+            build/Serein-${{ steps.version.outputs.version }}.dmg
+            build/release-notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v3
+  publish:
+    needs: package
+    if: needs.package.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
         with:
-          name: Serein ${{ github.ref_name }}
-          files: ${{ steps.version.outputs.dmg }}
-          body_path: .tmp/release-notes.md
-          draft: false
-          prerelease: false
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          gh release create "$TAG" "Serein-$VERSION.dmg" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Serein $TAG" --notes-file release-notes.md
