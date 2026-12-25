@@ -2,16 +2,28 @@
 
 Static HTML, CSS, and JavaScript, with English/Chinese copy and light/dark themes.
 
-- `index.html`: features, screenshots, a 34-second [video tour](https://serein.yfff.me/#film), installation questions, and download.
+- `index.html`: features, screenshots, a 34-second [intro](https://serein.yfff.me/#film) and a 17-second [split view demo](https://serein.yfff.me/#split-demo), installation questions, and download.
 - `guide.html`: bilingual user guide. Keep the Chinese instructions in sync with `docs/guide.md`.
 - `assets/`: styles, language and theme controls, fonts, screenshots, and 1200 × 630 share images.
 
-`video-worker.js` handles byte ranges for `/assets/serein-intro.mp4` so browsers can seek during the first playback. The other files use static asset delivery. Use `npx wrangler@4.152.0 dev --local --config wrangler.website.jsonc` to test range responses locally.
+## Video
 
-The hero dialog and the inline player at `#film` share `assets/serein-intro.mp4` and load it on demand. When replacing the video, update both WebP previews and upload the same MP4 as a new GitHub attachment for the root README.
+The homepage shows both videos at `#film`. Link to `#split-demo` for the split view player. The hero dialog shares the intro with the inline player. Section 5 of the guide shares the split view video with the homepage. Videos load on demand. Starting playback pauses any other video on the page.
+
+| Video | Website assets | Local export script |
+| --- | --- | --- |
+| Intro | `serein-intro.mp4`, `serein-cover.webp`, `serein-thumb.webp` | `video/Project/web.sh` |
+| Split view | `serein-split-demo.mp4`, `serein-split-cover.webp` | `video/Project/Split-View/web.sh` |
+
+Keep masters, capture files, music and scripts in the local, Git-ignored `video/` directory. Run the matching script from the repository root to regenerate the web files. The root README embeds the intro as a GitHub attachment and links to the split demo on the homepage.
+
+Both MP4 paths are listed in `assets.run_worker_first` in `wrangler.website.jsonc`. The worker handles byte ranges so a viewer can seek on first playback. Use `npx wrangler@4.152.0 dev --local --config wrangler.website.jsonc` to check seeking. A request for `bytes=0-127` should return status 206 and 128 bytes for either video.
+
+## Development
 
 Run `just website` from the repository root and open http://127.0.0.1:4173/.
 Run `just website-check` to validate pages, translations, navigation, and local links.
+When replacing a share image, update the `?v=` value in both `og:image` and `twitter:image` to the first eight characters of the image’s SHA-256 digest. The check prints the expected URL if the image changes.
 
 The Website checks workflow validates pull requests and changes on `main`.
 Cloudflare Workers Builds deploys https://serein.yfff.me/ automatically when

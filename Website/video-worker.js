@@ -2,7 +2,7 @@
 export default {
   async fetch(request, env) {
     const asset = await env.ASSETS.fetch(request);
-    if (asset.status !== 200 || new URL(request.url).pathname !== "/assets/serein-intro.mp4") {
+    if (asset.status !== 200 || asset.headers.get("Content-Type")?.split(";")[0] !== "video/mp4") {
       return asset;
     }
 

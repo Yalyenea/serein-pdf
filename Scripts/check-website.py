@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 import re
@@ -25,10 +26,21 @@ for path, soup in pages.items():
             key = el[attr].split(':')[-1]
             require(script.count(f'"{key}":') == 2, f'incomplete translation: {key}')
             require(attr != 'data-i18n' or el.find() is None, f'plain-text translation drops markup: {key}')
-    image = soup.select_one('meta[property="og:image"]')
-    require(image is not None and (root / urlsplit(image['content']).path.lstrip('/')).is_file(), 'missing share image')
-    for el in soup.select('[src], [srcset], [href]'):
-        url = urlsplit(el.get('src') or el.get('srcset') or el['href'])
+    image = soup.select_one('meta[property="og:image"][content]')
+    twitter = soup.select_one('meta[name="twitter:image"][content]')
+    require(image and twitter and image['content'] == twitter['content'], 'expected matching Open Graph and X images')
+    if image:
+        url = urlsplit(image['content'])
+        asset = root / url.path.lstrip('/')
+        require(asset.is_file(), 'missing share image')
+        if asset.is_file():
+            version = sha256(asset.read_bytes()).hexdigest()[:8]
+            require(url.query == f'v={version}', f'update share image URLs to {url.path}?v={version}')
+    for video in soup.select('video'):
+        require(video.get('poster'), 'missing video poster')
+    targets = (el[attr] for attr in ('src', 'srcset', 'href', 'poster') for el in soup.select(f'[{attr}]'))
+    for value in targets:
+        url = urlsplit(value)
         if url.scheme or url.netloc:
             continue
         target = (path.parent / unquote(url.path)).resolve() if url.path else path

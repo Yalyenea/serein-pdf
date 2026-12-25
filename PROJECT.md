@@ -627,7 +627,8 @@ GitHub 的 macOS 27.0.1 环境触发了两项几何差异。`ReaderPageCounterIn
 ### 8.3 Milestone 13.1 网站后续
 
 - 官网支持中英文和明暗主题，首页可切换阅读、分屏、批注、引用预览和主题示例。使用指南覆盖安装、快捷键和分屏等操作，中文内容与 `docs/guide.md` 同步。首页和指南各有独立的 Open Graph 与 X 分享图。
-- 官网首屏弹窗与 `#film` 内嵌播放器按需加载同一份 34 秒介绍视频，关闭弹窗时停止播放。Cloudflare 静态资源默认返回整个文件，`Website/video-worker.js` 仅为介绍视频处理字节范围请求，以支持首次播放时拖动进度条。GitHub README 使用同一视频的 GitHub 附件地址。母版、原始素材和制作脚本仅保存在本地 `video/`，Git 只跟踪网站播放版与预览图。
+- 官网首页 `#film` 提供 34 秒介绍和 17 秒分屏演示（`#split-demo`）。首屏弹窗复用介绍视频，使用指南第 5 节复用分屏视频。播放器按需加载，同页只播放一段视频。关闭弹窗时停止播放。
+- `wrangler.website.jsonc` 将两段 MP4 的请求交给 `Website/video-worker.js` 处理字节范围，支持首次播放时拖动进度条。README 保留介绍视频的 GitHub 附件，分屏演示链接到官网。Git 只跟踪网页播放版和预览图。母版、录屏和制作脚本保存在本地 `video/`，分屏成片在 `Master/Split-View/`，工程在 `Project/Split-View/`，重制方法见本机 `video/README.md`。
 - GitHub Actions 检查网站。Cloudflare Workers Builds 在 `main` 的 `Website/**`、`Scripts/check-website.py` 或 `wrangler.website.jsonc` 更新时自动检查并部署到 `https://serein.yfff.me/`。`.assetsignore` 仅发布首页、指南与资源。
 
 ### 8.4 多主题预设与自定义背景 ✅

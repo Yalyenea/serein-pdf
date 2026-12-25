@@ -10,12 +10,12 @@
     <meta property="og:url" content="https://serein.yfff.me/guide.html">
     <meta property="og:title" content="User Guide · Serein">
     <meta property="og:description" content="Everything you need to know about reading, splitting, annotating, and navigating PDFs in Serein.">
-    <meta property="og:image" content="https://serein.yfff.me/assets/og-guide.jpg?v=0.9.0">
+    <meta property="og:image" content="https://serein.yfff.me/assets/og-guide.jpg?v=fa4611ab">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Serein User Guide with light and dark reading windows on Mac.">
-    <meta name="twitter:image" content="https://serein.yfff.me/assets/og-guide.jpg?v=0.9.0">
+    <meta name="twitter:image" content="https://serein.yfff.me/assets/og-guide.jpg?v=fa4611ab">
     <meta name="twitter:image:alt" content="Serein User Guide with light and dark reading windows on Mac.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#f8f7f4">
@@ -60,7 +60,7 @@
           <a href="#tabs" data-i18n="guide.toc.tabs">2. Tabs &amp; Windows</a>
           <a href="#reading" data-i18n="guide.toc.reading">3. Reading &amp; Zoom</a>
           <a href="#links" data-i18n="guide.toc.links">4. Links &amp; Modifier Clicks</a>
-          <a href="#splits" data-i18n="guide.toc.splits">5. Split Comparison</a>
+          <a href="#splits" data-i18n="guide.toc.splits">5. Split view</a>
           <a href="#annotations" data-i18n="guide.toc.annotations">6. Annotations &amp; Copy</a>
           <a href="#tools" data-i18n="guide.toc.tools">7. Outline, Search &amp; Tools</a>
           <a href="#appearance" data-i18n="guide.toc.appearance">8. Themes &amp; Layout</a>
@@ -280,27 +280,39 @@
         <!-- 5. Split Comparison -->
         <section class="guide-section" id="splits">
           <div data-lang-content="en">
-            <h2>5. Nested Split Comparison</h2>
-            <p>Serein supports recursive side-by-side and stacked splits—two panes, three panes, four-up grids, or more, bounded only by minimum readable size (320 × 160 pt per pane).</p>
+            <h2>5. Split view</h2>
+            <p>Drag a PDF tab from the titlebar or sidebar to any edge of the reading area to split it. Drag another tab to the bottom of either pane to stack two PDFs on that side. Drop a tab in the center to replace the PDF in that pane.</p>
             <ul>
-              <li><strong>Create a split (<kbd>B</kbd> right / <kbd>⇧B</kbd> below)</strong>: opens a live preview pane where you can search open or recent PDFs. Press <kbd>↩</kbd> right away to compare <strong>two parts of the current PDF</strong> (starting at the same page), click any tab or row to pick another PDF, or press <kbd>Esc</kbd> to cancel.</li>
-              <li><strong>Pane numbers</strong>: tabs and page counters show matching pane numbers (e.g. <code>1</code>, <code>2</code>), with the focused pane emphasized and marked by a subtle bottom indicator bar.</li>
-              <li><strong>Switching tabs in a split</strong>: clicking a tab that is already visible focuses its pane; clicking another PDF replaces only the focused pane. Hold <kbd>⌥</kbd> + Click to always add a new pane.</li>
-              <li><strong>Focus &amp; zoom</strong>: move focus directionally with <kbd>⌃H</kbd> / <kbd>⌃J</kbd> / <kbd>⌃K</kbd> / <kbd>⌃L</kbd>. Use Option–Arrow to focus a neighbor or Command–Arrow to swap panes. Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there. Press <kbd>⇧⌘Return</kbd> to temporarily expand the focused pane full-width, and press <kbd>⌘T</kbd> again to restore the exact split tree.</li>
-              <li><strong>Closing splits</strong>: <kbd>⌘W</kbd> closes only the focused pane when split is active; <kbd>⌃⌘\</kbd> collapses the split group back to a single pane. Split layouts, ratios, and positions are restored automatically on relaunch.</li>
+              <li>Press <kbd>B</kbd> to split right or <kbd>⇧B</kbd> to split below. Press <kbd>Return</kbd> to <strong>compare two parts of one PDF</strong>. Both panes start at the same position and let you scroll and zoom independently. You can also choose an open or recent PDF, or cancel with <kbd>Esc</kbd> or <kbd>⌘W</kbd>.</li>
+              <li><strong>Click a tab</strong> to focus the pane displaying that PDF. Click another tab to replace the focused pane’s PDF. Option-click a tab to add a new pane on the right.</li>
+              <li><strong>Drag the page counter</strong> from the bottom right to the center of another pane to swap them. Drop the counter on an edge to move the pane there. Right-click the counter to equalize pane sizes, expand or close a pane, or exit split view.</li>
+              <li>The numbers on the tabs match those beside the page counters. A bold number and a short line at the bottom mark the active pane. Use Option–Arrow to <strong>move focus</strong> or Command–Arrow to swap panes. You can also use <kbd>⌃H</kbd>, <kbd>⌃J</kbd>, <kbd>⌃K</kbd>, and <kbd>⌃L</kbd> to focus left, down, up, and right.</li>
+              <li>Press <kbd>⇧⌘Return</kbd> to <strong>expand the focused pane</strong>. Press the same shortcut again or click the restore icon beside the page counter to bring back the layout and reading positions.</li>
+              <li>In split view, <kbd>⌘W</kbd> closes the focused pane. Press <kbd>⌃⌘\</kbd> to <strong>exit split view</strong> and keep the focused PDF on screen.</li>
             </ul>
+            <p>Each pane needs at least 320 × 160 pt. When you reopen Serein, it restores the layout, pane sizes, focus, and reading positions.</p>
           </div>
 
           <div data-lang-content="zh">
             <h2>5. 嵌套分屏对照</h2>
-            <p>支持左右与上下递归组合分屏（两栏、三栏、四宫格及更多，仅受单窗格最小可读尺寸 320 × 160 pt 限制），重启后完整恢复布局比例与各区位置。</p>
+            <p>从标题栏或侧栏把 PDF 标签拖到阅读区任一边缘即可分屏。再把另一个标签拖到某个窗格的下边缘，就能在这一侧上下对照。把标签拖到窗格中央可替换其中的 PDF。</p>
             <ul>
-              <li><strong>新增分屏（<kbd>B</kbd> 向右 / <kbd>⇧B</kbd> 向下）</strong>：弹出候选预览区，支持搜索当前打开和最近文档。直接按 <kbd>↩</kbd> 会立刻把<strong>当前 PDF 拆出同文档对照</strong>（保留同一页码）；单击列表行或标签可选其他 PDF；按 <kbd>Esc</kbd> 或 <kbd>⌘W</kbd> 取消。</li>
-              <li><strong>窗格编号对应</strong>：分屏时，标签和右下角页码旁都会显示从 <code>1</code> 开始的编号，焦点窗格编号加粗并在底边居中显示一条细短线提示。</li>
-              <li><strong>分屏下切换标签</strong>：单击已显示的文档标签会直接聚焦到它所在窗格，单击其他文档会替换焦点窗格；按住 <kbd>⌥</kbd> 单击标签则始终新增窗格。</li>
-              <li><strong>切焦点与临时放大</strong>：<kbd>⌃H</kbd> / <kbd>⌃J</kbd> / <kbd>⌃K</kbd> / <kbd>⌃L</kbd> 按左下上右切换焦点窗格。用 ⌥ 加方向键移动焦点，⌘ 加方向键交换窗格。拖动右下角状态栏到另一窗格中央可交换位置，拖到边缘可重新分屏。右键状态栏可放大、均分布局、关闭窗格或退出分屏。放大后点击右下角图标恢复。<kbd>⇧⌘Return</kbd> 让当前焦点窗格临时占满主阅读区，再按一次恢复原分屏比例。</li>
-              <li><strong>关闭与折叠</strong>：多屏时 <kbd>⌘W</kbd> 只关闭焦点窗格；<kbd>⌃⌘\</kbd> 可一键折叠回单屏或打开对照候选区。</li>
+              <li>按 <kbd>B</kbd> 向右分屏，或按 <kbd>⇧B</kbd> 向下分屏。直接按 <kbd>Return</kbd> 可<strong>对照同一份 PDF</strong>，两个窗格从同一位置开始，能分别滚动和缩放。也可在列表中选择已打开或最近读过的其他 PDF。按 <kbd>Esc</kbd> 或 <kbd>⌘W</kbd> 取消。</li>
+              <li><strong>单击标签</strong>时，如果这份 PDF 已在分屏中显示，就会聚焦对应窗格。单击其他标签只替换当前窗格的 PDF。按住 <kbd>⌥</kbd> 单击标签可在右侧新增窗格。</li>
+              <li><strong>拖动右下角的页码</strong>，放到另一窗格中央可交换位置，放到边缘可将窗格移到该处。右键单击页码可均分布局、放大或关闭窗格，也可退出分屏。</li>
+              <li>标签与页码旁的编号一一对应。当前窗格的编号加粗，底部有一条短线。用 <kbd>⌥</kbd> + 方向键<strong>切换焦点</strong>，用 <kbd>⌘</kbd> + 方向键交换相邻窗格。<kbd>⌃H</kbd>、<kbd>⌃J</kbd>、<kbd>⌃K</kbd>、<kbd>⌃L</kbd> 分别向左、下、上、右切换焦点。</li>
+              <li>按 <kbd>⇧⌘Return</kbd> 可<strong>放大当前窗格</strong>，让它占满阅读区。再按一次，或点击页码旁的还原图标，即可恢复分屏布局和各窗格的阅读位置。</li>
+              <li>分屏时按 <kbd>⌘W</kbd> 只关闭当前窗格。按 <kbd>⌃⌘\</kbd> 可<strong>退出分屏</strong>，只显示当前窗格的 PDF。</li>
             </ul>
+            <p>每个窗格至少需要 320 × 160 pt。重新打开 Serein 时，布局、窗格比例、焦点和各窗格的阅读位置都会恢复。</p>
+          </div>
+
+          <h3 id="split-demo-title" data-i18n="film.split">Split view in 17 seconds</h3>
+          <div class="film-frame window-frame">
+            <video src="assets/serein-split-demo.mp4" poster="assets/serein-split-cover.webp" width="1200" height="1000" playsinline preload="none" controls aria-labelledby="split-demo-title"></video>
+            <button type="button" class="film-play" hidden aria-label="Watch split view demo" data-i18n-attr="aria-label:film.watchSplit">
+              <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/></svg>
+            </button>
           </div>
         </section>
 

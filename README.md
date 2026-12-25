@@ -6,7 +6,7 @@
 
 A minimal PDF reader for macOS, built with Swift, AppKit, and PDFKit.
 
-[Website](https://serein.yfff.me) · [Intro video](#intro-video) · [Download](https://github.com/Yalyenea/serein-pdf/releases/latest) · [Changelog](CHANGELOG.md)
+[Website](https://serein.yfff.me) · [Intro video](#intro-video) · [Split view demo (17s)](https://serein.yfff.me/#split-demo) · [Download](https://github.com/Yalyenea/serein-pdf/releases/latest) · [Changelog](CHANGELOG.md)
 
 ## Intro video
 
@@ -24,7 +24,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 
 - **Tabs and windows.** Choose sidebar or titlebar tabs for each window in Settings → Layout. Put the navigator on either side, with vertical tabs opposite it or stacked above it. Drag tabs between windows. Hover over the document button to see hidden tabs, or search the titlebar overflow list when tabs no longer fit.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
-- **Split reading.** Press `B` or `⇧B` to choose a PDF for a new pane. Press Return to compare two parts of the current PDF, or Escape to cancel. Click a tab to focus its pane or replace the PDF in the focused pane. Pane numbers appear on tabs and beside page counts. Drag a pane’s status bar onto another pane to swap them, or to an edge to move it there.
+- **Split reading.** Drag a PDF tab to a pane’s edge to split it, or to its center to replace the PDF. To compare two parts of one PDF, press `B` or `⇧B`, then Return. Each pane keeps its own reading position and zoom. Drag the page counter onto another pane to swap them, or to an edge to move the pane. Press `⇧⌘Return` to expand a pane and again to restore the layout.
 - **Reading modes.** Single-page, two-page, and book layouts, continuous scrolling, and an all-pages overview.
 - **Navigation.** Pin the floating outline to keep it open. Search the current PDF or all open documents in the window, then close Find to return to the previous panel.
 - **Annotations.** Highlight, underline, strike through, and add comments. Export annotations as Markdown, plain text, or JSON.
@@ -58,6 +58,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Focus pane left / down / up / right | `⌃H` / `⌃J` / `⌃K` / `⌃L` |
 | Expand focused pane / restore layout | `⇧⌘Return` |
 | Focus / swap with a neighboring pane | `⌥` / `⌘` + arrow key |
+| Close the focused pane / exit split view | `⌘W` / `⌃⌘\` |
 | Select tabs 1–3 | Left `⌘` + `1`–`3` |
 | Switch reading modes | Right `⌘` + `1`–`4` |
 | New blank tab | `⌘T` |

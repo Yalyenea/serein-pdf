@@ -10,13 +10,13 @@
     <meta property="og:url" content="https://serein.yfff.me/">
     <meta property="og:title" content="Serein · A PDF reader for Mac">
     <meta property="og:description" content="Room to read. Native Mac PDF reader with split views, reference previews, annotations, and 45 themes. Free and open source.">
-    <meta property="og:image" content="https://serein.yfff.me/assets/og-image.jpg?v=0.9.0">
+    <meta property="og:image" content="https://serein.yfff.me/assets/og-image.jpg?v=fc6355df">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="Serein for Mac with three papers in a split view and a second window in dark mode.">
-    <meta name="twitter:image" content="https://serein.yfff.me/assets/og-image.jpg?v=0.9.0">
-    <meta name="twitter:image:alt" content="Serein for Mac with three papers in a split view and a second window in dark mode.">
+    <meta property="og:image:alt" content="Serein for Mac showing split view and a second window in dark mode.">
+    <meta name="twitter:image" content="https://serein.yfff.me/assets/og-image.jpg?v=fc6355df">
+    <meta name="twitter:image:alt" content="Serein for Mac showing split view and a second window in dark mode.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="assets/app-icon.png">
@@ -112,8 +112,8 @@
                 <img src="assets/serein-split.webp" width="2048" height="1344" loading="lazy" decoding="async" alt="Serein displaying two papers side by side with numbered split panes and independent page counters" data-i18n-attr="alt:stage.split.alt">
               </div>
               <figcaption class="stage__caption">
-                <span data-i18n="stage.split.caption">Split right or below to compare papers or two parts of one PDF. Numbered tabs match every pane.</span>
-                <span class="key-group"><kbd>B</kbd><span class="kbd-sep" aria-hidden="true">/</span><kbd>⇧B</kbd><span class="kbd-sep" aria-hidden="true">·</span><kbd>⌃H J K L</kbd></span>
+                <span data-i18n="stage.split.caption">Drag a PDF tab to any edge of a pane to split it. Drop it in the center to replace the PDF.</span>
+                <a class="text-link" href="#split-demo"><span data-i18n="film.watchSplit">Watch split view demo</span> · 0:17</a>
               </figcaption>
             </figure>
 
@@ -168,8 +168,8 @@
               </span>
               <span class="card__keys"><kbd>B</kbd><span class="kbd-sep" aria-hidden="true">/</span><kbd>⇧B</kbd></span>
             </div>
-            <h3 data-i18n="feature.splits.title">Nested split comparison</h3>
-            <p data-i18n="feature.splits.body">Split right or below to compare references, figures, or two pages of one PDF. Each pane keeps its own page, zoom, and lock state.</p>
+            <h3 data-i18n="feature.splits.title">Split view</h3>
+            <p data-i18n="feature.splits.body">Compare PDFs or two parts of the same paper. Drag the page counter to move or swap panes. Expand one pane and return to the same layout.</p>
           </article>
 
           <article class="card">
@@ -303,6 +303,7 @@
               <div><dt data-i18n="shortcuts.fit">Fit page / text width</dt><dd><kbd>⌘0</kbd><span class="kbd-sep" aria-hidden="true">/</span><kbd>⌥⌘0</kbd></dd></div>
               <div><dt data-i18n="shortcuts.lock">Horizontal pan lock / global</dt><dd><kbd>L</kbd><span class="kbd-sep" aria-hidden="true">/</span><kbd>⇧L</kbd></dd></div>
               <div><dt data-i18n="shortcuts.split">Split right / below</dt><dd><kbd>B</kbd><span class="kbd-sep" aria-hidden="true">/</span><kbd>⇧B</kbd></dd></div>
+              <div><dt data-i18n="shortcuts.zoomPane">Expand pane / restore layout</dt><dd><kbd>⇧⌘Return</kbd></dd></div>
               <div><dt data-i18n="shortcuts.sidebars">Toggle document sidebar / navigator</dt><dd><kbd>⌘B</kbd><span class="kbd-sep" aria-hidden="true">/</span><kbd>⌥⌘B</kbd></dd></div>
               <div><dt data-i18n="shortcuts.tabmode">Sidebar / titlebar tabs</dt><dd><kbd>⇧⌘1</kbd><span class="kbd-sep" aria-hidden="true">/</span><kbd>⇧⌘2</kbd></dd></div>
             </dl>
@@ -334,15 +335,26 @@
         </div>
       </section>
 
-      <section class="section wrap film" id="film" aria-labelledby="film-title">
-        <h2 id="film-title" data-i18n="film.title">Serein in 34 seconds</h2>
-        <div class="film-frame window-frame">
-          <video src="assets/serein-intro.mp4" poster="assets/serein-cover.webp" width="1200" height="1000" playsinline preload="none" controls aria-labelledby="film-title"></video>
-          <button type="button" class="film-play" hidden aria-label="Watch intro" data-i18n-attr="aria-label:film.watch">
-            <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/></svg>
-          </button>
-        </div>
-      </section>
+      <div class="section wrap films" id="film">
+        <section class="film" aria-labelledby="film-title">
+          <h2 id="film-title" data-i18n="film.title">Serein in 34 seconds</h2>
+          <div class="film-frame window-frame">
+            <video src="assets/serein-intro.mp4" poster="assets/serein-cover.webp" width="1200" height="1000" playsinline preload="none" controls aria-labelledby="film-title"></video>
+            <button type="button" class="film-play" hidden aria-label="Watch intro" data-i18n-attr="aria-label:film.watch">
+              <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/></svg>
+            </button>
+          </div>
+        </section>
+        <section class="film" id="split-demo" aria-labelledby="split-demo-title">
+          <h2 id="split-demo-title" data-i18n="film.split">Split view in 17 seconds</h2>
+          <div class="film-frame window-frame">
+            <video src="assets/serein-split-demo.mp4" poster="assets/serein-split-cover.webp" width="1200" height="1000" playsinline preload="none" controls aria-labelledby="split-demo-title"></video>
+            <button type="button" class="film-play" hidden aria-label="Watch split view demo" data-i18n-attr="aria-label:film.watchSplit">
+              <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2 14 8 4 14Z"/></svg>
+            </button>
+          </div>
+        </section>
+      </div>
 
       <section class="questions wrap" id="questions" aria-labelledby="questions-title">
         <div class="questions__head">
@@ -391,7 +403,7 @@
       <a class="brand brand--footer" href="#top">Serein</a>
       <p>© 2026 Yalyenea</p>
       <div class="footer__links">
-        <a href="#film" data-i18n="film.link">Video</a>
+        <a href="#film" data-i18n="film.link">Videos</a>
         <a href="guide.html" data-i18n="nav.guide">Guide</a>
         <a href="https://github.com/Yalyenea/serein-pdf" data-i18n="footer.source">Source</a>
         <a href="https://github.com/Yalyenea/serein-pdf/issues" data-i18n="footer.feedback">Feedback</a>

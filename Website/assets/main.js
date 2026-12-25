@@ -15,9 +15,11 @@
       "hero.intro": "A quiet, fast PDF reader for papers and books. Compare pages in nested splits, preview citations in place, annotate directly into your PDF, and read in 45 curated themes.",
       "hero.github": "View on GitHub",
       "film.watch": "Watch intro",
+      "film.watchSplit": "Watch split view demo",
       "film.close": "Close video",
       "film.title": "Serein in 34 seconds",
-      "film.link": "Video",
+      "film.split": "Split view in 17 seconds",
+      "film.link": "Videos",
       "stage.label": "Product views",
       "stage.tab.read": "Reading & Outline",
       "stage.tab.split": "Split Views",
@@ -26,7 +28,7 @@
       "stage.read.alt": "Serein showing a technical report with vertical tabs and a live outline sidebar",
       "stage.read.caption": "Immersive reading with vertical or titlebar tabs, live outline search, and Comfortable panels.",
       "stage.split.alt": "Serein displaying two papers side by side with numbered split panes and independent page counters",
-      "stage.split.caption": "Split right or below to compare papers or two parts of one PDF. Numbered tabs match every pane.",
+      "stage.split.caption": "Drag a PDF tab to any edge of a pane to split it. Drop it in the center to replace the PDF.",
       "stage.notes.alt": "Serein showing multi-color highlights and comments in the annotation sidebar with horizontal titlebar tabs",
       "stage.notes.caption": "Soft pink, yellow, and green highlights with inline comments stored in your PDF and ready to export.",
       "stage.preview.alt": "Serein displaying a floating reference preview popover over a clicked citation link",
@@ -36,8 +38,8 @@
       "features.lead": "Built purely with Swift, AppKit, and PDFKit so windows open fast, scroll smoothly, and behave like a real Mac app.",
       "feature.tabs.title": "Sidebar or titlebar tabs",
       "feature.tabs.body": "Place the navigator on either side. Keep tabs across the top, opposite the navigator, or stacked above it. Each window remembers its layout.",
-      "feature.splits.title": "Nested split comparison",
-      "feature.splits.body": "Split right or below to compare references, figures, or two pages of one PDF. Each pane keeps its own page, zoom, and lock state.",
+      "feature.splits.title": "Split view",
+      "feature.splits.body": "Compare PDFs or two parts of the same paper. Drag the page counter to move or swap panes. Expand one pane and return to the same layout.",
       "feature.notes.title": "PDF-native annotations",
       "feature.notes.body": "Highlight, underline, strike through, and leave comments right beside passages. Save directly into the PDF or export Markdown, JSON, and Clean Copies.",
       "feature.lookup.title": "Link previews & translation",
@@ -74,6 +76,7 @@
       "shortcuts.fit": "Fit page / text width",
       "shortcuts.lock": "Horizontal pan lock / global",
       "shortcuts.split": "Split right / below",
+      "shortcuts.zoomPane": "Expand pane / restore layout",
       "shortcuts.sidebars": "Toggle document sidebar / navigator",
       "shortcuts.tabmode": "Sidebar / titlebar tabs",
       "shortcuts.markup": "Highlight / underline / strike",
@@ -119,7 +122,7 @@
       "guide.toc.tabs": "2. Tabs & Windows",
       "guide.toc.reading": "3. Reading & Zoom",
       "guide.toc.links": "4. Links & Modifier Clicks",
-      "guide.toc.splits": "5. Split Comparison",
+      "guide.toc.splits": "5. Split view",
       "guide.toc.annotations": "6. Annotations & Copy",
       "guide.toc.tools": "7. Outline, Search & Tools",
       "guide.toc.appearance": "8. Themes & Layout",
@@ -146,8 +149,10 @@
       "hero.intro": "安静、轻快的 Mac PDF 阅读器。支持嵌套分屏对照、引用链接悬浮预览、标准 PDF 批注与 45 套精选主题，专为论文和长文精读打磨。",
       "hero.github": "查看 GitHub",
       "film.watch": "观看介绍视频",
+      "film.watchSplit": "观看分屏演示",
       "film.close": "关闭视频",
       "film.title": "34 秒了解 Serein",
+      "film.split": "17 秒看分屏操作",
       "film.link": "视频",
       "stage.label": "功能界面展示",
       "stage.tab.read": "阅读与目录",
@@ -157,7 +162,7 @@
       "stage.read.alt": "Serein 展示技术报告，左侧为垂直标签栏，右侧为实时目录侧栏",
       "stage.read.caption": "沉浸式阅读体验，支持垂直或标题栏标签、实时目录检索与 Comfortable 圆角面板。",
       "stage.split.alt": "Serein 左右分屏对照两篇论文，标签和页码带有对应窗格编号",
-      "stage.split.caption": "向右或向下灵活分屏，对照多篇论文或同一文档不同章节，标签与页码编号一一对应。",
+      "stage.split.caption": "把 PDF 标签拖到窗格边缘即可分屏，拖到中央可替换该窗格的文档。",
       "stage.notes.alt": "Serein 展示柔和粉、黄、绿多色高亮与右侧评论流，顶部为紧凑水平标题栏标签",
       "stage.notes.caption": "柔和粉、黄、绿高亮搭配就地评论，直接写入标准 PDF，也支持导出多种笔记格式。",
       "stage.preview.alt": "Serein 在点击论文引用链接后弹出可调整大小和固定的悬浮预览窗口",
@@ -167,8 +172,8 @@
       "features.lead": "纯 Swift、AppKit 与 PDFKit 原生构建，启动快、滚动跟手，一切交互都符合 Mac 直觉。",
       "feature.tabs.title": "垂直与水平标签自由切换",
       "feature.tabs.body": "导航栏可放在任一侧，标签页可放在顶栏、导航栏对侧或上方。每个窗口独立记住布局。",
-      "feature.splits.title": "递归嵌套分屏对照",
-      "feature.splits.body": "随时向右或向下拆分阅读区，支持同 PDF 双处对照与多窗格布局，每个窗格独立保持页码、缩放与锁定状态。",
+      "feature.splits.title": "分屏阅读",
+      "feature.splits.body": "对照阅读多份 PDF 或同一篇论文的不同章节。拖动页码可移动或交换窗格，临时放大后可恢复原布局。",
       "feature.notes.title": "标准 PDF 批注与导出",
       "feature.notes.body": "支持高亮、下划线、删除线与评论卡片，直接写回源 PDF。可一键导出 Markdown、纯文本、JSON 或无批注纯净副本。",
       "feature.lookup.title": "引用预览与选区翻译",
@@ -205,6 +210,7 @@
       "shortcuts.fit": "适应页宽 / 文本宽度",
       "shortcuts.lock": "当前 / 全局水平锁定",
       "shortcuts.split": "向右 / 向下分屏",
+      "shortcuts.zoomPane": "放大窗格 / 恢复布局",
       "shortcuts.sidebars": "显隐文档栏 / 导航栏",
       "shortcuts.tabmode": "垂直 / 水平标签",
       "shortcuts.markup": "高亮 / 下划线 / 删除线",
@@ -307,22 +313,32 @@
   }
 
   function bindFilm() {
+    const videos = document.querySelectorAll("video");
+    videos.forEach(video => {
+      video.addEventListener("play", () => {
+        videos.forEach(other => {
+          if (other !== video) other.pause();
+        });
+      });
+    });
+
+    document.querySelectorAll(".film-frame").forEach(frame => {
+      const video = frame.querySelector("video");
+      const play = frame.querySelector(".film-play");
+      video.controls = false;
+      play.hidden = false;
+      play.addEventListener("click", () => {
+        play.hidden = true;
+        video.controls = true;
+        video.focus({ preventScroll: true });
+        video.play();
+      });
+    });
+
     const dialog = document.querySelector("#film-dialog");
     if (!dialog) return;
     const popup = dialog.querySelector("video");
-    const inline = document.querySelector("#film video");
-    const play = document.querySelector(".film-play");
-    inline.controls = false;
-    play.hidden = false;
-
-    play.addEventListener("click", () => {
-      play.hidden = true;
-      inline.controls = true;
-      inline.focus({ preventScroll: true });
-      inline.play();
-    });
     document.querySelector(".watch-film").addEventListener("click", () => {
-      inline.pause();
       dialog.showModal();
       popup.play();
     });
@@ -331,9 +347,6 @@
       if (event.target === dialog) dialog.close();
     });
     dialog.addEventListener("close", () => popup.pause());
-    inline.addEventListener("play", () => {
-      if (dialog.open) dialog.close();
-    });
   }
 
   function bindGuideToc() {

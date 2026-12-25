@@ -4,6 +4,11 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### Website
+
+- Watch the [17-second split view demo](https://serein.yfff.me/#split-demo) on the homepage or in the guide. See how to split a tab, rearrange panes, and restore the layout after expanding a pane.
+- Homepage and guide previews now use a new image URL whenever the artwork changes.
+
 ### Development
 
 - Run reader tests on code changes and check the packaged app on release tags. A failed upload can reuse the DMG for seven days.
