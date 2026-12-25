@@ -840,6 +840,12 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertTrue(reader.pdfView.bounds.intersects(reader.pdfView.convert(bounds, from: page)))
     }
 
+    private func chromePreviewTransform(_ layer: CALayer) throws -> CATransform3D {
+        XCTAssertTrue(CATransform3DIsIdentity(layer.sublayerTransform))
+        let animation = try XCTUnwrap(layer.animation(forKey: "chromePreview") as? CABasicAnimation)
+        return try XCTUnwrap(animation.fromValue as? NSValue).caTransform3DValue
+    }
+
     func testOpeningRightSidebarInTitlebarModePreparesTheWholeFittedViewport() throws {
         try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Requires sidebar animation")
         let policy = activateForKeyWindowTests()
@@ -861,6 +867,8 @@ final class SidebarChromeRegressionTests: XCTestCase {
         settle(window)
         let clip = try XCTUnwrap(reader.pdfView.documentView?.superview as? NSClipView)
         let layer = try XCTUnwrap(clip.layer)
+        let scroll = try XCTUnwrap(clip.enclosingScrollView)
+        let scroller = try XCTUnwrap(scroll.verticalScroller)
         let originalScale = reader.pdfView.scaleFactor
         let originalWidth = clip.frame.width
         let position = store.session(for: session.id)?.lastReadPosition
@@ -870,14 +878,55 @@ final class SidebarChromeRegressionTests: XCTestCase {
         XCTAssertTrue(reader.testingIsAnimatingChromeSizeChange)
         let preparedScale = reader.pdfView.scaleFactor
         XCTAssertLessThan(preparedScale, originalScale)
-        XCTAssertEqual(preparedScale * layer.sublayerTransform.m11,
+        XCTAssertEqual(scroller.alphaValue, scroll.scrollerStyle == .overlay ? 0 : 1)
+        XCTAssertEqual(preparedScale * (try chromePreviewTransform(layer)).m11,
                        originalScale * clip.frame.width / originalWidth, accuracy: 0.002)
         XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, position)
         XCTAssertEqual(try XCTUnwrap(store.session(for: session.id)).zoomScale, originalScale, accuracy: 0.001)
 
         XCTAssertTrue(waitForChromeLayout(in: window))
         XCTAssertEqual(reader.pdfView.scaleFactor, preparedScale, accuracy: 0.002)
-        XCTAssertTrue(CATransform3DIsIdentity(layer.sublayerTransform))
+        XCTAssertNil(layer.animation(forKey: "chromePreview"))
+        XCTAssertEqual(scroller.alphaValue, scroll.scrollerStyle == .overlay ? 0 : 1)
+        XCTAssertEqual(reader.lastObservedPDFClipBounds, clip.bounds)
+        XCTAssertTrue(reader.scrollVertically(by: 50))
+        XCTAssertEqual(scroller.alphaValue, 1)
+        reader.testingFlushReadingPositionWriteback()
+        XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, reader.currentPosition)
+
+        controller.toggleRightSidebar()
+        XCTAssertTrue(waitForChromeLayout(in: window))
+        XCTAssertNil(layer.animation(forKey: "chromePreview"))
+        XCTAssertEqual(scroller.alphaValue, scroll.scrollerStyle == .overlay ? 0 : 1)
+        XCTAssertTrue(reader.scrollVertically(by: -50))
+        XCTAssertEqual(scroller.alphaValue, 1)
+    }
+
+    func testNarrowingPreviewKeepsBothPageEdgesInsidePDFKitViewport() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let session = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(
+            named: "sidebar-page-edges", pageCount: 4, pageSize: NSSize(width: 594, height: 774)
+        ))
+        let reader = ReaderViewController(documentStore: store, windowID: store.defaultWindowID)
+        reader.targetSessionID = session.id
+        reader.loadViewIfNeeded()
+        reader.view.frame = NSRect(x: 0, y: 0, width: 800, height: 895)
+        reader.view.layoutSubtreeIfNeeded()
+        reader.fitToWidth()
+        let document = try XCTUnwrap(reader.pdfView.documentView)
+        let clip = try XCTUnwrap(document.superview as? NSClipView)
+
+        reader.prepareForChromeSizeChange(animated: true)
+        reader.prepareChromePreview(forPaneWidth: 590)
+        defer { reader.reflowForContainerSizeChange(completesChromeAnimation: true) }
+        for width: CGFloat in [700, 600, 590] {
+            reader.view.frame.size.width = width
+            reader.view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(reader.pdfView.frame.width, width, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(document.frame.minX, clip.bounds.minX - 0.5)
+            XCTAssertLessThanOrEqual(document.frame.maxX, clip.bounds.maxX + 0.5)
+        }
     }
 
     func testAnimatedChromeResizeDefersFitAndPositionWritebackUntilFinalReflow() throws {
@@ -914,7 +963,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
             XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, position)
             XCTAssertEqual(reader.pdfView.scaleFactor, scale, accuracy: 0.001)
             let clip = try XCTUnwrap(reader.pdfView.documentView?.superview as? NSClipView)
-            let preview = try XCTUnwrap(clip.layer).sublayerTransform
+            let preview = try chromePreviewTransform(XCTUnwrap(clip.layer))
             XCTAssertEqual(preview.m11, preview.m22, accuracy: 0.001)
             if mode == .fitHeight {
                 XCTAssertEqual(preview.m11, 1, accuracy: 0.001)
@@ -925,7 +974,7 @@ final class SidebarChromeRegressionTests: XCTestCase {
             reader.view.frame.size.width = 800
             reader.reflowForContainerSizeChange(completesChromeAnimation: true)
             XCTAssertFalse(reader.testingIsAnimatingChromeSizeChange)
-            XCTAssertTrue(CATransform3DIsIdentity(try XCTUnwrap(clip.layer).sublayerTransform))
+            XCTAssertNil(clip.layer?.animation(forKey: "chromePreview"))
 
             let restoredAnchor = reader.pdfView.convert(
                 NSPoint(x: reader.pdfView.bounds.midX, y: reader.pdfView.bounds.midY), to: page

@@ -85,6 +85,9 @@ extension ReaderViewController {
     func prepareForChromeSizeChange(animated: Bool = false) {
         guard isViewLoaded, !isApplyingStoreState, !isApplyingProgrammaticScale else { return }
         if animated { isAnimatingChromeSizeChange = true }
+        if let scroll = pdfScrollView(), scroll.scrollerStyle == .overlay {
+            scroll.verticalScroller?.alphaValue = 0
+        }
         guard chromeResizeState == nil else { return }
         flushPendingReadingPositionWriteback()
         guard let session = targetSession(), session.scaleMode == .manual || animated,
@@ -138,6 +141,9 @@ extension ReaderViewController {
               let layer = clip.layer, let document = clip.documentView,
               clip.frame.width > 0, pdfView.scaleFactor > 0,
               let scale = chromePreviewScale(for: session, state: state, width: clip.frame.width) else { return }
+        // Keep the page inside the PDFKit viewport as the clip narrows. A stale
+        // centering offset can otherwise push the rightmost tile outside it.
+        recenterDocumentViewIfNeeded()
         let ratio = scale / pdfView.scaleFactor
         let anchor = clip.convert(pdfView.convert(state.anchor.pagePoint, from: state.anchor.page), from: pdfView)
         let bounds = clip.bounds
@@ -158,18 +164,17 @@ extension ReaderViewController {
             clearChromePreview()
             chromePreviewLayer = layer
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.sublayerTransform = transform
-        CATransaction.commit()
+        // PDFKit uses the model transform to choose visible tiles. Keep the preview
+        // on the presentation layer so it doesn't discard newly exposed page edges.
+        let preview = CABasicAnimation(keyPath: "sublayerTransform")
+        preview.fromValue = transform
+        preview.speed = 0
+        preview.duration = 1
+        layer.add(preview, forKey: "chromePreview")
     }
 
     func clearChromePreview() {
-        guard let layer = chromePreviewLayer else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.sublayerTransform = CATransform3DIdentity
-        CATransaction.commit()
+        chromePreviewLayer?.removeAnimation(forKey: "chromePreview")
         chromePreviewLayer = nil
     }
 
@@ -198,6 +203,9 @@ extension ReaderViewController {
         let wasApplying = isApplyingStoreState
         if wasAnimating { isApplyingStoreState = true }
         defer {
+            // AppKit can resize the clip without a bounds notification. Compare the
+            // next scroll against the settled viewport, not an intermediate animation frame.
+            if isViewLoaded { lastObservedPDFClipBounds = pdfClipView()?.bounds }
             isAnimatingChromeSizeChange = false
             isApplyingStoreState = wasApplying
             if wasAnimating {
@@ -829,13 +837,18 @@ extension ReaderViewController {
         recenterDocumentViewIfNeeded()
         pdfContainerView.readingFocusOverlay.refreshFocusGeometry()
 
+        guard let previousBounds,
+              abs(previousBounds.width - clipView.bounds.width) <= 0.5,
+              abs(previousBounds.height - clipView.bounds.height) <= 0.5 else { return }
+        let scrolledVertically = abs(previousBounds.minY - clipView.bounds.minY) > 0.5
+        // Restoring at the end of the resize would expose AppKit's pending scroll flash.
+        if scrolledVertically, !isApplyingProgrammaticScale, !isApplyingStoreState,
+           let scroller = clipView.enclosingScrollView?.verticalScroller, scroller.alphaValue == 0 {
+            scroller.alphaValue = 1
+        }
         guard isApplyingStoreState == false,
               isNavigatingHistory == false,
-              let previousBounds,
-              abs(previousBounds.width - clipView.bounds.width) <= 0.5,
-              abs(previousBounds.height - clipView.bounds.height) <= 0.5,
-              abs(previousBounds.origin.x - clipView.bounds.origin.x) > 0.5
-                || abs(previousBounds.origin.y - clipView.bounds.origin.y) > 0.5,
+              scrolledVertically || abs(previousBounds.minX - clipView.bounds.minX) > 0.5,
               let session = targetSession(),
               session.id == displayedSessionID,
               let currentPage = pdfView.currentPage,
@@ -997,6 +1010,7 @@ extension ReaderViewController {
                 // PDFKit re-enables the scroller during layout. Keep horizontal panning
                 // available and leave space-consuming system scrollbars usable.
                 scrollView.horizontalScroller?.alphaValue = scrollView.scrollerStyle == .overlay ? 0 : 1
+                if scrollView.scrollerStyle == .legacy { scrollView.verticalScroller?.alphaValue = 1 }
                 scrollView.wantsLayer = true
                 scrollView.drawsBackground = false
                 scrollView.backgroundColor = backgroundColor

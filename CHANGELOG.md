@@ -6,8 +6,8 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Reading
 
-- Opening a sidebar prepares the PDF at the narrower reading width before the animation starts, reducing flicker as the page shrinks.
-- The reader hides the floating horizontal scroll bar. You can still pan horizontally, and scroll bars set to always show in macOS remain visible.
+- Page headers and text at the right edge stay visible as the PDF shrinks to make room for a sidebar.
+- Toggling a sidebar no longer flashes the vertical scroll bar. It reappears when you scroll. The reader hides the floating horizontal scroll bar and still supports horizontal panning. Scroll bars set to always show in macOS remain visible.
 
 ### Website
 
