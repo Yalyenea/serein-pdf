@@ -4,6 +4,12 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### All Pages Overview
+
+- Press `⇧⌘O` to see your current page in a grid that follows the reader theme. A dot marks your reading position and an outline tracks your selection. The grid scrolls without a visible scroll bar.
+- Use the arrow keys or `H`, `J`, `K`, and `L` to move, or type a page number. Hold Space to preview the selection. Press Return or click a thumbnail to jump, or press Esc to return to your original position.
+- Pinch or use the zoom shortcuts to resize thumbnails. Serein remembers the size for each PDF independently of reading zoom. Transitions between the page and grid respect Reduce Motion.
+
 ### Website
 
 - Watch the [17-second split view demo](https://serein.yfff.me/#split-demo) on the homepage or in the guide. See how to split a tab, rearrange panes, and restore the layout after expanding a pane.

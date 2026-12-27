@@ -462,14 +462,20 @@ final class SplitViewController: NSSplitViewController {
         appliedChromeLayoutState = chromeLayoutState()
     }
 
+    func updateOverviewLayout() {
+        documentPreview.dismiss()
+        applyChromeLayout(syncRightSidebarMode: false)
+    }
+
     private func chromeLayoutState() -> ChromeLayoutState {
         let widths = documentStore.sidebarWidths(in: windowID)
-        let hasTabs = documentStore.sessionCount(in: windowID) > 0
+        let showsSidebars = documentStore.sessionCount(in: windowID) > 0
+            && !readerWorkspaceViewController.isOverviewPresentationActive
         let layout = documentStore.appConfiguration.layout
         return ChromeLayoutState(
             arrangement: SidebarArrangement(store: documentStore, windowID: windowID),
-            documentsVisible: hasTabs && documentStore.isLeftSidebarVisible(in: windowID),
-            navigatorVisible: hasTabs && documentStore.isRightSidebarVisible(in: windowID),
+            documentsVisible: showsSidebars && documentStore.isLeftSidebarVisible(in: windowID),
+            navigatorVisible: showsSidebars && documentStore.isRightSidebarVisible(in: windowID),
             documentsWidth: min(max(widths.left, layout.leftSidebarMinWidth), layout.leftSidebarMaxWidth),
             navigatorWidth: min(max(widths.right, layout.rightSidebarMinWidth), layout.rightSidebarMaxWidth)
         )

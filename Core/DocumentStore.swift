@@ -581,6 +581,13 @@ final class DocumentStore {
         }
     }
 
+    func setOverviewPageWidth(_ width: CGFloat, for sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
+              sessions[index].overviewPageWidth != width else { return }
+        sessions[index].overviewPageWidth = width
+        persistReadingState(for: sessions[index])
+    }
+
     func updateReadingPosition(_ position: ReadingPosition, scaleFactor: CGFloat, for sessionID: UUID) {
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         let session = sessions[sessionIndex]
@@ -1031,6 +1038,7 @@ final class DocumentStore {
             displayMode: seedState?.displayMode ?? restoredState?.displayMode ?? appConfiguration.reader.defaultDisplayMode,
             scaleMode: seedState?.scaleMode ?? resolvedScaleMode(restoredState?.scaleMode),
             zoomScale: seedState?.zoomScale ?? restoredState?.scaleFactor ?? 1.0,
+            overviewPageWidth: seedState?.overviewPageWidth ?? restoredState?.overviewPageWidth,
             isHorizontalPanLocked: seedState?.isHorizontalPanLocked ?? restoredState?.isHorizontalPanLocked ?? false,
             lastReadPosition: lastReadPosition,
             outlineTree: [],
@@ -1048,6 +1056,7 @@ final class DocumentStore {
             url: source.url, title: source.title, pageCount: source.pageCount,
             currentPageIndex: source.currentPageIndex, displayMode: source.displayMode,
             scaleMode: source.scaleMode, zoomScale: source.zoomScale,
+            overviewPageWidth: source.overviewPageWidth,
             isHorizontalPanLocked: source.isHorizontalPanLocked,
             lastReadPosition: source.needsInitialReadingPosition ? nil : source.lastReadPosition,
             annotationSavePolicy: source.annotationSavePolicy, fileSnapshot: source.fileSnapshot)
@@ -1063,6 +1072,7 @@ final class DocumentStore {
         sessions[index].displayMode = source.displayMode
         sessions[index].scaleMode = source.scaleMode
         sessions[index].zoomScale = source.zoomScale
+        sessions[index].overviewPageWidth = source.overviewPageWidth
         sessions[index].isHorizontalPanLocked = source.isHorizontalPanLocked
         sessions[index].lastReadPosition = source.lastReadPosition
         sessions[index].needsInitialReadingPosition = source.needsInitialReadingPosition

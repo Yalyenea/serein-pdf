@@ -66,12 +66,8 @@ final class ReaderViewController: NSViewController {
         pdfView: pdfView
     )
     let overviewGridView = OverviewGridView()
-    var overviewSavedLeftSidebar: Bool?
-    var overviewSavedRightSidebar: Bool?
-    /// `nil` = auto fit-all; otherwise manual cell width from zoom.
-    var overviewManualCellWidth: CGFloat?
-    var lastOverviewAppliedCellWidth: CGFloat = 140
-    var lastOverviewLayoutSignature: String = ""
+    var overviewOrigin: ReadingPosition?
+    var overviewLayoutSize: CGSize = .zero
     let referencePreview = ReaderReferencePreviewController()
     lazy var translationController = ReaderTranslationController(documentStore: documentStore)
     let findBarView = FindBarView()
@@ -567,6 +563,9 @@ final class ReaderViewController: NSViewController {
         overviewGridView.onPageSelected = { [weak self] pageIndex in
             self?.handleOverviewPageSelected(pageIndex)
         }
+
+        overviewGridView.onCancel = { [weak self] in self?.setAllPagesOverviewActive(false) }
+        overviewGridView.onMagnify = { [weak self] scale in self?.adjustOverviewZoom(scale: scale) }
 
         findBarView.translatesAutoresizingMaskIntoConstraints = false
         findBarView.delegate = self
@@ -1209,8 +1208,9 @@ final class ReaderViewController: NSViewController {
         applyReaderAppearance()
 
         if isAllPagesOverviewActive {
-            overviewGridView.configure(document: document)
-            reflowOverviewGrid(force: isNewSession)
+            if documentChanged {
+                configureOverview(document: document)
+            }
             pdfContainerView.isHidden = true
             syncReadingFocusAvailability()
             setEmptyStateVisible(false)
@@ -1477,7 +1477,7 @@ final class ReaderViewController: NSViewController {
             emptyStateErrorLabel.textColor = NightModeStyle.secondaryTextColor
             emptyStateWordmark.textColor = NightModeStyle.secondaryTextColor.withAlphaComponent(0.14)
         }
-        applyOverviewSurfaceAppearance()
+        overviewGridView.refreshTheme()
         if emptyStateContainer.isHidden, pdfView.document != nil {
             pdfView.isHidden = false
         }

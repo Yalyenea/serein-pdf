@@ -26,6 +26,7 @@ extension DocumentStore {
                 displayMode: reading.displayMode,
                 scaleMode: reading.scaleMode,
                 zoomScale: reading.scaleFactor,
+                overviewPageWidth: reading.overviewPageWidth,
                 isHorizontalPanLocked: reading.isHorizontalPanLocked ?? false,
                 lastReadPosition: reading.readingPosition,
                 annotationSavePolicy: appConfiguration.annotations.autoSavePolicy)
@@ -154,7 +155,8 @@ extension DocumentStore {
             scaleMode: session.scaleMode,
             scaleFactor: session.zoomScale,
             readingPosition: session.lastReadPosition,
-            isHorizontalPanLocked: session.isHorizontalPanLocked
+            isHorizontalPanLocked: session.isHorizontalPanLocked,
+            overviewPageWidth: session.overviewPageWidth
         )
     }
 

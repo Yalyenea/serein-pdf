@@ -106,6 +106,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         splitViewController.readerWorkspaceViewController.onOverviewPresentationDidChange = { [weak self] in
             self?.applyWindowChromeState()
+            self?.splitViewController.updateOverviewLayout()
         }
         splitViewController.onWillAnimateSidebarChange = { [weak self] in
             self?.beginTabTransferIfNeeded() ?? false
@@ -120,6 +121,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         window.presentationShortcutHandler = { [weak self] event in
             self?.handlePresentationShortcut(event) ?? false
+        }
+        window.overviewKeyHandler = { [weak self] event in
+            guard let self, self.isAllPagesOverviewActive,
+                  ReaderShortcutsController.shouldHandlePlainShortcut(for: self.window?.firstResponder) else { return false }
+            return self.splitViewController.readerViewController.overviewGridView.handleKeyEvent(event)
         }
         window.delegate = self
         configureTitlebarChrome()
@@ -302,7 +308,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         titlebar.updateToggles(
             mode: state.tabPresentationMode,
             leftVisible: state.isTabsPaneVisible,
-            rightVisible: state.isRightSidebarVisible
+            rightVisible: state.isRightSidebarVisible,
+            overview: state.isOverviewPresentationActive
         )
     }
 

@@ -9,6 +9,7 @@ struct PersistedReadingState: Codable, Equatable, Sendable {
     var readingPosition: ReadingPosition
     // Older reading records omit this field; DocumentStore treats nil as unlocked.
     var isHorizontalPanLocked: Bool? = false
+    var overviewPageWidth: CGFloat?
 }
 
 protocol ReadingStateStore {

@@ -10,6 +10,18 @@ import PDFKit
 /// drop their bitmaps, and leaving overview releases everything immediately.
 final class OverviewGridView: NSView {
     var onPageSelected: ((Int) -> Void)?
+    var onCancel: (() -> Void)?
+    var onMagnify: ((CGFloat) -> Void)?
+    private(set) var currentPage = 0
+    private(set) var selectedPage = 0
+    private var typedPage = 0
+    private var lastDigitTime: TimeInterval = 0
+    private var needsInitialScroll = false
+    private var pinchPage: Int?
+    var isPreviewVisible: Bool { !preview.isHidden }
+    private let preview = NSView()
+    private let previewImage = NSImageView()
+    private var previewTicket: OverviewRenderTicket?
 
     private let scrollView = NSScrollView()
     private let pagesContainer = FlippedClipContainer()
@@ -21,6 +33,17 @@ final class OverviewGridView: NSView {
     private var pageCount: Int = 0
     private var columns: Int = 1
     private var cellSize: CGSize = .zero
+    var pageWidth: CGFloat { cellSize.width }
+    override var acceptsFirstResponder: Bool { true }
+    var topClearance: CGFloat {
+        guard let window, !window.styleMask.contains(.fullScreen),
+              let button = window.standardWindowButton(.closeButton), !button.isHiddenOrHasHiddenAncestor else { return 0 }
+        let frame = convert(button.bounds, from: button)
+        return frame.intersects(bounds) ? max(0, bounds.maxY - frame.minY - 4) : 0
+    }
+    private var pageSize: CGSize {
+        CGSize(width: cellSize.width, height: cellSize.height - OverviewGridLayout.captionHeight)
+    }
     private var spacing: CGFloat = OverviewGridLayout.defaultCellSpacing
     private var edgeInset: CGFloat = OverviewGridLayout.defaultEdgeInset
     private var gridOrigin: CGPoint = .zero
@@ -69,6 +92,7 @@ final class OverviewGridView: NSView {
     }
 
     deinit {
+        previewTicket?.cancel()
         pendingRenderTickets.values.forEach { $0.cancel() }
         renderQueue.cancelAllOperations()
         NotificationCenter.default.removeObserver(self)
@@ -78,14 +102,17 @@ final class OverviewGridView: NSView {
         refreshVisibleThumbnails()
     }
 
-    func configure(document: PDFDocument?) {
+    func configure(document: PDFDocument?, currentPage: Int = 0) {
         let previousID = self.document.map { ObjectIdentifier($0) }
         let nextID = document.map { ObjectIdentifier($0) }
-        guard previousID != nextID else {
-            self.document = document
-            return
-        }
+        guard previousID != nextID else { return }
+        dismissPreview()
         self.document = document
+        self.currentPage = min(max(currentPage, 0), max((document?.pageCount ?? 0) - 1, 0))
+        selectedPage = self.currentPage
+        typedPage = 0
+        pinchPage = nil
+        needsInitialScroll = document != nil
         invalidateThumbnails(clearDisplayedImages: false)
         rebuildItems()
         refreshVisibleThumbnails()
@@ -97,30 +124,43 @@ final class OverviewGridView: NSView {
         spacing: CGFloat = OverviewGridLayout.defaultCellSpacing,
         edgeInset: CGFloat = OverviewGridLayout.defaultEdgeInset
     ) {
+        let viewport = scrollView.contentView.documentVisibleRect
+        let anchor = pinchPage ?? (itemFrame(at: selectedPage).intersects(viewport)
+            ? selectedPage : centerVisibleIndex(viewport: viewport, pageCount: pageCount))
+        let offset = itemFrame(at: anchor).midY - viewport.minY
+        let keepAnchor = !needsInitialScroll && pageSize.height > 0 && viewport.height > 1
         self.columns = max(columns, 1)
         self.cellSize = CGSize(width: max(cellSize.width, 1), height: max(cellSize.height, 1))
         self.spacing = max(spacing, 0)
         self.edgeInset = max(edgeInset, 0)
         layoutItems()
+        if keepAnchor {
+            scroll(to: anchor, offset: min(max(offset, 0), viewport.height))
+        }
         refreshVisibleThumbnails()
     }
 
-    func applySurfaceBackground(_ color: NSColor) {
-        wantsLayer = true
-        layer?.backgroundColor = color.cgColor
-        scrollView.backgroundColor = color
-        scrollView.drawsBackground = true
-        scrollView.contentView.drawsBackground = true
-        scrollView.contentView.backgroundColor = color
-        pagesContainer.wantsLayer = true
-        pagesContainer.layer?.backgroundColor = color.cgColor
-        visibleItemViews.values.forEach { $0.applyBorderAppearance() }
+    func refreshTheme() {
+        let appearance = effectiveAppearance
+        let theme = ThemeManager.shared.snapshot.descriptor(for: appearance)
+        let surface = theme.color(for: .splitBackground, appearance: appearance)
+        layer?.backgroundColor = surface.cgColor
+        scrollView.backgroundColor = surface
+        preview.layer?.backgroundColor = surface.withAlphaComponent(0.91).cgColor
+        previewImage.contentFilters = NightModeStyle.makePDFContentFilters(for: appearance)
+        visibleItemViews.values.forEach { $0.refreshTheme() }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshTheme()
     }
 
     override var isHidden: Bool {
         didSet {
             guard isHidden != oldValue else { return }
             if isHidden {
+                dismissPreview()
                 invalidateThumbnails(clearDisplayedImages: true)
             } else {
                 refreshVisibleThumbnails()
@@ -132,12 +172,9 @@ final class OverviewGridView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
 
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.borderType = .noBorder
-        scrollView.hasVerticalScroller = true
+        scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = true
         scrollView.backgroundColor = .clear
         scrollView.contentView.drawsBackground = true
@@ -148,21 +185,18 @@ final class OverviewGridView: NSView {
         pagesContainer.layer?.backgroundColor = NSColor.clear.cgColor
 
         addSubview(scrollView)
-        NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: topAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        preview.isHidden = true
+        preview.wantsLayer = true
+        previewImage.wantsLayer = true
+        previewImage.imageScaling = .scaleProportionallyUpOrDown
+        preview.addSubview(previewImage)
+        addSubview(preview)
     }
 
     private func rebuildItems() {
         recycleAllItems()
 
-        // A fresh document starts at the top; without this the clip view can
-        // keep a stale scroll point from the previous document's geometry.
         scrollView.contentView.scroll(to: .zero)
-
         pageCount = document?.pageCount ?? 0
         layoutItems()
     }
@@ -198,6 +232,138 @@ final class OverviewGridView: NSView {
         for (index, item) in visibleItemViews {
             item.frame = itemFrame(at: index)
         }
+        if needsInitialScroll, viewport.height > 1 {
+            needsInitialScroll = false
+            centerSelection()
+        }
+    }
+
+    // MARK: - Navigation
+
+    func centerSelection() {
+        scroll(to: selectedPage, offset: scrollView.contentView.bounds.height / 2)
+    }
+
+    private func scroll(to index: Int, offset: CGFloat) {
+        let clip = scrollView.contentView
+        let maxY = max(0, pagesContainer.bounds.height - clip.bounds.height)
+        let y = min(max(0, itemFrame(at: index).midY - offset), maxY)
+        clip.scroll(to: NSPoint(x: 0, y: y))
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    func pageFrameInWindow(at index: Int) -> NSRect {
+        var frame = itemFrame(at: index)
+        frame.size = pageSize
+        return pagesContainer.convert(frame, to: nil)
+    }
+
+    private func select(_ index: Int, center: Bool = false) {
+        guard (0..<pageCount).contains(index) else { return }
+        visibleItemViews[selectedPage]?.setSelected(false)
+        selectedPage = index
+        visibleItemViews[index]?.setSelected(true)
+        if center {
+            centerSelection()
+        } else {
+            pagesContainer.scrollToVisible(itemFrame(at: index).insetBy(dx: 0, dy: -5))
+        }
+        if !preview.isHidden { showPreview() }
+    }
+
+    func handleKeyEvent(_ event: NSEvent) -> Bool {
+        if event.type == .keyUp, event.keyCode == 49, !preview.isHidden {
+            dismissPreview()
+            return true
+        }
+        guard event.type == .keyDown, pageCount > 0,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return false }
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if let digit = Int(key), (0...9).contains(digit) {
+            let prefix = event.timestamp - lastDigitTime < 1 ? typedPage : 0
+            let number = prefix * 10 + digit
+            typedPage = number <= pageCount ? number : digit
+            lastDigitTime = event.timestamp
+            select(typedPage - 1, center: true)
+            return true
+        }
+        typedPage = 0
+        switch (event.keyCode, key) {
+        case (123, _), (_, "h"): select(selectedPage - 1)
+        case (124, _), (_, "l"): select(selectedPage + 1)
+        case (126, _), (_, "k"): select(selectedPage - columns)
+        case (125, _), (_, "j"):
+            if selectedPage / columns < (pageCount - 1) / columns {
+                select(min(selectedPage + columns, pageCount - 1))
+            }
+        case (36, _), (76, _): onPageSelected?(selectedPage)
+        case (53, _): onCancel?()
+        case (49, _):
+            if !event.isARepeat { showPreview() }
+        default: return false
+        }
+        return true
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard !isPreviewVisible else { return }
+        if pinchPage == nil || event.phase.contains(.began) {
+            let point = pagesContainer.convert(event.locationInWindow, from: nil)
+            pinchPage = visibleItemViews.first { $0.value.frame.contains(point) }?.key
+        }
+        if event.magnification != 0 { onMagnify?(1 + event.magnification) }
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) { pinchPage = nil }
+    }
+
+    // MARK: - Hold Space to preview
+
+    override func resignFirstResponder() -> Bool {
+        dismissPreview()
+        return super.resignFirstResponder()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        if let window {
+            center.addObserver(self, selector: #selector(dismissPreview),
+                               name: NSWindow.didResignKeyNotification, object: window)
+        } else {
+            dismissPreview()
+        }
+    }
+
+    private func layoutPreview() {
+        guard let page = document?.page(at: selectedPage) else { return }
+        let size = page.bounds(for: .cropBox).size
+        guard size.width > 0, size.height > 0 else { return }
+        let scale = min(max(bounds.width - 32, 1) / size.width, max(bounds.height - 32, 1) / size.height)
+        let w = size.width * scale, h = size.height * scale
+        previewImage.frame = NSRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
+    }
+
+    private func showPreview() {
+        guard let document else { return }
+        previewTicket?.cancel()
+        preview.frame = bounds
+        layoutPreview()
+        let size = previewImage.frame.size
+        previewImage.image = visibleItemViews[selectedPage]?.thumbnailImage
+        preview.isHidden = false
+        let ticket = OverviewRenderTicket(
+            document: document, pageIndex: selectedPage,
+            pixelSize: thumbnailPixelSize(for: size), pointSize: size, generation: thumbnailGeneration
+        )
+        previewTicket = ticket
+        render(ticket, priority: .veryHigh)
+    }
+
+    @objc func dismissPreview() {
+        previewTicket?.cancel()
+        previewTicket = nil
+        previewImage.image = nil
+        preview.isHidden = true
     }
 
     // MARK: - Lazy thumbnail pipeline
@@ -206,9 +372,9 @@ final class OverviewGridView: NSView {
         guard isHidden == false,
               document != nil,
               pageCount > 0,
-              cellSize.width > 1, cellSize.height > 1 else { return }
+              pageSize.width > 1, pageSize.height > 1 else { return }
 
-        let pixelSize = thumbnailPixelSize()
+        let pixelSize = thumbnailPixelSize(for: pageSize)
         if pixelSize != lastRenderedPixelSize {
             // Raster scale changed (zoom / resize): drop recycled bitmaps and stop
             // in-flight renders. Displayed stale thumbnails stay until replaced,
@@ -271,9 +437,9 @@ final class OverviewGridView: NSView {
 
         for index in wantedIndices where visibleItemViews[index] == nil {
             let item = reusableItemViews.popLast() ?? makeItemView()
-            item.pageIndex = index
             item.frame = itemFrame(at: index)
             pagesContainer.addSubview(item)
+            item.configure(index: index, current: index == currentPage, selected: index == selectedPage)
             visibleItemViews[index] = item
         }
     }
@@ -304,13 +470,13 @@ final class OverviewGridView: NSView {
         return NSRect(x: x, y: y, width: cellSize.width, height: cellSize.height)
     }
 
-    private func thumbnailPixelSize() -> NSSize {
+    private func thumbnailPixelSize(for size: CGSize) -> NSSize {
         let backingScale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        let longSide = max(cellSize.width, cellSize.height)
+        let longSide = max(size.width, size.height)
         let scale = min(backingScale, Self.maxThumbnailPixelLongSide / max(longSide, 1))
         return NSSize(
-            width: max(cellSize.width * scale, 1),
-            height: max(cellSize.height * scale, 1)
+            width: max(size.width * scale, 1),
+            height: max(size.height * scale, 1)
         )
     }
 
@@ -326,8 +492,8 @@ final class OverviewGridView: NSView {
     /// the replacement arrives, so zoom never blanks the grid.
     private func itemNeedsRender(_ item: OverviewPageItemView) -> Bool {
         guard let image = item.thumbnailImage else { return true }
-        return abs(image.size.width - cellSize.width) > 0.5
-            || abs(image.size.height - cellSize.height) > 0.5
+        return abs(image.size.width - pageSize.width) > 0.5
+            || abs(image.size.height - pageSize.height) > 0.5
     }
 
     private func enqueueThumbnailRender(index: Int, pixelSize: NSSize) {
@@ -336,20 +502,23 @@ final class OverviewGridView: NSView {
             document: document,
             pageIndex: index,
             pixelSize: pixelSize,
-            pointSize: cellSize,
+            pointSize: pageSize,
             generation: thumbnailGeneration
         )
         pendingRenderTickets[index] = ticket
+        render(ticket)
+    }
 
+    private func render(_ ticket: OverviewRenderTicket, priority: Operation.QueuePriority = .normal) {
         // PDFKit reads on a stable document are safe off-main (PDFThumbnailView
         // rasterizes the same way); only the result hops back to the main thread.
-        renderQueue.addOperation { [weak self, ticket] in
+        let operation = BlockOperation { [weak self, ticket] in
             guard ticket.isCancelled == false else { return }
             let image: NSImage? = autoreleasepool {
                 guard let document = ticket.takeDocument(),
                       let page = document.page(at: ticket.pageIndex) else { return nil }
                 return withExtendedLifetime(document) {
-                    page.thumbnail(of: ticket.pixelSize, for: .mediaBox)
+                    page.thumbnail(of: ticket.pixelSize, for: .cropBox)
                 }
             }
             guard ticket.isCancelled == false else { return }
@@ -360,6 +529,11 @@ final class OverviewGridView: NSView {
 
             DispatchQueue.main.async { [weak self, ticket] in
                 guard let self else { return }
+                if self.previewTicket === ticket {
+                    self.previewTicket = nil
+                    if let image = ticket.takeResult() { self.previewImage.image = image }
+                    return
+                }
                 guard self.pendingRenderTickets[ticket.pageIndex] === ticket else { return }
                 self.pendingRenderTickets[ticket.pageIndex] = nil
                 guard self.thumbnailGeneration == ticket.generation,
@@ -372,13 +546,15 @@ final class OverviewGridView: NSView {
                 self.visibleItemViews[ticket.pageIndex]?.setThumbnail(image)
             }
         }
+        operation.queuePriority = priority
+        renderQueue.addOperation(operation)
     }
 
     private func cancelPendingRenders() {
         thumbnailGeneration += 1
         pendingRenderTickets.values.forEach { $0.cancel() }
         pendingRenderTickets.removeAll()
-        renderQueue.cancelAllOperations()
+        if previewTicket == nil { renderQueue.cancelAllOperations() }
     }
 
     private func invalidateThumbnails(clearDisplayedImages: Bool) {
@@ -398,6 +574,9 @@ final class OverviewGridView: NSView {
 
     override func layout() {
         super.layout()
+        scrollView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - topClearance))
+        preview.frame = bounds
+        if !preview.isHidden { layoutPreview() }
         layoutItems()
         refreshVisibleThumbnails()
     }
@@ -454,89 +633,6 @@ extension OverviewGridView {
         while pendingRenderTickets.isEmpty == false && Date() < deadline {
             RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
         }
-    }
-}
-
-// MARK: - Item
-
-private final class OverviewPageItemView: NSView {
-    var pageIndex: Int = 0
-    var onSelect: ((Int) -> Void)?
-
-    private let imageView = NSImageView()
-    private let pageLabel = NSTextField(labelWithString: "")
-
-    var thumbnailImage: NSImage? { imageView.image }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.masksToBounds = true
-        layer?.cornerRadius = 3
-        layer?.borderWidth = 1
-        layer?.backgroundColor = NSColor.white.cgColor
-        applyBorderAppearance()
-
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.imageAlignment = .alignCenter
-        imageView.wantsLayer = true
-        imageView.layer?.backgroundColor = NSColor.white.cgColor
-
-        pageLabel.translatesAutoresizingMaskIntoConstraints = false
-        pageLabel.font = .systemFont(ofSize: 10, weight: .medium)
-        pageLabel.textColor = NightModeStyle.secondaryTextColor
-        pageLabel.alignment = .center
-        pageLabel.drawsBackground = false
-        pageLabel.isBezeled = false
-        pageLabel.isEditable = false
-        pageLabel.alphaValue = 0.85
-
-        addSubview(imageView)
-        addSubview(pageLabel)
-
-        NSLayoutConstraint.activate([
-            imageView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            imageView.topAnchor.constraint(equalTo: topAnchor),
-            imageView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            pageLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
-            pageLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func setThumbnail(_ image: NSImage?) {
-        imageView.image = image
-        pageLabel.stringValue = "\(pageIndex + 1)"
-        applyBorderAppearance()
-    }
-
-    func clearThumbnail() {
-        imageView.image = nil
-    }
-
-    func applyBorderAppearance() {
-        // Hairline stroke: soft enough not to compete with page content.
-        let stroke = NightModeStyle.chromeStrokeColor.withAlphaComponent(0.55)
-        layer?.borderColor = stroke.cgColor
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyBorderAppearance()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onSelect?(pageIndex)
-    }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
     }
 }
 

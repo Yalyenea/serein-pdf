@@ -108,8 +108,16 @@ struct ReaderMagnificationTests {
             #expect(reader.pdfView.scaleFactor == originalScale)
             overlay.removeFromSuperview()
             reader.setAllPagesOverviewActive(true)
+            window.layoutIfNeeded()
             let overviewScale = reader.pdfView.scaleFactor
-            #expect(reader.testingRewriteMagnificationEvent(event) === event)
+            let grid = reader.overviewGridView
+            let width = grid.pageWidth
+            let frame = grid.pageFrameInWindow(at: grid.currentPage)
+            let pinch = ReaderPinchEvent(amount: 0.2, phase: .changed, window: window,
+                location: NSPoint(x: frame.midX, y: frame.midY))
+            #expect(reader.testingRewriteMagnificationEvent(pinch) == nil)
+            #expect(abs(grid.pageWidth - width * 1.2) < 0.01)
+            #expect(reader.testingRewriteMagnificationEvent(outside) === outside)
             #expect(reader.pdfView.scaleFactor == overviewScale)
             #expect(store.session(for: sessionID)?.zoomScale == overviewScale)
         }

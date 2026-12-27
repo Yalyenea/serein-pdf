@@ -53,6 +53,7 @@ struct DocumentSession {
     var displayMode: ReaderDisplayMode
     var scaleMode: ReaderScaleMode
     var zoomScale: CGFloat
+    var overviewPageWidth: CGFloat?
     var isHorizontalPanLocked: Bool
     var lastReadPosition: ReadingPosition
     var needsInitialReadingPosition: Bool
@@ -81,6 +82,7 @@ struct DocumentSession {
         displayMode: ReaderDisplayMode = .singlePageContinuous,
         scaleMode: ReaderScaleMode = .fitWidth,
         zoomScale: CGFloat = 1.0,
+        overviewPageWidth: CGFloat? = nil,
         isHorizontalPanLocked: Bool = false,
         lastReadPosition: ReadingPosition? = nil,
         outlineTree: [OutlineNode] = [],
@@ -101,6 +103,7 @@ struct DocumentSession {
         self.displayMode = displayMode
         self.scaleMode = scaleMode
         self.zoomScale = zoomScale
+        self.overviewPageWidth = overviewPageWidth
         self.isHorizontalPanLocked = isHorizontalPanLocked && !displayMode.usesBookLayout
         self.lastReadPosition = lastReadPosition ?? .zero
         needsInitialReadingPosition = isBlank == false && lastReadPosition == nil

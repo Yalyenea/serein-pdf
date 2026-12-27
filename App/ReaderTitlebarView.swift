@@ -105,8 +105,9 @@ final class ReaderTitlebarView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func updateToggles(mode: TabPresentationMode, leftVisible: Bool, rightVisible: Bool) {
-        documentsButton.isHidden = mode == .horizontalTitlebar
+    func updateToggles(mode: TabPresentationMode, leftVisible: Bool, rightVisible: Bool, overview: Bool) {
+        documentsButton.isHidden = overview || mode == .horizontalTitlebar
+        navigatorButton.isHidden = overview
         let layout = arrangement
         NSLayoutConstraint.deactivate(anchors)
         anchors = []

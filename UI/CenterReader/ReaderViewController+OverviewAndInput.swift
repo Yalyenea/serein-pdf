@@ -2,50 +2,66 @@ import AppKit
 import PDFKit
 
 extension ReaderViewController {
+    private static let overviewDuration: TimeInterval = 0.36
+
     func setAllPagesOverviewActive(_ active: Bool) {
         guard active != isAllPagesOverviewActive else { return }
-        guard !active || pdfView.document != nil else { return }
-
         if active {
+            guard let document = pdfView.document, document.pageCount > 0 else { return }
             referencePreview.close()
+            pdfContainerView.pageCounterView.cancelEditing(restoreFocus: true)
             flushPendingReadingPositionWriteback()
-            onOverviewPresentationDidChange?(true)
-            overviewSavedLeftSidebar = documentStore.isLeftSidebarVisible(in: windowID)
-            overviewSavedRightSidebar = documentStore.isRightSidebarVisible(in: windowID)
-            documentStore.setLeftSidebarVisible(false, in: windowID)
-            documentStore.setRightSidebarVisible(false, in: windowID)
-            overviewManualCellWidth = nil
-            lastOverviewLayoutSignature = ""
-            overviewGridView.configure(document: pdfView.document)
+            configureOverview(document: document)
+            // Collapsing the sidebars can move and rescale the live page before the first frame.
+            let pageIndex = overviewGridView.currentPage
+            let origin = pageFrameInWindow(at: pageIndex)
+            fadeOverviewLayout(entering: true)
             overviewGridView.isHidden = false
-            pdfContainerView.isHidden = true
-            syncReadingFocusAvailability()
-            setEmptyStateVisible(false)
-            applyOverviewSurfaceAppearance()
+            onOverviewPresentationDidChange?(true)
+            view.layoutSubtreeIfNeeded()
             reflowOverviewGrid(force: true)
+            overviewGridView.layoutSubtreeIfNeeded()
+            overviewGridView.centerSelection()
+            view.window?.makeFirstResponder(overviewGridView)
+            animateOverview(pageIndex: pageIndex, from: origin, entering: true)
         } else {
-            overviewGridView.isHidden = true
-            overviewGridView.releaseDocument()
-            pdfContainerView.isHidden = false
-            syncReadingFocusAvailability()
-            overviewManualCellWidth = nil
-            lastOverviewLayoutSignature = ""
-            if targetSession()?.isBlank == false {
-                setEmptyStateVisible(false)
-            } else {
-                showDefaultEmptyState()
-            }
-            if let left = overviewSavedLeftSidebar {
-                documentStore.setLeftSidebarVisible(left, in: windowID)
-            }
-            if let right = overviewSavedRightSidebar {
-                documentStore.setRightSidebarVisible(right, in: windowID)
-            }
-            overviewSavedLeftSidebar = nil
-            overviewSavedRightSidebar = nil
-            onOverviewPresentationDidChange?(false)
+            leaveOverview(selecting: nil)
         }
+        syncReadingFocusAvailability()
         syncPageCounter()
+    }
+
+    func configureOverview(document: PDFDocument) {
+        overviewOrigin = currentReadingPosition()
+        let page = pdfView.currentPage.map { document.index(for: $0) } ?? overviewOrigin?.pageIndex ?? 0
+        overviewGridView.configure(document: document, currentPage: page)
+        overviewLayoutSize = .zero
+        reflowOverviewGrid(force: true)
+    }
+
+    private func leaveOverview(selecting index: Int?) {
+        let pageIndex = index ?? overviewGridView.currentPage
+        let frame = overviewGridView.pageFrameInWindow(at: pageIndex)
+        // A visible edge thumbnail may fall outside the narrower reader once
+        // the sidebars return. Measure visibility in the original grid.
+        let isVisible = overviewGridView.convert(overviewGridView.bounds, to: nil).intersects(frame)
+        fadeOverviewLayout(entering: false)
+        overviewGridView.isHidden = true
+        overviewGridView.releaseDocument()
+        pdfContainerView.isHidden = false
+        onOverviewPresentationDidChange?(false)
+        defer { overviewOrigin = nil }
+        guard let session = targetSession(), !session.isBlank, session.id == displayedSessionID,
+              let document = pdfView.document else { return }
+
+        // Restore the original viewport after the sidebars have reclaimed their
+        // space, so a confirmed jump has the right origin in navigation history.
+        if let origin = overviewOrigin, let page = document.page(at: origin.pageIndex) {
+            applyProgrammaticDestination(page: page, point: origin.point, storePosition: origin)
+        }
+        if let index { _ = jumpToPage(index, recordHistory: true) }
+        view.window?.makeFirstResponder(pdfView)
+        animateOverview(pageIndex: pageIndex, from: isVisible ? frame : .zero, entering: false)
     }
 
     @discardableResult
@@ -55,95 +71,114 @@ extension ReaderViewController {
     }
 
     func adjustOverviewZoom(scale: CGFloat) {
-        guard isAllPagesOverviewActive else { return }
-        let currentWidth = overviewManualCellWidth ?? lastOverviewAppliedCellWidth
-        let nextWidth = min(
-            max(currentWidth * scale, OverviewGridLayout.defaultMinCellWidth),
-            OverviewGridLayout.defaultMaxCellWidth
-        )
-        overviewManualCellWidth = nextWidth
-        lastOverviewLayoutSignature = ""
+        guard isAllPagesOverviewActive, let session = targetSession() else { return }
+        let width = min(max(overviewGridView.pageWidth * scale, 56),
+                        view.bounds.width - 2 * OverviewGridLayout.defaultEdgeInset)
+        guard width > 0 else { return }
+        documentStore.setOverviewPageWidth(width, for: session.id)
         reflowOverviewGrid(force: true)
     }
 
     func reflowOverviewGrid(force: Bool = false) {
-        guard isAllPagesOverviewActive else { return }
+        guard isAllPagesOverviewActive, let document = pdfView.document,
+              let session = targetSession() else { return }
+        let size = view.bounds.size
+        guard size.width > 1, size.height > 1, force || overviewLayoutSize != size else { return }
+        overviewLayoutSize = size
 
-        let bounds = view.bounds
-        guard bounds.width > 1, bounds.height > 1 else { return }
-
-        let edge = OverviewGridLayout.defaultEdgeInset
-        let spacing = OverviewGridLayout.defaultCellSpacing
-        let available = CGSize(
-            width: max(bounds.width - edge * 2, 1),
-            height: max(bounds.height - edge * 2, 1)
-        )
-        let pageCount = pdfView.document?.pageCount ?? 0
-        let pageAspect = overviewPageAspect()
-
+        let inset = OverviewGridLayout.defaultEdgeInset
+        let available = CGSize(width: max(1, size.width - inset * 2),
+                               height: max(1, size.height - inset * 2 - overviewGridView.topClearance))
+        let aspect = overviewPageAspect()
         let columns: Int
         let cellSize: CGSize
-
-        if let manualWidth = overviewManualCellWidth {
+        if let manualWidth = session.overviewPageWidth {
+            let width = min(manualWidth, available.width)
             columns = OverviewGridLayout.columnsForManualWidth(
-                pageCount: pageCount,
-                availableWidth: available.width,
-                cellWidth: manualWidth,
-                cellSpacing: spacing
+                pageCount: document.pageCount, availableWidth: available.width, cellWidth: width
             )
-            cellSize = CGSize(width: manualWidth, height: manualWidth * pageAspect)
+            cellSize = CGSize(width: width, height: width * aspect + OverviewGridLayout.captionHeight)
         } else {
             let layout = OverviewGridLayout.computeFitAll(
-                .init(
-                    pageCount: pageCount,
-                    availableSize: available,
-                    pageAspect: pageAspect,
-                    cellSpacing: spacing,
-                    maxCellWidth: nil
-                )
+                .init(pageCount: document.pageCount, availableSize: available, pageAspect: aspect)
             )
             columns = layout.columns
             cellSize = layout.cellSize
         }
-
-        let signature =
-            "\(pageCount)|\(columns)|\(cellSize.width.rounded())|\(cellSize.height.rounded())|\(available.width.rounded())|\(available.height.rounded())"
-        guard force || signature != lastOverviewLayoutSignature else { return }
-        lastOverviewLayoutSignature = signature
-        lastOverviewAppliedCellWidth = cellSize.width
-
-        overviewGridView.configure(document: pdfView.document)
-        overviewGridView.applyLayout(
-            columns: columns,
-            cellSize: cellSize,
-            spacing: spacing,
-            edgeInset: edge
-        )
+        overviewGridView.applyLayout(columns: columns, cellSize: cellSize)
     }
 
-    func overviewPageAspect() -> CGFloat {
-        guard let page = pdfView.document?.page(at: 0) else {
-            return OverviewGridLayout.defaultPageAspect
-        }
-        let bounds = page.bounds(for: .mediaBox)
-        guard bounds.width > 1 else {
-            return OverviewGridLayout.defaultPageAspect
-        }
+    private func overviewPageAspect() -> CGFloat {
+        guard let page = pdfView.document?.page(at: 0) else { return OverviewGridLayout.defaultPageAspect }
+        let bounds = page.bounds(for: .cropBox)
+        guard bounds.width > 1 else { return OverviewGridLayout.defaultPageAspect }
         return max(bounds.height / bounds.width, 0.1)
     }
 
-    func applyOverviewSurfaceAppearance() {
-        let isNightModeEnabled = readerState.isNightModeEnabled
-        let pageBackground = isNightModeEnabled
-            ? NightModeStyle.pageBackgroundColor
-            : NightModeStyle.readerBackdropColor
-        overviewGridView.applySurfaceBackground(pageBackground)
+    func handleOverviewPageSelected(_ pageIndex: Int) {
+        guard isAllPagesOverviewActive, pdfView.document?.page(at: pageIndex) != nil else { return }
+        leaveOverview(selecting: pageIndex)
+        syncReadingFocusAvailability()
+        syncPageCounter()
     }
 
-    func handleOverviewPageSelected(_ pageIndex: Int) {
-        guard pdfView.document?.page(at: pageIndex) != nil else { return }
-        _ = jumpToPage(pageIndex, recordHistory: true)
-        setAllPagesOverviewActive(false)
+    private func fadeOverviewLayout(entering: Bool) {
+        // The reader changes width during layout. Crossfade in the stable window coordinates.
+        guard let content = view.window?.contentView else { return }
+        ReaderPaneMotion.fade(content, duration: Self.overviewDuration * (entering ? 0.32 : 0.8))
+    }
+
+    private func pageFrameInWindow(at index: Int) -> NSRect {
+        guard let page = pdfView.document?.page(at: index) else { return .zero }
+        let frame = pdfView.convert(page.bounds(for: pdfView.displayBox), from: page)
+        return pdfView.convert(frame, to: nil)
+    }
+
+    private func animateOverview(pageIndex: Int, from origin: NSRect, entering: Bool) {
+        let container = pdfContainerView
+        container.layer?.removeAnimation(forKey: "overview")
+        overviewGridView.layer?.removeAnimation(forKey: "overview")
+        let page = pageFrameInWindow(at: pageIndex)
+        guard ReaderPaneMotion.isEnabled(in: view), let layer = container.layer,
+              !origin.isEmpty, !page.isEmpty else {
+            container.isHidden = entering
+            return
+        }
+
+        let source = container.convert(page, from: nil)
+        let anchor = CGPoint(x: layer.anchorPoint.x * layer.bounds.width, y: layer.anchorPoint.y * layer.bounds.height)
+        func transform(to frame: NSRect) -> CATransform3D {
+            let target = container.convert(frame, from: nil)
+            let scale = target.width / source.width
+            var transform = CATransform3DMakeScale(scale, scale, 1)
+            transform.m41 = target.midX - anchor.x - (source.midX - anchor.x) * scale
+            transform.m42 = target.midY - anchor.y - (source.midY - anchor.y) * scale
+            return transform
+        }
+
+        let motion = CABasicAnimation(keyPath: "transform")
+        motion.fromValue = transform(to: origin)
+        motion.toValue = entering ? transform(to: overviewGridView.pageFrameInWindow(at: pageIndex)) : CATransform3DIdentity
+        motion.duration = Self.overviewDuration
+        motion.timingFunction = CAMediaTimingFunction(controlPoints: 0.36, 0, 0.28, 1)
+        if entering {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = motion.duration
+            fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.42, 1)
+            overviewGridView.layer?.add(fade, forKey: "overview")
+        }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, entering, self.isAllPagesOverviewActive,
+                      self.pdfContainerView.layer?.animation(forKey: "overview") == nil else { return }
+                self.pdfContainerView.isHidden = true
+            }
+        }
+        layer.add(motion, forKey: "overview")
+        CATransaction.commit()
     }
 
     var isNightModeEnabled: Bool {
@@ -455,6 +490,12 @@ extension ReaderViewController {
     }
 
     func rewriteMagnificationEvent(_ event: NSEvent) -> NSEvent? {
+        if isAllPagesOverviewActive, event.type == .magnify, let window = event.window,
+           window === view.window, let hit = window.contentView?.hitTest(event.locationInWindow),
+           hit === overviewGridView || hit.isDescendant(of: overviewGridView) {
+            overviewGridView.magnify(with: event)
+            return nil
+        }
         guard pointerEventIsOverPDFContent(event) else { return event }
         guard shouldLockHorizontalPan == false else { return nil }
         if event.type == .magnify {

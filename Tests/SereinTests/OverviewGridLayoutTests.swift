@@ -16,8 +16,8 @@ final class OverviewGridLayoutTests: XCTestCase {
 
         XCTAssertEqual(result.columns, 1)
         XCTAssertTrue(result.fitsWithoutScroll)
-        // Height-limited: 1000 / 1.414 ≈ 707
-        XCTAssertEqual(result.cellSize.width, 1000 / 1.414, accuracy: 1)
+        XCTAssertEqual(result.cellSize.width, (1000 - 18) / 1.414, accuracy: 1)
+        XCTAssertEqual(result.cellSize.height, 1000, accuracy: 1)
     }
 
     func testNinePagesUsesThreeByThreeWhenSquareViewport() {
@@ -34,7 +34,7 @@ final class OverviewGridLayoutTests: XCTestCase {
 
         XCTAssertEqual(result.columns, 3)
         XCTAssertTrue(result.fitsWithoutScroll)
-        XCTAssertEqual(result.cellSize.width, 1200 / 3 / 1.414, accuracy: 1)
+        XCTAssertEqual(result.cellSize.width, (1200 / 3 - 18) / 1.414, accuracy: 1)
     }
 
     func testWideViewportPrefersMoreColumns() {

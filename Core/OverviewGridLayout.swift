@@ -3,11 +3,10 @@ import Foundation
 /// Viewport-driven layout for the all-pages overview grid.
 enum OverviewGridLayout {
     static let defaultPageAspect: CGFloat = 1.414
-    static let defaultCellSpacing: CGFloat = 10
-    static let defaultMinCellWidth: CGFloat = 56
-    /// Soft upper bound only for manual zoom; fit-all uses available space.
-    static let defaultMaxCellWidth: CGFloat = 480
-    static let defaultEdgeInset: CGFloat = 10
+    static let defaultCellSpacing: CGFloat = 12
+    static let defaultMinCellWidth: CGFloat = 105
+    static let defaultEdgeInset: CGFloat = 12
+    static let captionHeight: CGFloat = 18
 
     struct Input: Equatable {
         var pageCount: Int
@@ -39,13 +38,16 @@ enum OverviewGridLayout {
 
         var best: Result?
 
-        for columns in 1...pageCount {
+        let maxColumns = columnsForManualWidth(
+            pageCount: pageCount, availableWidth: availW, cellWidth: minW, cellSpacing: spacing
+        )
+        for columns in 1...maxColumns {
             let rows = Int(ceil(Double(pageCount) / Double(columns)))
             let maxCellW = (availW - CGFloat(columns - 1) * spacing) / CGFloat(columns)
             let maxCellH = (availH - CGFloat(rows - 1) * spacing) / CGFloat(rows)
             guard maxCellW > 0, maxCellH > 0 else { continue }
 
-            let widthFromHeight = maxCellH / aspect
+            let widthFromHeight = (maxCellH - captionHeight) / aspect
             let rawW = min(maxCellW, widthFromHeight, maxW)
             guard rawW.isFinite, rawW > 0 else { continue }
 
@@ -55,7 +57,7 @@ enum OverviewGridLayout {
             guard rawW >= minW else { continue }
             let usedW = rawW
 
-            let usedH = usedW * aspect
+            let usedH = usedW * aspect + captionHeight
             let contentW = CGFloat(columns) * usedW + CGFloat(max(columns - 1, 0)) * spacing
             let contentH = CGFloat(rows) * usedH + CGFloat(max(rows - 1, 0)) * spacing
 
@@ -80,14 +82,9 @@ enum OverviewGridLayout {
         // only vertically; choosing by last-row slack can collapse a long
         // document to just a few centered columns.
         let width = minW
-        let columns = columnsForManualWidth(
-            pageCount: pageCount,
-            availableWidth: availW,
-            cellWidth: width,
-            cellSpacing: spacing
-        )
+        let columns = maxColumns
         let rows = Int(ceil(Double(pageCount) / Double(columns)))
-        let height = width * aspect
+        let height = width * aspect + captionHeight
         return Result(
             columns: columns,
             cellSize: CGSize(width: width, height: height),

@@ -121,7 +121,7 @@ final class OverviewGridViewTests: XCTestCase {
         for index in 0...7 {
             XCTAssertEqual(
                 grid.testingThumbnailPointSize(at: index),
-                CGSize(width: 240, height: 340)
+                CGSize(width: 240, height: 322)
             )
         }
     }
@@ -259,10 +259,103 @@ final class OverviewGridViewTests: XCTestCase {
         XCTAssertFalse(reader.testingOverviewRetainsDocument)
     }
 
+    func testOverviewNavigationKeepsReadingOriginAndZoomAnchor() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let session = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "grid-jump", pageCount: 96))
+        store.setRightSidebarVisible(true)
+        let main = MainWindowController(documentStore: store)
+        defer { main.close() }
+        let window = try XCTUnwrap(main.window)
+        window.setContentSize(NSSize(width: 800, height: 520))
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let reader = split.readerViewController
+        let grid = reader.overviewGridView
+        window.layoutIfNeeded()
+        XCTAssertTrue(reader.go(to: ReadingPosition(pageIndex: 69, point: CGPoint(x: 0, y: 219)), recordHistory: false))
+        let origin = try XCTUnwrap(reader.currentReadingPosition())
+        let scale = reader.pdfView.scaleFactor
+        let previousWidth = reader.view.bounds.width
+        main.setAllPagesOverviewActive(true)
+        window.layoutIfNeeded()
+        XCTAssertTrue(store.isRightSidebarVisible)
+        XCTAssertGreaterThan(reader.view.bounds.width, previousWidth)
+        XCTAssertEqual(grid.currentPage, 69)
+        XCTAssertEqual(grid.selectedPage, 69)
+        XCTAssertTrue(grid.convert(grid.bounds, to: nil).contains(grid.pageFrameInWindow(at: 69)))
+        window.sendEvent(makeKeyEvent(characters: "h", window: window))
+        XCTAssertEqual(grid.selectedPage, 68)
+        window.sendEvent(makeKeyEvent(characters: "3", window: window))
+        window.sendEvent(makeKeyEvent(characters: "7", window: window))
+        XCTAssertEqual(grid.selectedPage, 36)
+        XCTAssertEqual(grid.currentPage, 69)
+        let y = grid.pageFrameInWindow(at: 36).midY
+        reader.zoomIn()
+        XCTAssertEqual(grid.pageFrameInWindow(at: 36).midY, y, accuracy: 1)
+        let width = grid.pageWidth
+        XCTAssertTrue(reader.testingNavigationBackPositions.isEmpty)
+        window.sendEvent(makeKeyEvent(characters: "\u{1b}", keyCode: 53, window: window))
+        XCTAssertFalse(reader.isAllPagesOverviewActive)
+        XCTAssertTrue(reader.testingNavigationBackPositions.isEmpty)
+        XCTAssertEqual(reader.view.bounds.width, previousWidth, accuracy: 1)
+        XCTAssertEqual(reader.pdfView.scaleFactor, scale, accuracy: 0.01)
+        let restored = try XCTUnwrap(reader.currentReadingPosition())
+        XCTAssertEqual(restored.pageIndex, origin.pageIndex)
+        XCTAssertEqual(restored.pointY, origin.pointY, accuracy: 1)
+        main.setAllPagesOverviewActive(true)
+        XCTAssertEqual(grid.pageWidth, width, accuracy: 0.1)
+        XCTAssertEqual(grid.selectedPage, 69)
+        window.sendEvent(makeKeyEvent(characters: "l", window: window))
+        window.sendEvent(makeReturnKeyEvent(in: window))
+        XCTAssertEqual(store.session(for: session.id)?.currentPageIndex, 70)
+        XCTAssertFalse(reader.isAllPagesOverviewActive)
+        XCTAssertEqual(reader.testingNavigationBackPositions.map(\.pageIndex), [69])
+    }
+
+    func testOverviewPreviewAndKeyboardSelectionHaveSeparateLifetimes() {
+        _ = NSApplication.shared
+        let grid = makeLaidOutGrid(pageCount: 8)
+        XCTAssertTrue(grid.handleKeyEvent(makeKeyEvent(characters: "j")))
+        XCTAssertEqual(grid.selectedPage, 3)
+        XCTAssertTrue(grid.handleKeyEvent(makeKeyEvent(characters: " ", keyCode: 49)))
+        XCTAssertTrue(grid.isPreviewVisible)
+        XCTAssertTrue(grid.handleKeyEvent(makeKeyEvent(characters: "", keyCode: 125)))
+        XCTAssertEqual(grid.selectedPage, 6)
+        XCTAssertTrue(grid.isPreviewVisible)
+        let keyUp = NSEvent.keyEvent(with: .keyUp, location: .zero, modifierFlags: [], timestamp: 0.5,
+                                     windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+                                     isARepeat: false, keyCode: 49)!
+        XCTAssertTrue(grid.handleKeyEvent(keyUp))
+        XCTAssertFalse(grid.isPreviewVisible)
+        XCTAssertEqual(grid.selectedPage, 6)
+        XCTAssertFalse(grid.handleKeyEvent(makeKeyEvent(characters: "k", modifierFlags: .command)))
+        XCTAssertTrue(grid.handleKeyEvent(makeKeyEvent(characters: " ", keyCode: 49)))
+        grid.releaseDocument()
+        XCTAssertFalse(grid.isPreviewVisible)
+        XCTAssertFalse(grid.testingHasDocument)
+    }
+
+    func testOverviewWidthRestoresByFileAndWorkspaceWithoutChangingReadingScale() throws {
+        let persistence = TestInMemoryDocumentStorePersistence()
+        let files = TestInMemoryReadingStateStore()
+        let store = makeIsolatedDocumentStore(persistence: persistence, readingStateStore: files)
+        let first = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "overview-zoom"))
+        let other = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "overview-zoom-other"))
+        store.setOverviewPageWidth(166, for: first.id)
+        let workspace = makeIsolatedDocumentStore(persistence: persistence)
+        try workspace.restorePersistedState()
+        XCTAssertEqual(workspace.session(for: first.id)?.overviewPageWidth, 166)
+        XCTAssertNil(workspace.session(for: other.id)?.overviewPageWidth)
+        let reopened = try makeIsolatedDocumentStore(readingStateStore: files).open(documentAt: first.url)
+        XCTAssertEqual(reopened.overviewPageWidth, 166)
+        XCTAssertEqual(reopened.zoomScale, first.zoomScale)
+        XCTAssertEqual(reopened.lastReadPosition, first.lastReadPosition)
+    }
+
     private func makeLaidOutGrid(pageCount: Int) -> OverviewGridView {
         let grid = OverviewGridView(frame: NSRect(origin: .zero, size: viewportSize))
         grid.configure(document: TestPDFFixtures.makeBlankDocument(pageCount: pageCount))
-        grid.applyLayout(columns: 3, cellSize: CGSize(width: 120, height: 170))
+        grid.applyLayout(columns: 3, cellSize: CGSize(width: 120, height: 170), spacing: 10, edgeInset: 10)
         grid.layoutSubtreeIfNeeded()
         return grid
     }

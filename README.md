@@ -25,7 +25,8 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 - **Tabs and windows.** Choose sidebar or titlebar tabs for each window in Settings → Layout. Put the navigator on either side, with vertical tabs opposite it or stacked above it. Drag tabs between windows. Hover over the document button to see hidden tabs, or search the titlebar overflow list when tabs no longer fit.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
 - **Split reading.** Drag a PDF tab to a pane’s edge to split it, or to its center to replace the PDF. To compare two parts of one PDF, press `B` or `⇧B`, then Return. Each pane keeps its own reading position and zoom. Drag the page counter onto another pane to swap them, or to an edge to move the pane. Press `⇧⌘Return` to expand a pane and again to restore the layout.
-- **Reading modes.** Single-page, two-page, and book layouts, continuous scrolling, and an all-pages overview.
+- **Reading modes.** Choose single-page, two-page, or book layouts with optional continuous scrolling.
+- **All Pages Overview.** Press `⇧⌘O` to browse thumbnails around your current page. Type a page number or use the arrow keys, hold Space to preview, then press Return to jump or Esc to go back. Pinch to resize thumbnails for each PDF.
 - **Navigation.** Pin the floating outline to keep it open. Search the current PDF or all open documents in the window, then close Find to return to the previous panel.
 - **Annotations.** Highlight, underline, strike through, and add comments. Export annotations as Markdown, plain text, or JSON.
 - **Link previews.** Preview internal references in a resizable window, pin them, or open them in a split.
@@ -48,6 +49,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Choose a theme | `⌘K` then `T` or `⌘T` |
 | Print | `⌘P` |
 | Open PDFs | `⌘O` |
+| All Pages Overview | `⇧⌘O` |
 | Find in current PDF / open PDFs | `⌘F` / `⇧⌘F` |
 | Highlight / underline / strikethrough | `A` / `U` / `S` |
 | Add or edit comment | `M` |
