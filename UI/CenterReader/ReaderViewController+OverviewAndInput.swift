@@ -19,6 +19,8 @@ extension ReaderViewController {
         if active {
             guard let document = pdfView.document, document.pageCount > 0 else { return }
             endPDFEditing()
+            exitHighlightMode()
+            annotationInteraction.dismissColorTools()
             referencePreview.close()
             pdfContainerView.pageCounterView.cancelEditing(restoreFocus: true)
             flushPendingReadingPositionWriteback()
@@ -203,7 +205,7 @@ extension ReaderViewController {
     }
 
     var currentHighlightColor: HighlightColor {
-        readerState.highlightColor
+        documentStore.appConfiguration.annotations.highlights.current
     }
 
 

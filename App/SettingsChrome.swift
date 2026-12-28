@@ -14,6 +14,18 @@ enum SettingsChrome {
         apply(to: label)
     }
 
+    static func applyPopover(to view: NSView, usesGlass: Bool) {
+        // NSPopover provides the glass and arrow. Opaque tint preserves contrast
+        // when the user picks a background opposite to the system appearance.
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            let background = NightModeStyle.readerBackdropColor
+            let dark = ThemeHexColor(color: background)!.components.luminance <= 0.179
+            let matches = dark == (view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+            view.layer?.backgroundColor = background.withAlphaComponent(usesGlass && matches ? 0.32 : 1).cgColor
+            apply(to: view)
+        }
+    }
+
     static func apply(to root: NSView) {
         // A native control can have its own appearance to match an inverted custom
         // background. The enclosing window still selects the Serein theme.

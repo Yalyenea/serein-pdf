@@ -23,7 +23,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
     private var interactionMode: RecentFilesPaletteInteractionMode = .editingQuery
     private var duplicateTitles: Set<String> = []
     private weak var parentWindow: NSWindow?
-    private var escapeEventMonitor: Any?
+    nonisolated(unsafe) private var escapeEventMonitor: Any?
 
     private let queryField = PaletteSearchField()
     private let emptyLabel = NSTextField(labelWithString: "")
@@ -83,6 +83,10 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         rightSplitShortcut = right
         downSplitShortcut = down
         updateFooter()
+    }
+
+    deinit {
+        if let escapeEventMonitor { NSEvent.removeMonitor(escapeEventMonitor) }
     }
 
     override func close() {

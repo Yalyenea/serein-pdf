@@ -54,7 +54,7 @@ enum HighlightService {
                 guard bounds.isNull == false, bounds.isEmpty == false else { continue }
 
                 let annotation = PDFAnnotation(bounds: bounds, forType: type.pdfSubtype, withProperties: nil)
-                annotation.color = color
+                annotation.color = type == .highlight ? color : color.withAlphaComponent(1)
                 annotation.userName = groupID
                 annotation.modificationDate = createdAt
                 annotation.contents = nil
@@ -130,13 +130,20 @@ enum HighlightService {
         }
     }
 
-    /// Older Serein files repeated the same comment on every line. Keep one
-    /// standard /Contents entry without discarding distinct externally edited notes.
-    static func consolidateComments(in document: PDFDocument) {
+    static func prepareAnnotations(in document: PDFDocument) {
+        guard document.canAddAnnotations else { return }
         var commentsByGroup: [String: Set<String>] = [:]
+        let source = document.documentRef
         for pageIndex in 0..<document.pageCount {
+            // Only at import: the original page dictionary cannot see unsaved
+            // edits. Skip constructing PDFKit pages with no annotation entries.
+            if let dictionary = source?.page(at: pageIndex + 1)?.dictionary,
+               !PDFMarkupReader.containsMarkup(in: dictionary) { continue }
             guard let page = document.page(at: pageIndex) else { continue }
-            for annotation in page.annotations.sorted(by: annotationSortOrder) {
+            let annotations = page.annotations
+            PDFMarkupReader.restoreOpacity(on: page, annotations: annotations)
+            // Older Serein files repeated /Contents on every line. Keep distinct notes.
+            for annotation in annotations.sorted(by: annotationSortOrder) {
                 guard isMarkupAnnotation(annotation),
                       let groupID = sereinGroupID(for: annotation),
                       let comment = annotation.contents, comment.isEmpty == false else { continue }
@@ -225,14 +232,13 @@ enum HighlightService {
 
     @discardableResult
     static func updateColor(_ color: NSColor, for records: [HighlightAnnotationRecord]) -> Bool {
-        guard records.isEmpty == false else { return false }
-        let target = HighlightColor.closest(to: color)
+        let rgb = ThemeHexColor(color: color)
         var didChange = false
         for record in records {
-            if HighlightColor.closest(to: record.annotation.color) != target {
-                record.annotation.color = color
-                didChange = true
-            }
+            let mark = record.annotation
+            guard ThemeHexColor(color: mark.color) != rgb else { continue }
+            mark.color = AnnotationMarkupType.highlight.matches(mark) ? color : color.withAlphaComponent(1)
+            didChange = true
         }
         return didChange
     }
@@ -324,7 +330,7 @@ enum HighlightService {
             groupID: groupID,
             pageIndex: firstRecord.pageIndex,
             snippet: snippet,
-            color: HighlightColor.closest(to: firstRecord.annotation.color),
+            color: HighlightColor(pdfColor: firstRecord.annotation.color),
             createdAt: records.compactMap(\.annotation.modificationDate).min(),
             comment: comment,
             primarySelection: primarySelection,

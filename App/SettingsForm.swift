@@ -3,6 +3,7 @@ import AppKit
 enum SettingsFormMetrics {
     static let horizontalInset: CGFloat = 14
     static let rowHeight: CGFloat = 40
+    static let panelRowHeight: CGFloat = 35
     static let valueInset: CGFloat = 8
     static let valueWidth: CGFloat = 210
 }
@@ -38,7 +39,8 @@ private final class SettingsSwitchHitArea: NSButton {
 
 @MainActor
 enum SettingsForm {
-    static func row(_ title: String, _ control: NSView, detail: NSTextField? = nil) -> NSView {
+    static func row(_ title: String, _ control: NSView, detail: NSTextField? = nil,
+                    minHeight: CGFloat = SettingsFormMetrics.rowHeight) -> NSView {
         let row = NSView()
         row.translatesAutoresizingMaskIntoConstraints = false
         let label = NSTextField(labelWithString: title)
@@ -67,7 +69,7 @@ enum SettingsForm {
             selector.setAccessibilityLabel(title)
         }
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsFormMetrics.rowHeight),
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: minHeight),
             labelArea.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: SettingsFormMetrics.horizontalInset),
             labelArea.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor,
                                                  constant: -SettingsFormMetrics.horizontalInset),

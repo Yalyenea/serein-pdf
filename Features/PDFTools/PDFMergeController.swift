@@ -24,6 +24,13 @@ final class PDFMergeController: NSViewController, NSTableViewDataSource, NSTable
     private let windowID: UUID
     private(set) var entries: [Entry] = []
     private var previewPage = 0
+    private var previewTicket: PDFThumbnailRequest?
+    private let previewQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
     private static let rowType = NSPasteboard.PasteboardType("local.yfff.Serein.merge-row")
     private let surface = GlassSurfaceView()
     private let table = KeyForwardingTableView()
@@ -268,11 +275,13 @@ final class PDFMergeController: NSViewController, NSTableViewDataSource, NSTable
         updateSummary()
     }
 
-    private func updatePreview() {
+    private func updatePreview(afterTyping: Bool = false) {
+        previewTicket?.cancel()
+        previewTicket = nil
+        preview.image = nil
         guard entries.indices.contains(table.selectedRow) else {
             previous.isEnabled = false
             next.isEnabled = false
-            preview.image = nil
             counter.stringValue = ""
             return
         }
@@ -280,7 +289,17 @@ final class PDFMergeController: NSViewController, NSTableViewDataSource, NSTable
         previous.isEnabled = previewPage > 0
         next.isEnabled = previewPage + 1 < document.pageCount
         counter.stringValue = "\(previewPage + 1) / \(document.pageCount)"
-        preview.image = document.page(at: previewPage)?.thumbnail(of: NSSize(width: 380, height: 490), for: .cropBox)
+        let ticket = PDFThumbnailRequest(document: document, pageIndex: previewPage,
+                                         pixelSize: NSSize(width: 380, height: 490))
+        previewTicket = ticket
+        DispatchQueue.main.asyncAfter(deadline: .now() + (afterTyping ? 0.12 : 0)) { [weak self, weak ticket] in
+            guard let self, let ticket, self.previewTicket === ticket else { return }
+            ticket.enqueue(on: self.previewQueue) { [weak self] ticket in
+                guard let self, self.previewTicket === ticket else { return }
+                self.preview.image = ticket.takeResult()
+                self.previewTicket = nil
+            }
+        }
     }
 
     private func updateSummary() {
@@ -301,7 +320,7 @@ final class PDFMergeController: NSViewController, NSTableViewDataSource, NSTable
         updateSummary()
         if let page = entries[row].part.pages.first, previewPage != page {
             previewPage = page
-            updatePreview()
+            updatePreview(afterTyping: true)
         }
     }
 
@@ -410,6 +429,12 @@ final class PDFMergeController: NSViewController, NSTableViewDataSource, NSTable
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true,
                                                               .urlReadingContentsConformToTypes: [UTType.pdf.identifier]]
         return pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+    }
+
+    override func viewWillDisappear() {
+        previewTicket?.cancel()
+        previewTicket = nil
+        super.viewWillDisappear()
     }
 
     override func cancelOperation(_ sender: Any?) {

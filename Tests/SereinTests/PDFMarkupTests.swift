@@ -1,5 +1,7 @@
 import AppKit
+import ImageIO
 import PDFKit
+import UniformTypeIdentifiers
 import XCTest
 @testable import Serein
 
@@ -101,6 +103,33 @@ final class PDFMarkupTests: XCTestCase {
             XCTAssertEqual(flat.page(at: 0)?.rotation, angle)
             XCTAssertTrue(flat.string?.contains("12345") == true)
             XCTAssertTrue(store.undoLastHighlight(for: id))
+        }
+    }
+
+    func testImportedImagesKeepOrientationAndPixelsWithoutTheSourceFile() throws {
+        let root = try TestPDFFixtures.makeRootDirectory()
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        for (width, height, orientation, expectedWidth, expectedHeight) in [
+            (80, 48, 1, 80, 48), (80, 48, 6, 48, 80), (8192, 64, 1, 4096, 32)
+        ] {
+            let url = root.appendingPathComponent("stamp-\(width)-\(orientation).jpg")
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let file = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(file, try XCTUnwrap(context.makeImage()), [kCGImagePropertyOrientation: orientation] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(file))
+            let stamp = try PDFMarkup.readImage(at: url)
+            try FileManager.default.moveItem(at: url, to: url.appendingPathExtension("moved"))
+            XCTAssertEqual(stamp.width, expectedWidth)
+            XCTAssertEqual(stamp.height, expectedHeight)
+            let pixel = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            pixel.draw(stamp, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let bytes = try XCTUnwrap(pixel.data).assumingMemoryBound(to: UInt8.self)
+            XCTAssertGreaterThan(bytes[0], 230)
+            XCTAssertLessThan(bytes[1], 20)
         }
     }
 

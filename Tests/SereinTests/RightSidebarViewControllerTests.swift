@@ -45,6 +45,30 @@ struct RightSidebarViewControllerTests {
     }
 
     @Test
+    func thumbnailsSurvivePageEditsAndUndoWithoutReplacingThePDFView() throws {
+        let store = makeIsolatedDocumentStore()
+        let url = try TestPDFFixtures.makeBlankPDF(named: "pages-edit", pageCount: 3)
+        let session = try store.open(documentAt: url)
+        let other = store.createWindow()
+        let shared = try store.open(documentAt: url, in: other)
+        let controller = RightSidebarViewController(documentStore: store, windowID: store.defaultWindowID)
+        let view = PDFView()
+        view.document = try store.pdfDocument(for: session.id)
+        store.setRightSidebarMode(.pages, in: store.defaultWindowID)
+        controller.configure(pdfView: view)
+        controller.loadViewIfNeeded()
+        #expect(controller.pagesGrid.testingHasDocument)
+        try store.editPages(.delete([0]), for: shared.id)
+        #expect(view.document?.pageCount == 2)
+        #expect(controller.pagesGrid.testingHasDocument)
+        #expect(store.undoLastHighlight(for: session.id))
+        #expect(controller.pagesGrid.testingHasDocument)
+        #expect(store.redoLastHighlight(for: session.id))
+        #expect(controller.pagesGrid.testingHasDocument)
+        #expect(controller.pagesPDFView === view)
+    }
+
+    @Test
     func thumbnailsDetachWhenTheirSidebarIsCollapsed() throws {
         let store = makeIsolatedDocumentStore()
         let session = try store.open(

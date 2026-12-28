@@ -332,7 +332,11 @@ final class RightSidebarViewController: NSViewController {
         let sidebarVisible = !isShowingOverview && documentStore.isRightSidebarVisible(in: windowID)
         let showsPages = sidebarVisible && appliedMode == .pages && activeDocument() != nil
         let pdfView = showsPages ? configuredPDFView : nil
-        guard pagesPDFView !== pdfView else { return }
+        guard pagesPDFView !== pdfView else {
+            // In-place page edits detach the grid without replacing the PDFView.
+            if pagesGrid.document !== pdfView?.document { syncPagesDocument() }
+            return
+        }
         let center = NotificationCenter.default
         center.removeObserver(self, name: .PDFViewDocumentChanged, object: pagesPDFView)
         center.removeObserver(self, name: .PDFViewPageChanged, object: pagesPDFView)

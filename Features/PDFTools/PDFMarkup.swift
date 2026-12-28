@@ -209,15 +209,31 @@ enum PDFMarkup {
     }
 
     static func readImage(at url: URL) throws -> CGImage {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 4096,
-        ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            throw PDFToolError.invalidImage
+        // The stamp can outlive its file and remain in undo history. Retain
+        // compressed bytes instead of a decoded bitmap for every insertion.
+        let data = try Data(contentsOf: url)
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, options),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int,
+              let height = info[kCGImagePropertyPixelHeight] as? Int else { throw PDFToolError.invalidImage }
+        let limit = 4096
+        let orientation = info[kCGImagePropertyOrientation] as? Int ?? 1
+        let prepared: CGImageSource
+        if max(width, height) > limit || orientation != 1 {
+            let transform: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: limit,
+            ]
+            guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, transform as CFDictionary),
+                  let png = NSBitmapImageRep(cgImage: thumbnail).representation(using: .png, properties: [:]),
+                  let normalized = CGImageSourceCreateWithData(png as CFData, options) else { throw PDFToolError.invalidImage }
+            prepared = normalized
+        } else {
+            prepared = source
         }
+        guard let image = CGImageSourceCreateImageAtIndex(prepared, 0, options) else { throw PDFToolError.invalidImage }
         return image
     }
 

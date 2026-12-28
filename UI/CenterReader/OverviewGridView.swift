@@ -1,5 +1,4 @@
 import AppKit
-import os
 import PDFKit
 
 /// Shared page grid for the all-pages overview and the navigator.
@@ -32,7 +31,7 @@ final class OverviewGridView: NSView, NSDraggingSource {
     var isPreviewVisible: Bool { !preview.isHidden }
     private let preview = NSView()
     private let previewImage = NSImageView()
-    private var previewTicket: OverviewRenderTicket?
+    private var previewTicket: PDFThumbnailRequest?
 
     private let scrollView = NSScrollView()
     private let pagesContainer = FlippedClipContainer()
@@ -40,7 +39,7 @@ final class OverviewGridView: NSView, NSDraggingSource {
     /// a bounded number of AppKit/layer objects instead of one pair per page.
     private var visibleItemViews: [Int: OverviewPageItemView] = [:]
     private var reusableItemViews: [OverviewPageItemView] = []
-    private var document: PDFDocument?
+    private(set) var document: PDFDocument?
     private var pageCount: Int = 0
     private(set) var columns: Int = 1
     private(set) var cellSize: CGSize = .zero
@@ -60,7 +59,7 @@ final class OverviewGridView: NSView, NSDraggingSource {
     private var gridOrigin: CGPoint = .zero
     private var thumbnailGeneration = 0
     private var lastRenderedPixelSize: CGSize = .zero
-    private var pendingRenderTickets: [Int: OverviewRenderTicket] = [:]
+    private var pendingRenderTickets: [Int: PDFThumbnailRequest] = [:]
     private var pendingImageChanges = IndexSet()
     private var imageRefresh: DispatchWorkItem?
 
@@ -460,7 +459,7 @@ final class OverviewGridView: NSView, NSDraggingSource {
         let size = previewImage.frame.size
         previewImage.image = visibleItemViews[selectedPage]?.thumbnailImage
         preview.isHidden = false
-        let ticket = OverviewRenderTicket(
+        let ticket = PDFThumbnailRequest(
             document: document, pageIndex: selectedPage,
             pixelSize: thumbnailPixelSize(for: size), pointSize: size, generation: thumbnailGeneration
         )
@@ -665,7 +664,7 @@ final class OverviewGridView: NSView, NSDraggingSource {
     }
 
     private func beginMoving(_ index: Int, event: NSEvent) {
-        guard let organizer, organizer.selection.contains(index), document?.allowsDocumentAssembly == true,
+        guard let organizer, organizer.selection.contains(index), document?.canReorderPages == true,
               let item = visibleItemViews[index] else { return }
         let payload = NSPasteboardItem()
         payload.setString(String(index), forType: Self.pageDragType)
@@ -694,7 +693,7 @@ final class OverviewGridView: NSView, NSDraggingSource {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard organizer != nil, pageCount > 0, document?.allowsDocumentAssembly == true else { return [] }
+        guard organizer != nil, pageCount > 0, document?.canReorderPages == true else { return [] }
         let moving = sender.draggingSource as? OverviewGridView === self
         guard moving || !PDFMergeController.pdfURLs(from: sender.draggingPasteboard).isEmpty else { return [] }
         if let event = NSApp.currentEvent { _ = pagesContainer.autoscroll(with: event) }
@@ -782,7 +781,7 @@ final class OverviewGridView: NSView, NSDraggingSource {
 
     private func enqueueThumbnailRender(index: Int, pixelSize: NSSize) {
         guard let document else { return }
-        let ticket = OverviewRenderTicket(
+        let ticket = PDFThumbnailRequest(
             document: document,
             pageIndex: index,
             pixelSize: pixelSize,
@@ -793,45 +792,25 @@ final class OverviewGridView: NSView, NSDraggingSource {
         render(ticket)
     }
 
-    private func render(_ ticket: OverviewRenderTicket, priority: Operation.QueuePriority = .normal) {
-        // PDFKit reads on a stable document are safe off-main (PDFThumbnailView
-        // rasterizes the same way); only the result hops back to the main thread.
-        let operation = BlockOperation { [weak self, ticket] in
-            guard ticket.isCancelled == false else { return }
-            let image: NSImage? = autoreleasepool {
-                guard let document = ticket.takeDocument(),
-                      let page = document.page(at: ticket.pageIndex) else { return nil }
-                return withExtendedLifetime(document) {
-                    page.thumbnail(of: ticket.pixelSize, for: .cropBox)
-                }
+    private func render(_ ticket: PDFThumbnailRequest, priority: Operation.QueuePriority = .normal) {
+        ticket.enqueue(on: renderQueue, priority: priority) { [weak self] ticket in
+            guard let self else { return }
+            if self.previewTicket === ticket {
+                self.previewTicket = nil
+                if let image = ticket.takeResult() { self.previewImage.image = image }
+                return
             }
-            guard ticket.isCancelled == false else { return }
-            if let image {
-                image.size = ticket.pointSize
-                ticket.storeResult(image)
-            }
-
-            DispatchQueue.main.async { [weak self, ticket] in
-                guard let self else { return }
-                if self.previewTicket === ticket {
-                    self.previewTicket = nil
-                    if let image = ticket.takeResult() { self.previewImage.image = image }
-                    return
-                }
-                guard self.pendingRenderTickets[ticket.pageIndex] === ticket else { return }
-                self.pendingRenderTickets[ticket.pageIndex] = nil
-                guard self.thumbnailGeneration == ticket.generation,
-                      let image = ticket.takeResult() else { return }
-                self.thumbnailCache.setObject(
-                    image,
-                    forKey: NSNumber(value: ticket.pageIndex),
-                    cost: ticket.costBytes
-                )
-                self.visibleItemViews[ticket.pageIndex]?.setThumbnail(image)
-            }
+            guard self.pendingRenderTickets[ticket.pageIndex] === ticket else { return }
+            self.pendingRenderTickets[ticket.pageIndex] = nil
+            guard self.thumbnailGeneration == ticket.generation,
+                  let image = ticket.takeResult() else { return }
+            self.thumbnailCache.setObject(
+                image,
+                forKey: NSNumber(value: ticket.pageIndex),
+                cost: ticket.costBytes
+            )
+            self.visibleItemViews[ticket.pageIndex]?.setThumbnail(image)
         }
-        operation.queuePriority = priority
-        renderQueue.addOperation(operation)
     }
 
     private func cancelPendingRenders() {
@@ -930,72 +909,4 @@ extension OverviewGridView {
 
 private final class FlippedClipContainer: NSView {
     override var isFlipped: Bool { true }
-}
-
-/// One off-main rasterization request plus its result slot.
-/// `@unchecked Sendable` crosses only the render queue boundary.
-private final class OverviewRenderTicket: @unchecked Sendable {
-    let pageIndex: Int
-    let pixelSize: NSSize
-    let pointSize: CGSize
-    let generation: Int
-    let costBytes: Int
-
-    private struct State {
-        var document: PDFDocument?
-        var isCancelled = false
-        var result: NSImage?
-    }
-
-    private let state: OSAllocatedUnfairLock<State>
-
-    init(
-        document: PDFDocument,
-        pageIndex: Int,
-        pixelSize: NSSize,
-        pointSize: CGSize,
-        generation: Int
-    ) {
-        self.state = OSAllocatedUnfairLock(uncheckedState: State(document: document))
-        self.pageIndex = pageIndex
-        self.pixelSize = pixelSize
-        self.pointSize = pointSize
-        self.generation = generation
-        self.costBytes = Int(pixelSize.width * pixelSize.height) * 4
-    }
-
-    func cancel() {
-        state.withLock {
-            $0.isCancelled = true
-            $0.document = nil
-            $0.result = nil
-        }
-    }
-
-    var isCancelled: Bool {
-        state.withLock { $0.isCancelled }
-    }
-
-    /// Only an executing rasterization retains the document after cancellation.
-    /// Queued tickets release it immediately, even while their queue is busy.
-    func takeDocument() -> PDFDocument? {
-        state.withLockUnchecked { state in
-            defer { state.document = nil }
-            return state.document
-        }
-    }
-
-    func storeResult(_ image: NSImage) {
-        state.withLock {
-            guard $0.isCancelled == false else { return }
-            $0.result = image
-        }
-    }
-
-    func takeResult() -> NSImage? {
-        state.withLock { state in
-            defer { state.result = nil }
-            return state.result
-        }
-    }
 }

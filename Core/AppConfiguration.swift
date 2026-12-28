@@ -224,8 +224,15 @@ struct AppConfiguration: Equatable, Sendable {
         )
     }
 
+    func onlyChangesHighlights(from previous: Self) -> Bool {
+        var copy = previous
+        copy.annotations.highlights = annotations.highlights
+        return self == copy && annotations.highlights != previous.annotations.highlights
+    }
+
     struct Annotations: Equatable, Sendable {
         var autoSavePolicy: AnnotationSavePolicy
+        var highlights = HighlightPreferences()
 
         static let `default` = Annotations(autoSavePolicy: .default)
     }
@@ -643,6 +650,7 @@ enum AppConfigurationError: LocalizedError {
     case invalidShortcut(String)
     case invalidStringArray(String)
     case invalidAnnotationSavePolicy(String)
+    case invalidHighlightPreference(String)
     case invalidWidth(String)
     case invalidScrollSpeed(String)
     case invalidPaneStyle(String)
@@ -677,6 +685,8 @@ enum AppConfigurationError: LocalizedError {
             L10n.text("Invalid keyboard shortcut in config: \(value)", "配置中的快捷键无效：\(value)")
         case let .invalidStringArray(value):
             L10n.text("Invalid string array in config: \(value)", "配置中的字符串数组无效：\(value)")
+        case let .invalidHighlightPreference(value):
+            L10n.text("Invalid highlight palette or color slot “\(value)”.", "无效的高亮色板或色位「\(value)」。")
         case let .invalidAnnotationSavePolicy(value):
             L10n.text("Invalid annotation auto-save policy in config: \(value)", "配置中的批注自动保存策略无效：\(value)")
         case let .invalidScrollSpeed(value):
@@ -704,6 +714,7 @@ struct AppConfigurationFile {
         let tokenComment = includeComments
             ? "# Required for private GitHub repos. classic PAT with repo scope, or fine-grained: Contents read + metadata.\n"
             : ""
+        let highlightColors = configuration.annotations.highlights.colors.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
         let shortcutLines = ShortcutCommand.allCases.map { command in
             let assignment = "\(command.rawValue) = \"\(serializedShortcut(command, configuration: configuration))\""
             if includeComments, let chord = command.builtInChordDisplay {
@@ -740,6 +751,8 @@ reading_focus_height = \(Int(configuration.reader.readingFocus.height.rounded())
 
 [annotations]
 auto_save = "\(configuration.annotations.autoSavePolicy.rawValue)"
+highlight_color = \(configuration.annotations.highlights.selectedIndex + 1)
+highlight_colors = [\(highlightColors)]
 
 [layout]
 pane_style = "\(configuration.layout.paneStyle.rawValue)"
@@ -805,6 +818,8 @@ codex_enabled = \(configuration.integrations.codexEnabled ? "true" : "false")
         "reading_focus_height",
         "[annotations]",
         "auto_save",
+        "highlight_color",
+        "highlight_colors",
         "[layout]",
         "pane_style",
         "glass_enabled",
@@ -982,6 +997,19 @@ struct AppConfigurationParser {
                 throw AppConfigurationError.invalidAnnotationSavePolicy(value)
             }
             configuration.annotations.autoSavePolicy = policy
+        case ("annotations", "highlight_color"):
+            let value = parseString(rawValue)
+            guard let slot = Int(value), (1...HighlightColor.presets.count).contains(slot) else {
+                throw AppConfigurationError.invalidHighlightPreference(value)
+            }
+            configuration.annotations.highlights.selectedIndex = slot - 1
+        case ("annotations", "highlight_colors"):
+            let tokens = try parseStringArray(stripInlineComment(from: rawValue))
+            let colors = tokens.compactMap(HighlightColor.init(rawValue:))
+            guard colors.count == HighlightColor.presets.count, colors.count == tokens.count else {
+                throw AppConfigurationError.invalidHighlightPreference(rawValue)
+            }
+            configuration.annotations.highlights.colors = colors
         case ("layout", "pane_style"):
             let value = parseString(rawValue)
             guard let style = AppConfiguration.PaneStyle(rawValue: value) else {

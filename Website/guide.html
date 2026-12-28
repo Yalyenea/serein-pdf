@@ -4,12 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>User Guide · Serein</title>
-    <meta name="description" content="From-scratch guide to Serein for Mac: installation, tabs, nested splits, modifier-click link previews, annotations, themes, and configuration.">
+    <meta name="description" content="Learn how to use Serein for Mac with split views, six highlight colors, PDF editing, page organization, merging, and export.">
     <link rel="canonical" href="https://serein.yfff.me/guide.html">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://serein.yfff.me/guide.html">
     <meta property="og:title" content="User Guide · Serein">
-    <meta property="og:description" content="Everything you need to know about reading, splitting, annotating, and navigating PDFs in Serein.">
+    <meta property="og:description" content="Read, annotate and edit PDFs, organize pages, merge files and share a flattened copy with Serein.">
     <meta property="og:image" content="https://serein.yfff.me/assets/og-guide.jpg?v=fa4611ab">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
@@ -61,7 +61,7 @@
           <a href="#reading" data-i18n="guide.toc.reading">3. Reading &amp; Zoom</a>
           <a href="#links" data-i18n="guide.toc.links">4. Links &amp; Modifier Clicks</a>
           <a href="#splits" data-i18n="guide.toc.splits">5. Split view</a>
-          <a href="#annotations" data-i18n="guide.toc.annotations">6. Annotations &amp; Copy</a>
+          <a href="#annotations" data-i18n="guide.toc.annotations">6. Edit &amp; Annotate</a>
           <a href="#tools" data-i18n="guide.toc.tools">7. Outline, Search &amp; Tools</a>
           <a href="#appearance" data-i18n="guide.toc.appearance">8. Themes &amp; Layout</a>
           <a href="#workflow" data-i18n="guide.toc.workflow">9. Workflow &amp; Config</a>
@@ -72,7 +72,7 @@
         <header class="guide-hero">
           <p class="eyebrow" data-i18n="guide.eyebrow">Documentation</p>
           <h1 data-i18n="guide.title">Serein User Guide</h1>
-          <p class="guide-hero__lead" data-i18n="guide.lead">A complete walk-through from your first PDF to modifier-click link previews, nested splits, annotations, and keyboard workflows.</p>
+          <p class="guide-hero__lead" data-i18n="guide.lead">Open and compare PDFs, mark passages, add text and signatures, organize pages, and choose a copy to share.</p>
         </header>
 
         <!-- 1. Getting Started -->
@@ -192,7 +192,7 @@
               <li>Lock status appears beside the bottom-right page counter: an outline lock means current PDF, a filled lock means Global Lock.</li>
             </ul>
             <h3>Jumping &amp; reading history</h3>
-            <p>Click the page counter in the lower-right corner of any pane (or press <kbd>⌥⌘G</kbd>) to type a page number and jump immediately. Use <kbd>⌘[</kbd> and <kbd>⌘]</kbd> to step back and forward through exact reading positions—including jumps from outline headings, links, search results, and across PDFs.</p>
+            <p>Click the page counter in the lower-right corner of a pane or press <kbd>⌥⌘G</kbd>. Type the physical page number in place and press <kbd>Return</kbd> to jump or <kbd>Esc</kbd> to cancel. Use <kbd>⌘[</kbd> and <kbd>⌘]</kbd> to step back and forward through exact reading positions—including jumps from outline headings, links, search results, and across PDFs.</p>
           </div>
 
           <div data-lang-content="zh">
@@ -214,7 +214,7 @@
               <li>锁定状态显示在右下角页码左侧：空心锁代表当前 PDF 锁定，实心锁代表全局锁定。</li>
             </ul>
             <h3>页码直跳与精确历史</h3>
-            <p>直接点击任意窗格右下角的页码（或按 <kbd>⌥⌘G</kbd>）即可就地输入物理页号跳转。按 <kbd>⌘[</kbd> / <kbd>⌘]</kbd> 可按精确页内坐标在历史位置间后退与前进，支持同页不同位置及跨文档跳转。</p>
+            <p>点右下角的页码或按 <kbd>⌥⌘G</kbd>，原位置就会变成输入框。输入 PDF 的实际页序后按 <kbd>↩</kbd> 跳转，<kbd>Esc</kbd> 取消。按 <kbd>⌘[</kbd> / <kbd>⌘]</kbd> 可按精确页内坐标在历史位置间后退与前进，支持同页不同位置及跨文档跳转。</p>
           </div>
         </section>
 
@@ -316,19 +316,52 @@
           </div>
         </section>
 
-        <!-- 6. Annotations & Copy -->
+        <!-- 6. Edit & Annotate -->
         <section class="guide-section" id="annotations">
           <div data-lang-content="en">
-            <h2>6. Annotations, Translation &amp; Copy</h2>
-            <h3>Highlight, underline &amp; strikethrough</h3>
+            <h2>6. Edit, Annotate &amp; Export PDFs</h2>
+            <p class="callout">The <strong>development build</strong> includes six highlight colors, PDF editing, merging and page organization. Some controls in this section are unavailable in 0.10.0.</p>
+            <h3>Add text, images and signatures</h3>
+            <ol>
+              <li>Press <kbd>⌘E</kbd> or choose <strong>File → Edit PDF</strong>. You can also choose a tool from <strong>Annotate → PDF Tools</strong>. These tools add content to the page and leave its original text intact.</li>
+              <li>Choose Add Text and click where you want to type. Press <kbd>↩</kbd> to finish, <kbd>⇧↩</kbd> for a new line, or <kbd>Esc</kbd> to cancel. Double-click an added text box to edit it again. You can also insert an image or signature, draw a rectangle, ellipse or arrow, or write freehand.</li>
+              <li>Drag an object to move it or drag a corner to resize it. Use the arrow keys for small adjustments and <kbd>Delete</kbd> to remove it. The style panel shows the available font, size, color and stroke controls.</li>
+              <li>Click the checkmark or press <kbd>⌘E</kbd> to resume reading. Press <kbd>⌘S</kbd> to save the current file. To keep an original untouched, edit a duplicate.</li>
+            </ol>
+            <p>Choose Automatic, Always Show or Hide under <strong>View → PDF Toolbar</strong> or <strong>Settings → Layout</strong>. By default, the toolbar appears at the bottom while editing or organizing pages. Drag its handle to any edge. Position and visibility apply to all windows. In a narrow pane, use the ellipsis for more tools.</p>
+            <h3>Merge PDFs</h3>
+            <p>In either tab layout, <kbd>⌘</kbd>-click individual tabs, <kbd>⇧</kbd>-click a range or <kbd>⌘⇧</kbd>-click to add a range. Right-click the selection or use <strong>File → Merge PDFs</strong>. Drag files into the order you want and set a range for each. For example, <code>1-3, 5</code> includes the first three pages and page five. Leave the field empty to include all pages. Save the result as a new file.</p>
+            <p>To bring tabs into a single window while keeping the files separate, press <kbd>⌘K</kbd> and then <kbd>⌘M</kbd>.</p>
+            <h3>Organize, extract or insert pages</h3>
+            <p>Choose <strong>File → Organize Pages</strong>, or press <kbd>⇧⌘O</kbd> and use <kbd>⌘</kbd>-click or <kbd>⇧</kbd>-click to select thumbnails. Drag to reorder, rotate or delete selected pages, extract them to a new PDF, or insert a blank page or another PDF after the selection. In regular overview, clicking a thumbnail jumps to that page.</p>
+            <p><strong>Save page changes manually.</strong> Annotation auto-save pauses while the document has unsaved page changes. Press <kbd>⌘S</kbd> to save them or use <kbd>⌘Z</kbd> to return to the last saved page layout.</p>
+            <h3>Highlight, underline or strike through</h3>
             <ul>
-              <li><kbd>A</kbd> Highlight · <kbd>U</kbd> Underline · <kbd>S</kbd> Strikethrough. With text selected, applies immediately. Without a selection, enters continuous markup mode—drag over any passage to mark it, press <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> to switch Pink / Yellow / Green, and press <kbd>Esc</kbd> to exit.</li>
-              <li><strong>Comments (<kbd>M</kbd>)</strong>: with text selected, highlights and opens the inline comment card; over an existing highlight, edits its comment. You can also hover a commented highlight to preview it, click its colored dot or double-click any highlight to edit inline (<kbd>⌘↩</kbd> saves, <kbd>Esc</kbd> cancels).</li>
-              <li><strong>Delete &amp; undo</strong>: press <kbd>D</kbd> to remove the highlight group under the pointer (multiline highlights delete together). <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> undo and redo up to 50 steps, shared across splits and windows of the same PDF.</li>
-              <li><strong>Saving &amp; exporting</strong>: edits stay in memory until you press <kbd>⌘S</kbd> (or auto-save runs, default 10 min; configurable to <em>Never</em>). Export notes via <strong>File → Export Highlights…</strong> (Markdown / Plain / JSON) or <strong>File → Export Clean Copy…</strong> to strip visible annotations while preserving links and forms.</li>
+              <li>Select text and press <kbd>A</kbd> to highlight, <kbd>U</kbd> to underline or <kbd>S</kbd> to strike through. With no selection, these keys start continuous markup. Drag across passages and press <kbd>Esc</kbd> to finish.</li>
+              <li><strong>Change a mark</strong> by clicking it, then pick a color or press <kbd>1</kbd> through <kbd>6</kbd>. The same bar lets you copy an excerpt, comment or delete. Hovering and selecting text keep the palette hidden. Click a marked link to follow it or right-click to recolor it.</li>
+              <li><strong>Customize your palette</strong> in Settings → General → Annotations. The six defaults are pink, yellow, green, blue, purple and orange. Choose a swatch and use the color picker or enter a <code>#RRGGBB</code> value. The reset arrow restores one or all six. Existing marks keep their color.</li>
+              <li><strong>Your last choice</strong> is shared across panes, windows and launches. Choose the next color with <kbd>1</kbd> through <kbd>6</kbd> during continuous markup, or use Annotate → Highlight Color.</li>
+              <li><strong>Add a comment</strong> with <kbd>M</kbd> on selected text. Double-click a mark or click its dot to edit a comment. Hover to read, press <kbd>⌘↩</kbd> to save or <kbd>Esc</kbd> to cancel. Read-only PDFs allow comment previews.</li>
+              <li>Press <kbd>D</kbd> over a mark to remove the group. A mark spanning lines or pages changes color or deletes as a unit. Windows on the same PDF share up to 50 undo steps. Use <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> for undo and redo.</li>
             </ul>
+            <picture>
+              <source data-dark-screenshot media="(prefers-color-scheme: dark)" srcset="assets/serein-highlight-dark.webp">
+              <img class="guide-highlight" src="assets/serein-highlight.webp" width="730" height="280" loading="lazy" alt="A highlight with six color swatches, copy, comment, and delete controls">
+            </picture>
+            <h3>Choose a copy to share</h3>
+            <p>Annotations auto-save every 10 minutes by default. Select Never in <strong>Settings → General → Annotations</strong> to turn this off. Press <kbd>⌘S</kbd> to save the current file. Exporting a copy leaves the current document open with its pending edits.</p>
+            <div class="guide-table-wrap"><table class="guide-table guide-copies">
+              <thead><tr><th scope="col">Goal</th><th scope="col">File menu</th><th scope="col">Result</th></tr></thead>
+              <tbody>
+                <tr><td>Keep editing</td><td>Export Editable Copy <kbd>⇧⌘S</kbd></td><td>Objects and notes stay editable. Readers that hide annotations may hide those additions.</td></tr>
+                <tr><td>Share a visible result</td><td>Export Flattened Copy</td><td>Visible text boxes, images, signatures and marks stay on the page even with annotations hidden. Popup comments do not become page text.</td></tr>
+                <tr><td>Remove annotations</td><td>Export Clean Copy</td><td>Keeps the original text, links and form fields. Content already flattened onto a page stays there.</td></tr>
+                <tr><td>Collect notes</td><td>Export Highlights or Export All Open Highlights</td><td>Save excerpts and comments from one PDF or the current window as Markdown, text or JSON.</td></tr>
+              </tbody>
+            </table></div>
+            <p>Serein asks before flattening a form for export or page assembly. The copy shows the current values and the fields can no longer be filled in. Keep the original. PDF permissions may limit annotations, copying, printing and page changes.</p>
             <h3>Apple selection translation (macOS 15+)</h3>
-            <p>Select Chinese or English text and press <kbd>T</kbd> (or right-click → <em>Translate</em>). Serein auto-detects the language, displays English dictionary definitions with IPA pronunciation and speech audio for single words, and lets you save the translation as a pink highlight + comment in one click.</p>
+            <p>Select Chinese or English text and press <kbd>T</kbd> (or right-click → <em>Translate</em>). Serein detects the language and offers pronunciation, speech and definitions for English words. Choose <strong>Annotate</strong> to highlight the original passage in your current color and save the translation as its comment.</p>
             <h3>Copying images &amp; areas</h3>
             <ul>
               <li><strong>Copy Embedded Image</strong>: right-click any image inside a PDF → <em>Copy Image</em> to extract it cleanly with rotation, clipping, and transparency preserved.</li>
@@ -338,16 +371,49 @@
           </div>
 
           <div data-lang-content="zh">
-            <h2>6. 批注、翻译与高精度复制</h2>
+            <h2>6. PDF 编辑、批注与导出</h2>
+            <p class="callout"><strong>开发版新功能</strong>包括六色高亮、PDF 编辑、合并与页面整理。使用 0.10.0 时，部分入口还不可用。</p>
+            <h3>在页面上添加内容</h3>
+            <ol>
+              <li>按 <kbd>⌘E</kbd> 或选「文件 → 编辑 PDF」。在「批注 → PDF 工具」中也可以直接选工具。编辑针对新增内容，原 PDF 的正文保持原样。</li>
+              <li>选「添加文字」，点一下页面就能输入。按 <kbd>↩</kbd> 确认，<kbd>⇧↩</kbd> 换行，<kbd>Esc</kbd> 取消。双击加过的文字继续编辑。还可以插入图片、手写签名，画矩形、椭圆、箭头或自由笔迹。</li>
+              <li>拖动对象改变位置，拖动角点调大小，方向键微调，<kbd>Delete</kbd> 删除。打开样式面板调节可用的字体、颜色和线宽。</li>
+              <li>点对勾或再按 <kbd>⌘E</kbd> 回到阅读。按 <kbd>⌘S</kbd> 保存当前文件。想保留原件，可以先复制文件再编辑，或在自动保存前用 <kbd>⇧⌘S</kbd> 导出可编辑副本。</li>
+            </ol>
+            <p>在「显示 → PDF 工具栏」或「设置 → 布局」选择自动显示、始终显示或隐藏。默认在编辑和整理页面时显示，停靠在底部。拖动手柄可以移到窗口任意一边。所有窗口共用这两项偏好，窄窗里的其他工具收在「…」中。</p>
+            <h3>合并多份 PDF</h3>
+            <p>在文档栏或标题栏按 <kbd>⌘</kbd> 点选多个标签，按 <kbd>⇧</kbd> 连选，按 <kbd>⌘⇧</kbd> 追加一段。右键选择「合并所选 PDF」，也可用「文件 → 合并 PDF」。列表按窗口中的标签顺序载入，可拖动排序、加入其他文件，并逐份指定页码范围。输入 <code>1-3, 5</code> 会取第 1 至 3 页及第 5 页，留空会取全部页。选好后另存为新文件。</p>
+            <p>只想把几个窗口的标签放在一起，可按 <kbd>⌘K</kbd> 再按 <kbd>⌘M</kbd> 合并窗口。各份 PDF 仍独立保存。</p>
+            <h3>整理、提取和插入页面</h3>
+            <p>选「文件 → 整理页面」，也可按 <kbd>⇧⌘O</kbd> 打开全览，再用 <kbd>⌘</kbd> 或 <kbd>⇧</kbd> 点按缩略图多选。可拖动重排、旋转、删除或提取到新文件，也能在所选页后插入空白页或另一份 PDF。普通全览中单击缩略图会跳页。</p>
+            <p><strong>改过页面后请手动保存。</strong> 页面顺序、页数或旋转角度有未保存的更改时，批注自动保存会暂停。按 <kbd>⌘S</kbd> 保存，或用 <kbd>⌘Z</kbd> 退回上次保存的页面布局后，批注自动保存才会恢复。</p>
             <h3>高亮、下划线与删除线</h3>
             <ul>
-              <li><kbd>A</kbd> 高亮 · <kbd>U</kbd> 下划线 · <kbd>S</kbd> 删除线。有选区时立即标记；无选区时进入连续标记模式，拖选即标，模式内按 <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> 切换粉 / 黄 / 绿，按 <kbd>Esc</kbd> 退出。</li>
-              <li><strong>评论卡片（<kbd>M</kbd>）</strong>：选中文字按 <kbd>M</kbd> 创建高亮并原地写评论；光标在已有高亮上按 <kbd>M</kbd>、双击高亮或点击高亮旁的彩色小圆点均可原地编辑（<kbd>⌘↩</kbd> 保存，<kbd>Esc</kbd> 取消）。鼠标悬停在带评论的高亮上会延迟弹出预览卡片。</li>
-              <li><strong>删除与撤销</strong>：鼠标悬停在批注上按 <kbd>D</kbd> 整组删除（多行高亮按整组处理）；<kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> 支持 50 步撤销重做，同一 PDF 的多窗格与多窗口共享撤销栈。</li>
-              <li><strong>保存与导出</strong>：批注改动暂存内存，按 <kbd>⌘S</kbd> 或自动保存（默认 10 分钟，可设为从不）时写回源 PDF。支持 <strong>File → Export Highlights…</strong>（导出当前或当前窗口全部 PDF 的 Markdown / 纯文本 / JSON），以及 <strong>Export Clean Copy…</strong> 导出移除可见批注但保留链接和表单的纯净副本。</li>
+              <li>选中文字后，按 <kbd>A</kbd> 高亮、<kbd>U</kbd> 加下划线、<kbd>S</kbd> 加删除线。没有选区时，按同样的键进入连续标记模式，拖选即可标记。顶部只显示当前颜色和模式，按 <kbd>Esc</kbd> 退出。</li>
+              <li><strong>给已有标记换色</strong>时，单击标记，再点浮条上的色球或按 <kbd>1</kbd> 至 <kbd>6</kbd>。浮条也能复制摘录、写批注和删除。悬停和拖选不会唤出色板。遇到链接时单击仍打开链接，可右键改色。</li>
+              <li><strong>设置常用色</strong>时，进入「设置 → 通用 → 批注」。初始六色依次为浅粉、鹅黄、薄荷绿、晴蓝、藤紫、杏橙。选中一个颜色，用系统取色器或输入 <code>#RRGGBB</code> 来替换。回转箭头可还原当前色或全部六色。更改预设会保留文档里已有标记的颜色。</li>
+              <li><strong>下一笔用色</strong>跟随上次选择，所有窗口和分屏共用，重启后保留。连续标记时按 <kbd>1</kbd> 至 <kbd>6</kbd> 改下一笔，也能从「批注 → 高亮颜色」预选。</li>
+              <li><strong>写评论</strong>时，选中文字按 <kbd>M</kbd>，或双击已有标记、点旁边的彩色圆点。悬停可预览，<kbd>⌘↩</kbd> 保存评论，<kbd>Esc</kbd> 取消。只读 PDF 可查看已有评论。</li>
+              <li>鼠标移到标记上按 <kbd>D</kbd> 整组删除。跨行、跨页的同一组标记一起换色或删除。<kbd>⌘Z</kbd> 撤销，<kbd>⇧⌘Z</kbd> 重做。同一 PDF 的各窗口和窗格共享最多 50 步记录。</li>
             </ul>
+            <picture>
+              <source data-dark-screenshot media="(prefers-color-scheme: dark)" srcset="assets/serein-highlight-dark.webp">
+              <img class="guide-highlight" src="assets/serein-highlight.webp" width="730" height="280" loading="lazy" alt="高亮上方的六色浮条，右侧是复制、批注与删除按钮">
+            </picture>
+            <h3>保存与分享</h3>
+            <p>批注默认每 10 分钟自动保存，也可在「设置 → 通用 → 批注」选择「从不」。<kbd>⌘S</kbd> 会保存到当前文件。导出副本后，当前文档里未保存的改动仍在。</p>
+            <div class="guide-table-wrap"><table class="guide-table guide-copies">
+              <thead><tr><th scope="col">目的</th><th scope="col">在「文件」菜单中选择</th><th scope="col">接收方看到的内容</th></tr></thead>
+              <tbody>
+                <tr><td>继续修改</td><td>导出可编辑副本 <kbd>⇧⌘S</kbd></td><td>保留可编辑对象和批注。关闭批注显示时，新增内容可能隐藏</td></tr>
+                <tr><td>在手机上也看到新增内容</td><td>导出固定批注副本</td><td>文字、图片、签名和可见标记写入页面。隐藏批注后仍可见，弹窗评论不会自动排入正文</td></tr>
+                <tr><td>发送无批注的版本</td><td>导出纯净副本</td><td>移除可见批注，保留原文、链接和表单。已经固定到页面上的内容无法移除</td></tr>
+                <tr><td>整理读书笔记</td><td>导出高亮或导出所有已打开文档的高亮</td><td>当前 PDF 或当前窗口全部 PDF 的 Markdown、纯文本或 JSON 摘录与评论</td></tr>
+              </tbody>
+            </table></div>
+            <p>含交互表单的 PDF 在固定或重新组装页面前会提示确认。副本保留表单当前显示的值，之后不能再填写这些字段，请留好原件。文档权限会限制批注、复制、打印或页面整理。</p>
             <h3>选区翻译与词典发音（macOS 15+）</h3>
-            <p>选中中文或英文后按 <kbd>T</kbd>（或右键选翻译），自动识别语言并互译，支持反转方向与朗读；英文单词会同时显示音标、词性与系统词典释义。点击写入按钮即可一键保存为粉色高亮和译文评论。</p>
+            <p>选中中文或英文后按 <kbd>T</kbd>（或右键选翻译），自动识别语言并互译，支持反转方向与朗读；英文单词会同时显示音标、词性与系统词典释义。点「加入批注」会用当前常用色高亮原选区，并把译文写成评论。</p>
             <h3>复制图片、框选区域与路径</h3>
             <ul>
               <li><strong>复制嵌入图片</strong>：在 PDF 内嵌图上右键 →「复制图片」，保留旋转、裁剪与透明蒙版，按高分辨率导出到剪贴板。</li>
@@ -365,6 +431,7 @@
               <li><strong>Outline (<kbd>O</kbd>)</strong> follows the chapter at the top of the reading pane. When the outline is hidden, hover over the rail on the navigator side or press <kbd>O</kbd> to filter headings. Drag the top or bottom edge to resize it. Click the pin to keep the outline open with your filter and scroll position intact.</li>
               <li><strong>Search (<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>)</strong>: <kbd>⌘F</kbd> searches the current document (auto-filling selected text); <kbd>⇧⌘F</kbd> searches across all open PDFs in the window. Toggle <code>Aa</code> (case-sensitive) and <code>Word</code> (whole word) right in the find bar; step hits with <kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> or <kbd>↩</kbd>. Closing Find restores the previous panel or hides the navigator again unless you changed it yourself.</li>
               <li><strong>Reading Focus Band (<kbd>F</kbd> / <kbd>⌥F</kbd>)</strong>: dims the page outside a soft spotlight band that follows your cursor without blocking selection, links, or scrolling. Press <kbd>⌥F</kbd> to adjust width (Page / Column / Custom) and height for the current window.</li>
+              <li>Dots mark common settings on sliders for reading focus, scrolling speed, floating outline height and drawing styles.</li>
               <li><strong>All Pages Overview (<kbd>⇧⌘O</kbd>)</strong> marks your reading position with a dot and outlines the selected page. Use the arrow keys or <kbd>H/J/K/L</kbd> to move, or type a page number. Hold Space to preview and release it to return to the grid. Click a thumbnail or press Return to jump, or press <kbd>Esc</kbd> to go back. Pinch or use the zoom shortcuts to resize thumbnails. Serein remembers the size for each PDF.</li>
               <li><strong>Immersive Mode (<kbd>⌃⌘L</kbd>)</strong>: hides both sidebars and tabs for distraction-free reading.</li>
               <li><strong>Presentation Mode (<kbd>⌘L</kbd>)</strong>: full-screen deck mode with a compact bottom toolbar (pin or auto-hide). Press <kbd>P</kbd> for a temporary pen (ink stays anchored per page and clears on exit without touching the PDF), <kbd>R</kbd> for a fading laser pointer, <kbd>V</kbd> for pointer, <kbd>⌘Z</kbd> to undo a stroke, <kbd>E</kbd> to clear page ink, and <kbd>Esc</kbd> to return to pointer or exit.</li>
@@ -377,6 +444,7 @@
               <li><strong>浮动目录（<kbd>O</kbd>）</strong>跟随阅读区顶部的章节。导航栏未显示目录时，阅读区同侧显示目录轨。悬停或按 <kbd>O</kbd> 展开并筛选，拖动上下边缘调整高度。点击图钉固定目录，保留筛选和滚动位置。</li>
               <li><strong>当前与跨文档搜索（<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>）</strong>：<kbd>⌘F</kbd> 搜索当前 PDF（有选区时自动带入），<kbd>⇧⌘F</kbd> 跨当前窗口全部已打开 PDF 搜索。搜索条支持切换 <code>Aa</code>（区分大小写）和 <code>Word</code>（全词匹配），<kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> 或连按 <kbd>↩</kbd> 跳转命中。关闭搜索会恢复原面板或收起临时展开的导航栏。搜索中手动切换的面板会保留。</li>
               <li><strong>阅读聚焦带（<kbd>F</kbd> / <kbd>⌥F</kbd>）</strong>：开启跟随鼠标的圆角高亮聚焦带、压暗周围干扰，不阻断划词、点链和滚动。按 <kbd>⌥F</kbd> 可即时调节当前窗口聚焦宽度（整页 / 单栏 / 自定义）与高度。</li>
+              <li>滑轨上的圆点标出常用位置，阅读聚焦、滚动速度、浮动目录高度和绘图样式都沿用这一设计。</li>
               <li><strong>全览网格（<kbd>⇧⌘O</kbd>）</strong>用圆点标记原阅读页，细框标记选中页。用方向键或 <kbd>H/J/K/L</kbd> 移动选择，也可以直接输入页码。按住空格放大预览，松开回到网格。单击缩略图或按回车跳转，按 <kbd>Esc</kbd> 返回原阅读位置。捏合或用缩放快捷键调整缩略图大小，Serein 会为每份 PDF 记住这个尺寸。</li>
               <li><strong>沉浸阅读（<kbd>⌃⌘L</kbd>）</strong>：一键隐藏两侧栏与标签栏。</li>
               <li><strong>全屏演讲模式（<kbd>⌘L</kbd>）</strong>：全屏播放并居中适配页面，底部提供可固定或自动隐藏的紧凑工具栏。演讲中按 <kbd>P</kbd> 切换临时画笔（墨迹按页坐标留存、退出即清空，不修改源 PDF）、<kbd>R</kbd> 切自动淡出激光笔、<kbd>V</kbd> 回指针、<kbd>⌘Z</kbd> 撤销最后一笔、<kbd>E</kbd> 清空当前页墨迹；<kbd>Esc</kbd> 先回指针再退出演示。</li>
@@ -416,11 +484,11 @@
             <h3>LaTeX &amp; Typst live reload</h3>
             <p>Serein monitors open PDFs via file-system events (zero idle polling). When your compiler writes or atomically replaces a clean PDF, Serein reloads it in place and preserves your live page and scroll offset. If a document has unsaved annotations, Serein protects your in-memory edits instead of overwriting them.</p>
             <h3>Command Palette (<kbd>⇧⌘P</kbd>)</h3>
-            <p>Press <kbd>⇧⌘P</kbd> to open the command palette. Use the arrow keys and Return to run a command. Pink has no default standalone shortcut. You can assign one in Settings → Shortcuts.</p>
+            <p>Press <kbd>⇧⌘P</kbd> to open the command palette. Use the arrow keys and Return to run a command. You can assign individual shortcuts to all six colors in Settings → Shortcuts.</p>
             <p>In a reader window, press <kbd>⌘K</kbd> and enter the second shortcut within two seconds. Press Escape to cancel.</p>
             <ul>
               <li><kbd>⌘K</kbd> → <kbd>⌘T</kbd> switch theme · <kbd>⌘K</kbd> → <kbd>⌘O</kbd> open PDF library · <kbd>⌘K</kbd> → <kbd>⌘R</kbd> rescan library</li>
-              <li><kbd>⌘K</kbd> → <kbd>⌘E</kbd> system Share (Original / Clean Copy / Highlights)</li>
+              <li><kbd>⌘K</kbd> → <kbd>⌘E</kbd> system Share (Original / Flattened Copy / Clean Copy / Highlights)</li>
               <li><kbd>⌘K</kbd> → <kbd>⌘N</kbd> move PDF to new window · <kbd>⌘K</kbd> → <kbd>⌘M</kbd> merge all windows</li>
               <li><kbd>⌘K</kbd> → <kbd>⌘L</kbd> / <kbd>⌘S</kbd> jump to Settings Library or Shortcuts</li>
             </ul>
@@ -433,6 +501,14 @@
             <h3>Configuration file</h3>
             <p>All preferences and custom shortcuts live in a plain TOML file at:</p>
             <pre class="code-block"><code>~/Library/Application Support/Serein/config.toml</code></pre>
+            <p>The development build starts with the values below. Edit the keys in their existing sections. The selected color counts from 1. Replace <code>"blue"</code> with <code>"#48B9BB"</code> and select <code>4</code> to use teal.</p>
+            <pre class="code-block"><code>[annotations]
+highlight_color = 1
+highlight_colors = ["pink", "yellow", "green", "blue", "purple", "orange"]
+
+[layout]
+toolbar_visibility = "automatic"
+toolbar_position = "bottom"</code></pre>
             <p>In <strong>Settings → Shortcuts</strong>, press <kbd>⌘F</kbd> to search by name or click the keyboard icon and press a shortcut. Press <kbd>⌘K</kbd> to see two-step commands, then enter the second shortcut to narrow the results. Press <kbd>Esc</kbd> to return to text search. Click a shortcut to record a new binding or right-click it to bind <kbd>Esc</kbd>.</p>
           </div>
 
@@ -441,11 +517,11 @@
             <h3>LaTeX / Typst 编译热重载</h3>
             <p>Serein 通过系统文件事件监听已打开的 PDF（空闲时不轮询）。外部原地写入或原子替换生成新版 PDF 后，干净会话会自动原地刷新并保持当前阅读位置；如果当前文档有未保存批注，会保留内存状态避免误覆盖。</p>
             <h3>命令面板（<kbd>⇧⌘P</kbd>）与内置二段组合</h3>
-            <p>按 <kbd>⇧⌘P</kbd> 打开命令面板，用方向键选择后按回车执行。粉色高亮默认没有单独的快捷键，可在「设置 → 快捷键」中指定。</p>
+            <p>按 <kbd>⇧⌘P</kbd> 打开命令面板，用方向键选择后按回车执行。六个常用色都可以在「设置 → 快捷键」中单独绑定。</p>
             <p>在阅读窗口中，按 <kbd>⌘K</kbd> 后两秒内按下第二组键，直接执行以下命令。按 Esc 取消等待。</p>
             <ul>
               <li><kbd>⌘K</kbd> → <kbd>⌘T</kbd> 切换主题 · <kbd>⌘K</kbd> → <kbd>⌘O</kbd> 打开 PDF 库 · <kbd>⌘K</kbd> → <kbd>⌘R</kbd> 重扫 PDF 库</li>
-              <li><kbd>⌘K</kbd> → <kbd>⌘E</kbd> 系统分享（原文件 / 纯净副本 / 批注）</li>
+              <li><kbd>⌘K</kbd> → <kbd>⌘E</kbd> 系统分享（原文件 / 固定批注副本 / 纯净副本 / 批注）</li>
               <li><kbd>⌘K</kbd> → <kbd>⌘N</kbd> 移当前 PDF 到新窗口 · <kbd>⌘K</kbd> → <kbd>⌘M</kbd> 合并所有窗口</li>
               <li><kbd>⌘K</kbd> → <kbd>⌘L</kbd> / <kbd>⌘S</kbd> 直达设置的资料库或快捷键页</li>
             </ul>
@@ -458,6 +534,14 @@
             <h3>配置文件与自定义快捷键</h3>
             <p>所有设置项与快捷键均以明文 TOML 保存在：</p>
             <pre class="code-block"><code>~/Library/Application Support/Serein/config.toml</code></pre>
+            <p>以下是开发版的默认值。请在已有分组中编辑对应的键。高亮色从 1 开始计数。将第四项 <code>"blue"</code> 换成 <code>"#48B9BB"</code>，再设 <code>highlight_color = 4</code>，下一笔就会使用青色。</p>
+            <pre class="code-block"><code>[annotations]
+highlight_color = 1
+highlight_colors = ["pink", "yellow", "green", "blue", "purple", "orange"]
+
+[layout]
+toolbar_visibility = "automatic"
+toolbar_position = "bottom"</code></pre>
             <p>在「设置 → 快捷键」按 <kbd>⌘F</kbd> 搜索命令，或点键盘图标后直接按键查找。按 <kbd>⌘K</kbd> 可列出两段式命令，继续按第二组键可缩小结果。按 <kbd>Esc</kbd> 返回文字搜索。点击列表中的快捷键可重新录制，右键可绑定 <kbd>Esc</kbd>。</p>
           </div>
         </section>

@@ -808,10 +808,6 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
         activeReaderViewController().exitHighlightMode()
     }
 
-    func setHighlightColor(_ color: HighlightColor) {
-        activeReaderViewController().setHighlightColor(color)
-    }
-
     @discardableResult
     func removeHighlightUnderCursor() -> Bool {
         activeReaderViewController().removeHighlightUnderCursor()

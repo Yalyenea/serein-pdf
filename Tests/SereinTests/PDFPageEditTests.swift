@@ -218,8 +218,11 @@ final class PDFPageEditTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(store.searchSnapshot(in: wid).matches(for: id).first?.pageIndex, 4)
-        try store.discardUnsavedAnnotations(for: id)
-        XCTAssertEqual(labels(try store.pdfDocument(for: id)).first, "Apple")
-        XCTAssertFalse(try XCTUnwrap(store.session(for: id)).hasPageChanges)
+        let source = try XCTUnwrap(store.session(for: id)?.url)
+        store.close(sessionID: id)
+        XCTAssertNil(store.loadedPDFDocument(for: id))
+        let reopened = try store.open(documentAt: source)
+        XCTAssertEqual(labels(try store.pdfDocument(for: reopened.id)).first, "Apple")
+        XCTAssertFalse(reopened.hasPageChanges)
     }
 }

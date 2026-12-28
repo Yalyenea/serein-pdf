@@ -84,7 +84,8 @@ final class AnnotationCommentEditorTests: XCTestCase {
 
             let bar = try XCTUnwrap(editor.view.subviews.first { $0.frame.width <= 4 && $0.frame.height > 30 })
             let barColor = try XCTUnwrap(bar.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)))
-            assertColor(barColor, equals: HighlightColor.pink.nsColor(in: theme.highlightPalette), appearance: appearance)
+            let stripe = HighlightColor.pink.nsColor(in: theme.highlightPalette).withAlphaComponent(0.85)
+            assertColor(barColor, equals: stripe, appearance: appearance)
         }
     }
 

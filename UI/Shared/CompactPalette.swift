@@ -201,7 +201,8 @@ final class CompactPaletteRowView: NSTableCellView {
         titleLabel.stringValue = title
         detailLabel.stringValue = detail
         trailingLabel.stringValue = trailing
-        titleLabel.textColor = isActive ? NightModeStyle.highlightColor(for: .pink, appearance: effectiveAppearance) : NightModeStyle.primaryTextColor
+        titleLabel.textColor = NightModeStyle.primaryTextColor
+        titleLabel.font = .systemFont(ofSize: 13, weight: isActive ? .semibold : .medium)
         detailLabel.textColor = NightModeStyle.secondaryTextColor
         trailingLabel.textColor = NightModeStyle.tertiaryTextColor
         toolTip = tooltip

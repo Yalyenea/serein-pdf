@@ -9,6 +9,7 @@ enum TabPresentationMode: String, CaseIterable, Codable, Sendable {
 }
 
 extension Notification.Name {
+    static let highlightPreferencesDidChange = Notification.Name("Serein.highlightPreferencesDidChange")
     static let documentStoreDidChange = Notification.Name("DocumentStore.didChange")
 }
 
@@ -429,7 +430,7 @@ final class DocumentStore {
             throw DocumentStoreError.unreadableDocument(url)
         }
 
-        HighlightService.consolidateComments(in: document)
+        HighlightService.prepareAnnotations(in: document)
 
         pdfDocumentCache[sessionID] = document
         touchPDFDocument(sessionID)
@@ -758,8 +759,20 @@ final class DocumentStore {
         return page.selection(for: textRange)
     }
 
+    func selectHighlightColor(at index: Int) {
+        guard appConfiguration.annotations.highlights.colors.indices.contains(index) else { return }
+        var updated = appConfiguration
+        updated.annotations.highlights.selectedIndex = index
+        updateAppConfiguration(updated)
+    }
+
     func updateAppConfiguration(_ configuration: AppConfiguration) {
         guard appConfiguration != configuration else { return }
+        if configuration.onlyChangesHighlights(from: appConfiguration) {
+            appConfiguration = configuration
+            NotificationCenter.default.post(name: .highlightPreferencesDidChange, object: self)
+            return
+        }
         let previousFitWidthOnOpen = appConfiguration.reader.fitWidthOnOpen
         let autoLockChanged = appConfiguration.reader.autoLockAfterFitTextWidth
             != configuration.reader.autoLockAfterFitTextWidth

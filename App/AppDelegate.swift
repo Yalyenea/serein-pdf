@@ -407,7 +407,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         refreshManagedMenuState()
     }
 
+    @objc private func highlightPreferencesDidChange() {
+        var config = appConfiguration
+        config.annotations.highlights = documentStore.appConfiguration.annotations.highlights
+        guard config != appConfiguration else { return }
+        applyUpdatedConfiguration(config)
+    }
+
     func observeMenuStateChanges() {
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(highlightPreferencesDidChange),
+            name: .highlightPreferencesDidChange, object: documentStore
+        )
         NotificationCenter.default.addObserver(
             self, selector: #selector(handlePDFTextEditingChange(_:)),
             name: .pdfTextEditingDidChange, object: documentStore
@@ -435,6 +446,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        if menu.items.first?.action == #selector(selectHighlightColor(_:)) {
+            let appearance = mainWindowController?.window?.effectiveAppearance ?? NSApp.effectiveAppearance
+            let colors = documentStore.appConfiguration.annotations.highlights.colors
+            for (item, color) in zip(menu.items, colors) {
+                item.image = .colorDot(NightModeStyle.highlightColor(for: color, appearance: appearance), size: 16)
+            }
+        }
         if menu === menus.windowMenu || menu === menus.moveCurrentPDFToWindowMenu {
             rebuildMoveCurrentPDFToWindowMenu()
         }
@@ -478,9 +496,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .sendContextToCodex: { [weak self] in self?.sendContextToCodex(nil) },
             .sendCurrentPDFToCodex: { [weak self] in self?.sendCurrentPDFToCodex(nil) },
             .removeHighlight: { [weak self] in self?.removeHighlightUnderCursorAction(nil) },
-            .highlightColorPink: { [weak self] in self?.setHighlightColorPink(nil) },
-            .highlightColorYellow: { [weak self] in self?.setHighlightColorYellow(nil) },
-            .highlightColorGreen: { [weak self] in self?.setHighlightColorGreen(nil) },
             .toggleLeftSidebar: { [weak self] in self?.toggleLeftSidebar(nil) },
             .toggleRightSidebar: { [weak self] in self?.toggleRightSidebar(nil) },
             .useSidebarTabs: { [weak self] in self?.useSidebarTabs(nil) },
@@ -543,6 +558,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .undoLastHighlight: { [weak self] in self?.undoLastHighlightAction(nil) },
             .redoLastHighlight: { [weak self] in self?.redoLastHighlightAction(nil) },
         ]
+        for (index, command) in ShortcutCommand.highlightColors.enumerated() {
+            map[command] = { [weak self] in self?.documentStore.selectHighlightColor(at: index) }
+        }
         for command in ShortcutCommand.allCases where command.annotationMarkupType != nil {
             map[command] = { [weak self] in self?.applyAnnotationCommand(command) }
         }
@@ -919,19 +937,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowController?.exitReaderSplit()
     }
 
-    @objc
-    func setHighlightColorPink(_ sender: Any?) {
-        mainWindowController?.setHighlightColor(.pink)
-    }
-
-    @objc
-    func setHighlightColorYellow(_ sender: Any?) {
-        mainWindowController?.setHighlightColor(.yellow)
-    }
-
-    @objc
-    func setHighlightColorGreen(_ sender: Any?) {
-        mainWindowController?.setHighlightColor(.green)
+    @objc func selectHighlightColor(_ sender: NSMenuItem) {
+        documentStore.selectHighlightColor(at: sender.tag)
     }
 
     @objc
@@ -1285,7 +1292,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         var newConfiguration = configuration
         let libraryFoldersChanged = previousConfiguration.library.folderURLs != newConfiguration.library.folderURLs
         let appearanceModeChanged = previousConfiguration.appearance.mode != newConfiguration.appearance.mode
-        newConfiguration.access = securityScopedAccessController.sync(access: newConfiguration.access)
+        let onlyHighlights = configuration.onlyChangesHighlights(from: previousConfiguration)
+        if !onlyHighlights {
+            newConfiguration.access = securityScopedAccessController.sync(access: newConfiguration.access)
+        }
 
         do {
             try configStore.save(newConfiguration)
@@ -1297,8 +1307,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 temporaryAppearanceMode = nil
             }
             documentStore.updateAppConfiguration(newConfiguration)
-            applyApplicationAppearance()
-            refreshMenuShortcuts()
+            if !onlyHighlights {
+                applyApplicationAppearance()
+                refreshMenuShortcuts()
+            }
             settingsWindowController?.sync(configuration: newConfiguration)
             if libraryFoldersChanged {
                 libraryPaletteController?.invalidateCatalogCache(
@@ -1324,6 +1336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         displayedRecentDocumentURLs = nil
         updateRecentFilesMenu()
         // Palettes are created on demand and keep localized headings and placeholders.
+        commandPaletteController?.dismiss(restoreParent: false)
+        recentFilesPaletteController?.close()
         commandPaletteController = nil
         recentFilesPaletteController = nil
         libraryPaletteController = nil

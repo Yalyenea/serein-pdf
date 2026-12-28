@@ -67,6 +67,10 @@ enum NightModeStyle {
         color.nsColor(in: activeDescriptor(for: appearance).highlightPalette)
     }
 
+    static func annotationBarColor(for color: HighlightColor, appearance: NSAppearance) -> NSColor {
+        highlightColor(for: color, appearance: appearance).withAlphaComponent(0.85)
+    }
+
     static func makePDFContentFilters(for appearance: NSAppearance? = nil) -> [CIFilter] {
         switch activeDescriptor(for: appearance).pdfStyle {
         case .none:

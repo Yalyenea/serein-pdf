@@ -249,8 +249,8 @@ final class ReaderViewController: NSViewController {
             guard let self, let sessionID = self.displayedSessionID else { return }
             _ = self.translationController.show(selection: selection, sessionID: sessionID, in: self.pdfView)
         }
-        pdfView.onAnnotationActivationRequested = { [weak self] event in
-            self?.annotationInteraction.activateAnnotation(at: event) ?? false
+        pdfView.onAnnotationActivationRequested = { [weak self] click in
+            self?.annotationInteraction.activateAnnotation(at: click) ?? false
         }
         annotationInteraction.onFocusRequested = { [weak self] in
             self?.onFocusRequested?()
@@ -285,6 +285,10 @@ final class ReaderViewController: NSViewController {
             selector: #selector(handleDocumentStoreDidChange),
             name: .documentStoreDidChange,
             object: documentStore
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(highlightPreferencesDidChange),
+            name: .highlightPreferencesDidChange, object: documentStore
         )
         NotificationCenter.default.addObserver(
             self, selector: #selector(prepareForPageChanges(_:)), name: .pdfPagesWillChange, object: nil
@@ -338,6 +342,7 @@ final class ReaderViewController: NSViewController {
         if leftMouseDownMonitor == nil {
             leftMouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
                 MainActor.assumeIsolated {
+                    self?.annotationInteraction.dismissColorToolsIfOutside(event)
                     self?.requestFocusIfNeeded(event: event)
                 }
                 return event
@@ -401,6 +406,9 @@ final class ReaderViewController: NSViewController {
         findBarView.setTopInset(inset)
         let page = pdfContainerView.frame
         var top = page.maxY - (findBarView.isHidden ? inset : 0) - 8
+        if let tools = readingTools, !tools.isHidden, documentStore.appConfiguration.layout.pdfToolbar.edge == .top {
+            top = min(top, view.convert(tools.bounds, from: tools).minY - 5)
+        }
         // Never let a long filename contribute to the reader's minimum width.
         for notice in [highlightModeIndicator, switchTitleToastView] where !notice.isHidden {
             let width = min(notice.preferredWidth, floor(page.width * 0.72))
@@ -599,12 +607,15 @@ final class ReaderViewController: NSViewController {
 
     @discardableResult
     func triggerAnnotationShortcut(_ type: AnnotationMarkupType) -> Bool {
-        guard presentationOverlay.isPresentationEnabled == false else { return false }
+        guard presentationOverlay.isPresentationEnabled == false, let document = pdfView.document,
+              document.canAddAnnotations else { return false }
         endPDFEditing()
+        if isAllPagesOverviewActive { setAllPagesOverviewActive(false) }
         if highlightCurrentSelection(type: type) {
             return true
         }
 
+        annotationInteraction.dismissColorTools()
         readerState.annotationMode = type
         updateHighlightModeIndicator()
         return false
@@ -642,9 +653,9 @@ final class ReaderViewController: NSViewController {
         return true
     }
 
-    func setHighlightColor(_ color: HighlightColor) {
-        readerState.highlightColor = color
+    @objc private func highlightPreferencesDidChange() {
         updateHighlightModeIndicator()
+        annotationInteraction.refreshColorTools()
     }
 
     func setReadingFocusModeEnabled(_ enabled: Bool) {
@@ -909,6 +920,7 @@ final class ReaderViewController: NSViewController {
                 if let pages, let document = page.document, !pages.contains(document.index(for: page)) { continue }
                 pdfView.annotationsChanged(on: page)
             }
+            annotationInteraction.refreshColorTools()
             annotationInteraction.scheduleOverlayRefresh()
         }
         // Page/zoom writeback does not change find results; skip search recompute.
@@ -1074,8 +1086,7 @@ final class ReaderViewController: NSViewController {
               let window = pdfView.window,
               event.window === window else { return }
 
-        let locationInPDF = pdfView.convert(event.locationInWindow, from: nil)
-        guard pdfView.bounds.contains(locationInPDF) else { return }
+        guard pointerEventIsOverPDFContent(event) else { return }
         guard let annotationMode = readerState.annotationMode else { return }
         _ = highlightCurrentSelection(type: annotationMode)
     }
@@ -1442,7 +1453,9 @@ final class ReaderViewController: NSViewController {
     ) -> DocumentHighlightGroup? {
         guard let session = targetSession(),
               session.id == displayedSessionID,
+              let document = pdfView.document, document.canAddAnnotations,
               let selection = pdfView.currentSelection,
+              selection.pages.allSatisfy({ $0.document === document }),
               HighlightService.selectionContainsText(selection) else { return nil }
 
         isApplyingHighlightSelection = true
@@ -1451,7 +1464,7 @@ final class ReaderViewController: NSViewController {
         let appliedRecords = HighlightService.applyHighlight(
             to: selection,
             color: NightModeStyle.highlightColor(
-                for: readerState.highlightColor,
+                for: currentHighlightColor,
                 appearance: view.effectiveAppearance
             ),
             type: type
@@ -1590,12 +1603,15 @@ final class ReaderViewController: NSViewController {
 
     func updateHighlightModeIndicator() {
         defer { updateNoticeLayout() }
-        highlightModeIndicator.isHidden = !readerState.isAnnotationModeEnabled
-        guard let mode = readerState.annotationMode else { return }
+        guard let mode = readerState.annotationMode, isFocusedReader else {
+            highlightModeIndicator.isHidden = true
+            return
+        }
+        highlightModeIndicator.isHidden = false
         highlightModeIndicator.label.stringValue = mode.modeTitle
         highlightModeIndicator.refresh(
             usesGlass: documentStore.appConfiguration.layout.usesGlass,
-            color: NightModeStyle.highlightColor(for: readerState.highlightColor, appearance: view.effectiveAppearance)
+            color: NightModeStyle.highlightColor(for: currentHighlightColor, appearance: view.effectiveAppearance)
         )
     }
 

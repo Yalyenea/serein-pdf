@@ -72,6 +72,8 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
         bridge = makeHost(content, translation)
         panel.contentView = bridge?.view ?? content
         owner.addChildWindow(panel, ordered: .above)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshThemeAppearance),
+                                               name: .highlightPreferencesDidChange, object: documentStore)
         NotificationCenter.default.addObserver(
             self, selector: #selector(ownerWillClose(_:)), name: NSWindow.willCloseNotification, object: owner
         )
@@ -117,10 +119,11 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
     @objc private func ownerWillClose(_ notification: Notification) { close() }
     @objc private func applicationDidResignActive(_ notification: Notification) { close() }
 
-    func refreshThemeAppearance() {
+    @objc func refreshThemeAppearance() {
         guard let panel else { return }
         panel.appearance = panel.parent?.effectiveAppearance ?? NSApp.effectiveAppearance
         content.usesGlass = documentStore.appConfiguration.layout.usesGlass
+        content.highlightColor = documentStore.appConfiguration.annotations.highlights.current
         content.refreshThemeAppearance()
     }
 
@@ -187,7 +190,7 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
 
     @objc private func addAnnotation(_ sender: Any?) {
         do {
-            _ = try translation?.addAnnotation()
+            _ = try translation?.addAnnotation(appearance: content.effectiveAppearance)
         } catch {
             content.showStatus(error.localizedDescription)
             content.addButton.isEnabled = false

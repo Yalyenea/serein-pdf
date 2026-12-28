@@ -168,7 +168,7 @@ final class TabOverflowPickerController: NSViewController, NSSearchFieldDelegate
             let dirty = NSImageView()
             dirty.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: L10n.text("Unsaved", "未保存"))
             dirty.symbolConfiguration = .init(pointSize: 5, weight: .regular)
-            dirty.contentTintColor = NightModeStyle.highlightColor(for: .pink, appearance: panel.effectiveAppearance)
+            dirty.contentTintColor = NightModeStyle.annotationBarColor(for: .pink, appearance: panel.effectiveAppearance)
             stack.addArrangedSubview(dirty)
         }
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)

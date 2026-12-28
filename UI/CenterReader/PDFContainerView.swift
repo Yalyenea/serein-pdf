@@ -163,7 +163,7 @@ final class ReaderStatusBarView: NSStackView {
     static let barHeight: CGFloat = TabChrome.glassHeight
     static let cornerRadius: CGFloat = barHeight / 2
 
-    private var glassBackground: NSView?
+    private let glassBackground = GlassBackground()
     private var hoverTrackingArea: NSTrackingArea?
     var onHoverChanged: ((Bool) -> Void)?
     var onMenuRequested: (() -> NSMenu?)?
@@ -221,42 +221,8 @@ final class ReaderStatusBarView: NSStackView {
     }
 
     func refreshSurface() {
-        let glassEnabled: Bool
-        if #available(macOS 26.0, *), usesGlass {
-            glassEnabled = true
-            if glassBackground == nil {
-                let glass = NSGlassEffectView()
-                glass.identifier = .init("readerStatusBarGlass")
-                glass.translatesAutoresizingMaskIntoConstraints = false
-                glass.style = .regular
-                glass.cornerRadius = Self.cornerRadius
-                glass.setAccessibilityElement(false)
-                addSubview(glass, positioned: .below, relativeTo: nil)
-                NSLayoutConstraint.activate([
-                    glass.leadingAnchor.constraint(equalTo: leadingAnchor),
-                    glass.trailingAnchor.constraint(equalTo: trailingAnchor),
-                    glass.topAnchor.constraint(equalTo: topAnchor),
-                    glass.bottomAnchor.constraint(equalTo: bottomAnchor),
-                ])
-                glassBackground = glass
-            }
-            (glassBackground as? NSGlassEffectView)?.refreshSelectionTint()
-        } else {
-            glassEnabled = false
-            glassBackground?.removeFromSuperview()
-            glassBackground = nil
-        }
-
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.cornerCurve = .continuous
-            layer?.cornerRadius = Self.cornerRadius
-            layer?.masksToBounds = !glassEnabled
-            layer?.backgroundColor = glassEnabled
-                ? nil
-                : NightModeStyle.readerBackdropColor.withAlphaComponent(0.92).cgColor
-            layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.11).cgColor
-            layer?.borderWidth = glassEnabled ? 0 : 0.5
-        }
+        glassBackground.apply(to: self, enabled: usesGlass, radius: Self.cornerRadius,
+                              fill: 0.92, stroke: 0.11, identifier: "readerStatusBarGlass")
     }
 }
 

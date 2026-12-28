@@ -6,7 +6,7 @@
 
 A minimal PDF reader for macOS, built with Swift, AppKit, and PDFKit.
 
-[Website](https://serein.yfff.me) · [Intro video](#intro-video) · [Split view demo (17s)](https://serein.yfff.me/#split-demo) · [Download](https://github.com/Yalyenea/serein-pdf/releases/latest) · [Changelog](CHANGELOG.md)
+[Website](https://serein.yfff.me) · [User guide](https://serein.yfff.me/guide.html) · [中文指南](docs/guide.md) · [Intro video](#intro-video) · [Split view demo (17s)](https://serein.yfff.me/#split-demo) · [Download](https://github.com/Yalyenea/serein-pdf/releases/latest) · [Changelog](CHANGELOG.md)
 
 ## Intro video
 
@@ -28,7 +28,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 - **Reading modes.** Choose single-page, two-page, or book layouts with optional continuous scrolling.
 - **All Pages Overview.** Press `⇧⌘O` to browse thumbnails around your current page. Type a page number or use the arrow keys, hold Space to preview, then press Return to jump or Esc to go back. Pinch to resize thumbnails for each PDF.
 - **Navigation.** Pin the floating outline to keep it open. Search the current PDF or all open documents in the window, then close Find to return to the previous panel.
-- **Annotations.** Highlight, underline, strike through, and add comments. Export annotations as Markdown, plain text, or JSON.
+- **Annotations.** Click an existing mark to recolor it, copy the passage, comment or delete. Customize six colors in Settings → General → Annotations. All windows and panes remember your last choice across launches. Export notes as Markdown, plain text, or JSON.
 - **PDF editing.** Press `⌘E` to add text, images, signatures, shapes, and freehand marks. Drag the toolbar to any edge. Settings → Layout controls its position and visibility across windows.
 - **Pages and merging.** Command-click or Shift-click tabs to merge selected PDFs. In All Pages Overview, select pages to move, rotate, delete, extract, or insert. Save page changes manually.
 - **PDF copies.** Export an editable copy to keep working, a flattened copy to keep marks visible when annotations are hidden, or a clean copy to remove annotations. Flattening a form makes its displayed values permanent in the copy.
@@ -41,6 +41,17 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 - **Live reload.** Read PDFs alongside LaTeX or Typst and see updates as you compile.
 - **Presentation.** Present full screen with a pen and laser pointer.
 - **Keyboard controls.** A command palette, Vim-style navigation, and customizable shortcuts.
+
+### Working with a PDF
+
+The six-color palette, PDF editing, page organization, and merging are in the development build. See [Unreleased](CHANGELOG.md#unreleased) for changes since 0.10.0.
+
+1. Select text and press `A` to highlight it. Click the mark to choose a different color. To mark several passages, press `A` with no selection, drag over each passage and finish with `Esc`.
+2. Press `⌘E` to add text, an image or a handwritten signature. Press Return to finish a text box or Shift-Return to start a new line. Double-click added text to edit it again. Original page text stays intact.
+3. Choose **File → Organize Pages** to reorder thumbnails or extract pages. To combine documents, select tabs with `⌘` or `⇧` and choose **File → Merge PDFs**. Set a range such as `1-3, 5` for each source or leave it blank for all pages.
+4. Use `⌘S` to save changes. Page changes pause annotation auto-save until you save or undo them. Work on a duplicate if you need to leave the original untouched.
+
+Choose **Export Editable Copy** to keep editing. Choose **Export Flattened Copy** when a recipient's reader hides annotations. The visible additions become page content, while popup comments stay out of the page text.
 
 ## Shortcuts
 
@@ -55,6 +66,8 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | All Pages Overview | `⇧⌘O` |
 | Find in current PDF / open PDFs | `⌘F` / `⇧⌘F` |
 | Highlight / underline / strikethrough | `A` / `U` / `S` |
+| Choose a color with the palette open or in continuous markup | `1`–`6` |
+| Save an inline comment | `⌘Return` |
 | Add or edit comment | `M` |
 | Translate selection | `T` |
 | Toggle outline | `O` |

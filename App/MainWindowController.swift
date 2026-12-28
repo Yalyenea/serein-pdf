@@ -920,6 +920,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         pdfEditor?.finishText()
+        readerWorkspace.activeReaderViewController().annotationInteraction.dismissColorTools()
         hideDocumentPreview()
         cancelTabTransfer()
     }
@@ -1022,7 +1023,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func requestCloseSession(_ sessionID: UUID, collapseSplitKeeping survivorPane: ReaderPane? = nil) -> Bool {
         guard finishPDFText() else { return false }
         guard let session = documentStore.session(for: sessionID) else { return true }
-        guard session.isDirty else {
+        guard session.isDirty, documentStore.exclusiveDirtySessions(in: windowID).contains(where: {
+            $0.id == documentStore.documentSessionID(for: sessionID)
+        }) else {
             closeSession(sessionID, collapseSplitKeeping: survivorPane)
             return true
         }
@@ -1129,13 +1132,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 return false
             }
         case .discard:
-            do {
-                try dirtySessions.forEach { try documentStore.discardUnsavedAnnotations(for: $0.id) }
-                return true
-            } catch {
-                presentSaveError(error)
-                return false
-            }
+            // Closing the window releases its exclusive sessions, even if a
+            // source file has moved or disappeared.
+            return true
         case .cancel:
             return false
         }
@@ -1164,6 +1163,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @discardableResult
     func exitTransientReaderState() -> Bool {
+        if readerWorkspace.activeReaderViewController().annotationInteraction.dismissColorTools() { return true }
         if pdfEditor != nil {
             readerWorkspace.activeReaderViewController().endPDFEditing()
             return true
@@ -1192,8 +1192,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func exitHighlightMode() { readerWorkspace.exitHighlightMode() }
-    func setHighlightColor(_ color: HighlightColor) { readerWorkspace.setHighlightColor(color) }
-
     @discardableResult
     func removeHighlightUnderCursor() -> Bool { readerWorkspace.removeHighlightUnderCursor() }
 
@@ -1209,10 +1207,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func redoLastHighlight() -> Bool { readerWorkspace.redoLastHighlight() }
-
-    var currentHighlightColor: HighlightColor {
-        splitViewController.readerViewController.currentHighlightColor
-    }
 
     func refreshLanguage() {
         if let state = appliedWindowChromeState {
@@ -1262,6 +1256,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     var isAnnotationModeEnabled: Bool {
         splitViewController.readerViewController.isAnnotationModeEnabled
+    }
+
+    var highlightColorTools: HighlightToolsView? {
+        splitViewController.readerViewController.annotationInteraction.colorTools
     }
 
     var isNightModeEnabled: Bool {

@@ -74,7 +74,10 @@ extension AppDelegate {
 
     @objc
     func shareDocument(_ sender: Any?) {
-        guard let context = currentPDFShareContext(), let document = documentStore.loadedPDFDocument(for: context.session.id) else { return }
+        guard let context = currentPDFShareContext() else { return }
+        let document: PDFDocument
+        do { document = try documentStore.pdfDocument(for: context.session.id) }
+        catch { presentShareError(error); return }
         guard let payload = promptForSharePayload(
             hasHighlights: documentStore.hasHighlights(for: context.session.id), document: document
         ) else { return }
@@ -107,8 +110,10 @@ extension AppDelegate {
     private func exportPDFCopy(_ kind: CopyKind) {
         guard let context = currentPDFShareContext() else { return }
         let session = context.session
-        guard let document = documentStore.loadedPDFDocument(for: session.id), !document.isLocked,
-              document.allowsCopying, kind != .fixed || document.allowsPrinting else {
+        let document: PDFDocument
+        do { document = try documentStore.pdfDocument(for: session.id) }
+        catch { presentShareError(error); return }
+        guard kind == .fixed ? document.canFlattenForSharing : document.canCopyContents else {
             presentShareError(PDFToolError.restricted(session.title))
             return
         }
@@ -475,8 +480,8 @@ extension AppDelegate {
             item.isEnabled = switch payload {
             case .highlightsMarkdown: hasHighlights
             case .originalPDF: true
-            case .fixedPDFCopy: !document.isLocked && document.allowsCopying && document.allowsPrinting
-            case .cleanPDFCopy: !document.isLocked && document.allowsCopying
+            case .fixedPDFCopy: document.canFlattenForSharing
+            case .cleanPDFCopy: document.canCopyContents
             }
         }
         popUp.selectItem(at: 0)
@@ -520,7 +525,8 @@ extension AppDelegate {
 
     private func writeFixedCopy(for session: DocumentSession, to url: URL) throws {
         let doc = try documentStore.pdfDocument(for: session.id)
-        try FixedPDFService.data(from: doc, flattenForm: true).write(to: url, options: .atomic)
+        try FixedPDFService.data(from: doc, flattenForm: true, rewriteText: session.needsFullTextWrite)
+            .write(to: url, options: .atomic)
     }
 
     private func temporaryShareURL(filename: String) throws -> URL {

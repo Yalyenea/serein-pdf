@@ -372,6 +372,13 @@ extension AppDelegate {
             item.image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)
             tools.submenu?.addItem(item)
         }
+        let colors = NSMenuItem(title: L10n.text("Highlight Color", "高亮颜色"), action: nil, keyEquivalent: "")
+        colors.submenu = managedMenu(title: colors.title)
+        for (index, command) in ShortcutCommand.highlightColors.enumerated() {
+            let item = makeConfiguredMenuItem(title: command.menuTitle, command: command, action: #selector(selectHighlightColor(_:)))
+            item.tag = index
+            colors.submenu?.addItem(item)
+        }
         annotateMenu.items = [tools, .separator()] + markupItems + [
             makeConfiguredMenuItem(
                 title: ShortcutCommand.addComment.menuTitle,
@@ -386,21 +393,7 @@ extension AppDelegate {
                 action: #selector(exitHighlightMode(_:))
             ),
             .separator(),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.highlightColorPink.menuTitle,
-                command: .highlightColorPink,
-                action: #selector(setHighlightColorPink(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.highlightColorYellow.menuTitle,
-                command: .highlightColorYellow,
-                action: #selector(setHighlightColorYellow(_:))
-            ),
-            makeConfiguredMenuItem(
-                title: ShortcutCommand.highlightColorGreen.menuTitle,
-                command: .highlightColorGreen,
-                action: #selector(setHighlightColorGreen(_:))
-            ),
+            colors,
             .separator(),
             makeConfiguredMenuItem(
                 title: ShortcutCommand.removeHighlight.menuTitle,
@@ -837,7 +830,9 @@ extension AppDelegate {
     func refreshMenuShortcuts(in menu: NSMenu) {
         for item in menu.items {
             if let command = item.representedObject as? ShortcutCommand {
-                item.title = menuTitle(command.menuTitle, for: command)
+                if item.action != #selector(selectHighlightColor(_:)) {
+                    item.title = menuTitle(command.menuTitle, for: command)
+                }
                 if let shortcut = appConfiguration.shortcuts.bindings[command],
                    shouldExposeMenuKeyEquivalent(shortcut, for: command) {
                     item.keyEquivalent = shortcut.menuKeyEquivalent
@@ -908,8 +903,8 @@ extension AppDelegate {
             return appConfiguration.library.folderURLs.isEmpty == false
         case #selector(openLibrarySettings(_:)), #selector(openShortcutSettings(_:)):
             return true
-        case #selector(applyAnnotationCommand(_:)), #selector(addOrEditComment(_:)):
-            return activePDFSession != nil
+        case #selector(applyAnnotationCommand(_:)), #selector(addOrEditComment(_:)), #selector(removeHighlightUnderCursorAction(_:)):
+            return activePDFSession.flatMap { documentStore.loadedPDFDocument(for: $0.id) }?.canAddAnnotations == true
         case #selector(exitHighlightMode(_:)):
             menuItem.state = controller?.isAnnotationModeEnabled == true ? .on : .off
             return controller?.isAnnotationModeEnabled == true
@@ -943,7 +938,7 @@ extension AppDelegate {
             }
             guard controller?.isDemoModeEnabled == false, controller?.window?.attachedSheet == nil,
                   let session = activePDFSession, let document = documentStore.loadedPDFDocument(for: session.id) else { return false }
-            return !document.isLocked && document.allowsCommenting
+            return document.canAddAnnotations
         case #selector(mergePDFs(_:)):
             let count = windowID.map { documentStore.selectedPDFSessionIDs(in: $0).count } ?? 0
             let title = count > 1 ? L10n.text("Merge \(count) Selected PDFs…", "合并所选 \(count) 份 PDF…") : ShortcutCommand.mergePDFs.menuTitle
@@ -953,10 +948,10 @@ extension AppDelegate {
             return activePDFSession != nil && controller?.isDemoModeEnabled == false
         case #selector(exportFixedCopy(_:)):
             guard let session = activePDFSession, let doc = documentStore.loadedPDFDocument(for: session.id) else { return false }
-            return !doc.isLocked && doc.allowsCopying && doc.allowsPrinting
+            return doc.canFlattenForSharing
         case #selector(exportEditableCopy(_:)), #selector(exportCleanCopy(_:)):
             guard let session = activePDFSession, let doc = documentStore.loadedPDFDocument(for: session.id) else { return false }
-            return !doc.isLocked && doc.allowsCopying
+            return doc.canCopyContents
         case #selector(shareDocument(_:)):
             return activePDFSession != nil
         case #selector(printDocument(_:)):
@@ -969,23 +964,19 @@ extension AppDelegate {
         case #selector(exportAllOpenHighlights(_:)):
             guard let windowID else { return false }
             return documentStore.sessions(in: windowID).contains(where: mayHaveHighlights)
-        case #selector(removeHighlightUnderCursorAction(_:)):
-            return activePDFSession != nil
         case #selector(undoLastHighlightAction(_:)):
             guard activeEditableTextResponder() == nil else { return false }
             return controller?.hasUndoableHighlight == true
         case #selector(redoLastHighlightAction(_:)):
             guard activeEditableTextResponder() == nil else { return false }
             return controller?.hasRedoableHighlight == true
-        case #selector(setHighlightColorPink(_:)):
-            menuItem.state = controller?.currentHighlightColor == .pink ? .on : .off
-            return controller != nil
-        case #selector(setHighlightColorYellow(_:)):
-            menuItem.state = controller?.currentHighlightColor == .yellow ? .on : .off
-            return controller != nil
-        case #selector(setHighlightColorGreen(_:)):
-            menuItem.state = controller?.currentHighlightColor == .green ? .on : .off
-            return controller != nil
+        case #selector(selectHighlightColor(_:)):
+            let palette = documentStore.appConfiguration.annotations.highlights
+            let color = palette.colors[menuItem.tag]
+            let title = menuTitle("\(menuItem.tag + 1)  \(color.menuTitle)", for: ShortcutCommand.highlightColors[menuItem.tag])
+            if menuItem.title != title { menuItem.title = title }
+            menuItem.state = menuItem.tag == palette.selectedIndex ? .on : .off
+            return true
         case #selector(findInCurrentDocument(_:)), #selector(findInAllOpenDocuments(_:)):
             return activePDFSession != nil
         case #selector(showRecentFilesPalette(_:)):

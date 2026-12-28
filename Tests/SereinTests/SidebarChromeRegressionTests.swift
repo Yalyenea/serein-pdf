@@ -5,6 +5,23 @@ import XCTest
 
 @MainActor
 final class SidebarChromeRegressionTests: XCTestCase {
+    func testOpeningWindowWithExistingDocumentKeepsManualZoomAfterSidebarLayout() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let session = try store.open(documentAt: TestPDFFixtures.makeSearchablePDF(
+            named: "opening-manual-zoom", pages: ["alpha beta gamma"]
+        ))
+        store.setScaleMode(.manual, scaleFactor: 1.25, for: session.id)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        controller.showWindow(nil)
+        settle(window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        XCTAssertEqual(split.readerViewController.pdfView.scaleFactor, 1.25, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.session(for: session.id)).zoomScale, 1.25, accuracy: 0.001)
+    }
+
     func testWindowControlsStayAlignedAcrossTabAndPaneFocusChanges() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()

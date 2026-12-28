@@ -222,7 +222,7 @@ private final class OpenTabsSwitcherRowView: NSTableCellView {
             activeIndicator.layer?.backgroundColor = (isHighlighted
                 ? NightModeStyle.primaryTextColor.withAlphaComponent(0.75)
                 : NightModeStyle.secondaryTextColor.withAlphaComponent(0.65)).cgColor
-            dirtyIndicator.layer?.backgroundColor = NightModeStyle.highlightColor(
+            dirtyIndicator.layer?.backgroundColor = NightModeStyle.annotationBarColor(
                 for: .pink,
                 appearance: effectiveAppearance
             ).cgColor

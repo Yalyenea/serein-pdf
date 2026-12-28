@@ -4,6 +4,13 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### Highlights and comments
+
+- Click an existing highlight, underline, or strikethrough to change its color, copy the passage, comment, or delete. Dragging from a mark still selects text. Marked links still open on click.
+- Choose from six soft colors, starting with pink. Replace any swatch with a color picker or hex value in Settings → General → Annotations. Restore one color or the entire palette. Changes to favorites keep existing marks intact.
+- Press `1` through `6` with the palette open to recolor a group, or during continuous markup to choose the next color. All windows and panes share the last selection across launches. Translation annotations use the same color.
+- Undo or redo a color change across lines and pages. Preserve distinct custom RGB values, existing comments and supported PDF opacity settings when reopening or flattening a document.
+
 ### PDF editing and page management
 
 - Press `⌘E` to add text, images, handwritten signatures, shapes, arrows, and freehand strokes. Move, resize, restyle, undo, and redo additions across views of the same PDF.
@@ -11,11 +18,16 @@ All notable changes to Serein are captured here. Versions follow semver.
 - In All Pages Overview, select pages to rotate, reorder, delete, extract, or insert. Page changes wait for a manual save. Undoing them back to the saved layout lets annotation auto-save resume.
 - Export an editable copy with `⇧⌘S`, a flattened copy for readers that hide annotations, or a clean copy. When flattening a form, Serein keeps the displayed values on the page and leaves the original fillable.
 - The PDF toolbar appears during editing and page organization by default. Drag its handle to any edge or change visibility and position under Settings → Layout. All windows share these preferences.
+- Keep Chinese text intact in intermediate copies for flattening, merging and page extraction. Respect annotation and form permissions before offering an edit.
+- Keep shared edits available when one tab closes. Discarding a window’s exclusive edits no longer requires reopening its source files.
 
 ### Reader controls
 
 - Updated Find, translation and dictionary cards, annotation and reference previews, tab lists, palettes, and presentation controls to follow the window theme and Liquid Glass preference.
 - Jump to a page in the existing page counter. Reading focus, scrolling speed, floating outline height, and drawing styles now use inline dots on their sliders.
+- Restore navigator thumbnails after page edits, undo, and redo, including changes made in a second window.
+- Keep the saved manual zoom when the first window lays out its sidebars. A click still targets the original mark if the page zoom changes before mouse-up.
+- Skip PDFKit annotation loading on pages without text markup at import. Render merge previews off the main thread and keep compressed image data in undo history.
 
 ### All Pages Overview
 
@@ -25,6 +37,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ### Website
 
+- The [user guide](https://serein.yfff.me/guide.html#annotations) now covers editing, merging, color preferences, page organization, and choosing an export format in English and Chinese.
 - Watch the [17-second split view demo](https://serein.yfff.me/#split-demo) on the homepage or in the guide. See how to split a tab, rearrange panes, and restore the layout after expanding a pane.
 - Homepage and guide previews now use a new image URL whenever the artwork changes.
 

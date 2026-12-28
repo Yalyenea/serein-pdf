@@ -37,14 +37,16 @@ struct PDFPart {
     let title: String
     let url: URL?
     var pages: IndexSet
+    let rewriteText: Bool
 
-    init(document: PDFDocument, title: String, url: URL? = nil, pages: IndexSet? = nil) throws {
-        guard !document.isLocked, document.allowsCopying, document.pageCount > 0 else {
+    init(document: PDFDocument, title: String, url: URL? = nil, pages: IndexSet? = nil, rewriteText: Bool = false) throws {
+        guard document.canExtractPages, document.pageCount > 0 else {
             throw PDFToolError.restricted(title)
         }
         self.document = document
         self.title = title
         self.url = url
+        self.rewriteText = rewriteText
         self.pages = pages ?? IndexSet(integersIn: 0..<document.pageCount)
         guard !self.pages.isEmpty, self.pages.last! < document.pageCount else { throw PDFToolError.emptySelection }
     }
@@ -167,9 +169,11 @@ enum PDFPageAssembly {
         guard !part.pages.isEmpty, part.pages.last! < part.document.pageCount else { throw PDFToolError.staleDocument }
         // PDFPage.copy() alone can share PDFKit's mutable annotation collection.
         // Detach before removing or relinking anything, even on a failed export.
-        guard let detached = PDFDocument(data: try data(for: part.document)) else { throw PDFToolError.exportFailed }
+        let detached = try snapshot(of: part.document, rewriteText: part.rewriteText).document
         let copied = try part.pages.map { index -> PDFPage in
-            guard let page = detached.page(at: index)?.copy() as? PDFPage else { throw PDFToolError.exportFailed }
+            guard let source = detached.page(at: index) else { throw PDFToolError.exportFailed }
+            PDFMarkupReader.restoreOpacity(on: source, annotations: source.annotations)
+            guard let page = source.copy() as? PDFPage else { throw PDFToolError.exportFailed }
             return page
         }
         let pagesByIndex = Dictionary(uniqueKeysWithValues: zip(part.pages, copied))
@@ -219,15 +223,20 @@ enum PDFPageAssembly {
     }
 
     static func data(for document: PDFDocument, rewriteText: Bool = false) throws -> Data {
+        try snapshot(of: document, rewriteText: rewriteText).data
+    }
+
+    // Callers that need a detached document can reuse the validated copy.
+    static func snapshot(of document: PDFDocument, rewriteText: Bool) throws -> (data: Data, document: PDFDocument) {
         guard let data = document.dataRepresentation(), let check = PDFDocument(data: data),
               check.pageCount == document.pageCount, check.pageCount > 0 else { throw PDFToolError.exportFailed }
-        guard rewriteText, !document.hasFormFields else { return data }
+        guard rewriteText, !document.hasFormFields else { return (data, check) }
         // PDFKit's incremental writer can omit /Length on embedded CJK font
         // streams. A page-tree change requests a full write on the snapshot,
         // without touching any page, destination or viewport of the live PDF.
         check.insert(PDFPage(), at: check.pageCount)
         check.removePage(at: check.pageCount - 1)
-        return try self.data(for: check)
+        return try snapshot(of: check, rewriteText: false)
     }
 }
 
@@ -246,8 +255,8 @@ extension DocumentStore {
         let document: PDFDocument?
         if let session {
             let current = try pdfDocument(for: session.id)
-            guard current.allowsCopying else { throw PDFToolError.restricted(session.title) }
-            document = PDFDocument(data: try PDFPageAssembly.data(for: current))
+            guard current.canExtractPages else { throw PDFToolError.restricted(session.title) }
+            document = try PDFPageAssembly.snapshot(of: current, rewriteText: session.needsFullTextWrite).document
         } else {
             document = PDFDocument(url: normalized)
         }

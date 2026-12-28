@@ -48,6 +48,7 @@ final class SelectionTranslation {
     private let sessionID: UUID
     private let document: PDFDocument
     private let selection: PDFSelection
+    var canAnnotate: Bool { document.canAddAnnotations }
 
     init(selection: PDFSelection, sessionID: UUID, documentStore: DocumentStore) throws {
         guard let sourceID = documentStore.sharedDocumentSessionID(for: sessionID),
@@ -140,18 +141,20 @@ final class SelectionTranslation {
     }
 
     @discardableResult
-    func addAnnotation() throws -> String {
+    func addAnnotation(appearance: NSAppearance? = nil) throws -> String {
         if let addedGroupID { return addedGroupID }
         guard case let .translated(text) = state else { throw SelectionTranslationError.missingTranslation }
-        guard documentStore.session(for: sessionID) != nil,
+        guard let session = documentStore.session(for: sessionID),
               documentStore.loadedPDFDocument(for: sessionID) === document,
               selection.pages.allSatisfy({ $0.document === document }) else {
             throw SelectionTranslationError.sourceDocumentChanged
         }
+        guard canAnnotate else { throw PDFToolError.restricted(session.title) }
 
         let records = HighlightService.applyHighlight(
             to: selection,
-            color: NightModeStyle.highlightColor(for: .pink)
+            color: NightModeStyle.highlightColor(for: documentStore.appConfiguration.annotations.highlights.current,
+                                                  appearance: appearance)
         )
         guard let groupID = records.first?.annotation.userName else {
             throw SelectionTranslationError.unableToAnnotate

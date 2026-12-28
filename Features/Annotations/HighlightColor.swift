@@ -1,77 +1,101 @@
 import AppKit
 
 enum HighlightPalette: CaseIterable, Sendable {
-    case normal
-    case rosePineDawn
-    case rosePineMoon
+    case normal, rosePineDawn, rosePineMoon
 
     func color(for color: HighlightColor) -> NSColor {
-        switch (self, color) {
-        case (.normal, .pink):
-            NSColor(srgbRed: 241.0 / 255.0, green: 171.0 / 255.0, blue: 192.0 / 255.0, alpha: 0.70)
-        case (.normal, .yellow):
-            NSColor(srgbRed: 239.0 / 255.0, green: 213.0 / 255.0, blue: 110.0 / 255.0, alpha: 0.63)
-        case (.normal, .green):
-            NSColor(srgbRed: 169.0 / 255.0, green: 217.0 / 255.0, blue: 180.0 / 255.0, alpha: 0.66)
-        case (.rosePineDawn, .pink):
-            NSColor(srgbRed: 233.0 / 255.0, green: 168.0 / 255.0, blue: 186.0 / 255.0, alpha: 0.68)
-        case (.rosePineDawn, .yellow):
-            NSColor(srgbRed: 228.0 / 255.0, green: 201.0 / 255.0, blue: 103.0 / 255.0, alpha: 0.62)
-        case (.rosePineDawn, .green):
-            NSColor(srgbRed: 159.0 / 255.0, green: 204.0 / 255.0, blue: 167.0 / 255.0, alpha: 0.64)
-        case (.rosePineMoon, .pink):
-            NSColor(srgbRed: 232.0 / 255.0, green: 140.0 / 255.0, blue: 171.0 / 255.0, alpha: 0.48)
-        case (.rosePineMoon, .yellow):
-            NSColor(srgbRed: 232.0 / 255.0, green: 196.0 / 255.0, blue: 110.0 / 255.0, alpha: 0.42)
-        case (.rosePineMoon, .green):
-            NSColor(srgbRed: 143.0 / 255.0, green: 207.0 / 255.0, blue: 167.0 / 255.0, alpha: 0.44)
+        let values = color.shades
+        let hex: UInt32 = switch self {
+        case .normal: values.normal
+        case .rosePineDawn: values.dawn
+        case .rosePineMoon: values.moon
         }
+        let rgb = ThemeRGBComponents(hex: hex)
+        return NSColor(srgbRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: HighlightColor.opacity)
     }
 }
 
-enum HighlightColor: String, CaseIterable, Codable, Sendable {
-    case pink
-    case yellow
-    case green
+enum HighlightColor: RawRepresentable, Equatable, Sendable {
+    case pink, yellow, green, blue, purple, orange
+    case custom(ThemeHexColor)
 
+    static let opacity: CGFloat = 0.44
+    static let presets: [HighlightColor] = [.pink, .yellow, .green, .blue, .purple, .orange]
     static let `default`: HighlightColor = .pink
 
-    var nsColor: NSColor {
-        nsColor(in: .normal)
+    fileprivate var shades: (normal: UInt32, dawn: UInt32, moon: UInt32) {
+        switch self {
+        case .pink: (0xF29BB6, 0xE891A8, 0xF080AA)
+        case .yellow: (0xF7CF59, 0xEEC350, 0xF1C056)
+        case .green: (0x77CFA6, 0x6BBF9D, 0x69D4A8)
+        case .blue: (0x82B8F2, 0x79A9E3, 0x7DBCF7)
+        case .purple: (0xB49AF2, 0xAA91E2, 0xBB9CF9)
+        case .orange: (0xF69E62, 0xE69457, 0xFFA468)
+        case .custom(let hex): (hex.value, hex.value, hex.value)
+        }
     }
 
-    func nsColor(in palette: HighlightPalette) -> NSColor {
-        palette.color(for: self)
+    var rawValue: String {
+        switch self {
+        case .pink: "pink"
+        case .yellow: "yellow"
+        case .green: "green"
+        case .blue: "blue"
+        case .purple: "purple"
+        case .orange: "orange"
+        case .custom(let value): value.hexString
+        }
     }
+
+    init?(rawValue: String) {
+        if let preset = Self.presets.first(where: { $0.rawValue == rawValue }) {
+            self = preset
+        } else if let value = ThemeHexColor(hex: rawValue) {
+            self = .custom(value)
+        } else {
+            return nil
+        }
+    }
+
+    var nsColor: NSColor { nsColor(in: .normal) }
+
+    func nsColor(in palette: HighlightPalette) -> NSColor { palette.color(for: self) }
 
     var menuTitle: String {
         switch self {
-        case .pink:
-            L10n.text("Pink", "粉色")
-        case .yellow:
-            L10n.text("Yellow", "黄色")
-        case .green:
-            L10n.text("Green", "绿色")
+        case .pink: L10n.text("Pink", "浅粉")
+        case .yellow: L10n.text("Yellow", "鹅黄")
+        case .green: L10n.text("Green", "薄荷绿")
+        case .blue: L10n.text("Blue", "晴蓝")
+        case .purple: L10n.text("Purple", "藤紫")
+        case .orange: L10n.text("Orange", "杏橙")
+        case .custom(let value): value.hexString.uppercased()
         }
     }
 
-    static func closest(to color: NSColor?) -> HighlightColor {
-        guard let color else { return .default }
-        let srgb = color.usingColorSpace(.sRGB) ?? color
-
-        func distanceSquared(to candidate: HighlightColor) -> CGFloat {
-            HighlightPalette.allCases.map { palette in
-                let candidateColor = candidate.nsColor(in: palette)
-                let target = candidateColor.usingColorSpace(.sRGB) ?? candidateColor
-                // Weighted sRGB distance (approx. perceptual); alpha still participates.
-                let red = srgb.redComponent - target.redComponent
-                let green = srgb.greenComponent - target.greenComponent
-                let blue = srgb.blueComponent - target.blueComponent
-                let alpha = srgb.alphaComponent - target.alphaComponent
-                return 2 * red * red + 4 * green * green + 3 * blue * blue + alpha * alpha
-            }.min() ?? .greatestFiniteMagnitude
+    // PDFKit reopens /C separately from the opacity in the appearance stream.
+    // Classify by exact sRGB bytes so nearby custom inks remain distinct.
+    private static let namedInks: [UInt32: HighlightColor] = {
+        var result: [UInt32: HighlightColor] = [:]
+        for color in presets {
+            let shades = color.shades
+            for value in [shades.normal, shades.dawn, shades.moon] { result[value] = color }
         }
+        return result
+    }()
 
-        return Self.allCases.min(by: { distanceSquared(to: $0) < distanceSquared(to: $1) }) ?? .default
+    init(pdfColor color: NSColor) {
+        guard let hex = ThemeHexColor(color: color) else { self = .default; return }
+        self = Self.namedInks[hex.value] ?? .custom(hex)
+    }
+}
+
+struct HighlightPreferences: Equatable, Sendable {
+    var colors = HighlightColor.presets
+    var selectedIndex = 0
+    var current: HighlightColor { colors[selectedIndex] }
+
+    func index(of color: HighlightColor) -> Int? {
+        current == color ? selectedIndex : colors.firstIndex(of: color)
     }
 }

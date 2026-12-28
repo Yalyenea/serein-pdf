@@ -71,15 +71,7 @@ final class PDFMarkupInspector: NSViewController {
             button.identifier = .init("pdfColor\(i)")
             button.tag = i
             button.imagePosition = .imageOnly
-            button.image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
-                let disk = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
-                color.setFill()
-                disk.fill()
-                NSColor.gray.withAlphaComponent(0.4).setStroke()
-                disk.lineWidth = 0.6
-                disk.stroke()
-                return true
-            }
+            button.image = .colorDot(color, size: 20)
             button.frame = CGRect(x: 11 + i * 31, y: 12, width: 26, height: 26)
             button.target = self
             button.action = #selector(chooseColor(_:))
@@ -95,18 +87,15 @@ final class PDFMarkupInspector: NSViewController {
         custom.target = self
         custom.action = #selector(chooseColor(_:))
         custom.isContinuous = false
+        custom.supportsAlpha = false
         custom.toolTip = L10n.text("Custom Color", "自定义颜色")
         view.addSubview(custom)
         syncControls()
     }
 
     func refresh(usesGlass: Bool) {
+        SettingsChrome.applyPopover(to: view, usesGlass: usesGlass)
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            let background = NightModeStyle.readerBackdropColor
-            let dark = ThemeHexColor(color: background)!.components.luminance <= 0.179
-            let matches = dark == (view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
-            view.layer?.backgroundColor = background.withAlphaComponent(usesGlass && matches ? 0.32 : 1).cgColor
-            SettingsChrome.apply(to: view)
             for button in swatches { button.layer?.borderColor = NightModeStyle.primaryTextColor.cgColor }
         }
     }

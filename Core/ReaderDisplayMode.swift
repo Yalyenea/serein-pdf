@@ -134,6 +134,9 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case highlightColorPink = "highlight_color_pink"
     case highlightColorYellow = "highlight_color_yellow"
     case highlightColorGreen = "highlight_color_green"
+    case highlightColorBlue = "highlight_color_blue"
+    case highlightColorPurple = "highlight_color_purple"
+    case highlightColorOrange = "highlight_color_orange"
     case toggleLeftSidebar = "toggle_left_sidebar"
     case toggleRightSidebar = "toggle_right_sidebar"
     case useSidebarTabs = "use_sidebar_tabs"
@@ -278,12 +281,9 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             L10n.text("Send Current PDF to Codex", "发送当前 PDF 到 Codex")
         case .removeHighlight:
             L10n.text("Remove Annotation", "删除批注")
-        case .highlightColorPink:
-            L10n.text("Highlight Color: \(HighlightColor.pink.menuTitle)", "高亮颜色：\(HighlightColor.pink.menuTitle)")
-        case .highlightColorYellow:
-            L10n.text("Highlight Color: \(HighlightColor.yellow.menuTitle)", "高亮颜色：\(HighlightColor.yellow.menuTitle)")
-        case .highlightColorGreen:
-            L10n.text("Highlight Color: \(HighlightColor.green.menuTitle)", "高亮颜色：\(HighlightColor.green.menuTitle)")
+        case .highlightColorPink, .highlightColorYellow, .highlightColorGreen,
+             .highlightColorBlue, .highlightColorPurple, .highlightColorOrange:
+            L10n.text("Highlight color \(highlightSlot)", "高亮颜色 \(highlightSlot)")
         case .toggleLeftSidebar:
             L10n.text("Toggle Document Sidebar", "切换文档侧栏")
         case .toggleRightSidebar:
@@ -424,6 +424,13 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         }
     }
 
+    private var highlightSlot: Int { Self.highlightColors.firstIndex(of: self)! + 1 }
+
+    static let highlightColors: [ShortcutCommand] = [
+        .highlightColorPink, .highlightColorYellow, .highlightColorGreen,
+        .highlightColorBlue, .highlightColorPurple, .highlightColorOrange,
+    ]
+
     var annotationMarkupType: AnnotationMarkupType? {
         switch self {
         case .highlightSelection: .highlight
@@ -468,6 +475,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
              .drawPDFInk, .highlightSelection, .underlineSelection, .strikethroughSelection,
              .addComment, .translateSelection, .exitHighlightMode, .saveAnnotations, .removeHighlight,
              .highlightColorPink, .highlightColorYellow, .highlightColorGreen,
+             .highlightColorBlue, .highlightColorPurple, .highlightColorOrange,
              .undoLastHighlight, .redoLastHighlight, .copyHighlightsMarkdown:
             .annotations
         case .toggleNightMode, .toggleReadingFocus, .adjustReadingFocus,

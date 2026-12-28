@@ -8,7 +8,7 @@ extension DocumentStore {
         guard let index = sessions.firstIndex(where: { $0.id == owner }) else {
             throw DocumentStoreError.missingSession(sessionID)
         }
-        guard document.allowsDocumentAssembly, !document.isLocked else {
+        guard document.canAssemblePages else {
             throw PDFToolError.restricted(sessions[index].title)
         }
         guard let change = try PDFPageEdit(action, in: document, after: sessions[index].edits.pageRevision) else { return nil }
@@ -69,7 +69,7 @@ extension DocumentStore {
         guard let index = sessions.firstIndex(where: { $0.id == owner }),
               let document = loadedPDFDocument(for: owner), page.document === document,
               before == nil || page.annotations.contains(where: { $0 === before }) else { throw PDFToolError.staleDocument }
-        guard document.allowsCommenting, !document.isLocked else {
+        guard document.canAddAnnotations else {
             throw PDFToolError.restricted(sessions[index].title)
         }
         recordHighlightUndo(change, for: owner)

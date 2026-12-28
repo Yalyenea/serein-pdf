@@ -2,20 +2,31 @@ import AppKit
 
 /// The material sits behind the controls so changing it never replaces a field editor.
 class GlassSurfaceView: NSView {
-    private var material: NSView?
+    private let background = GlassBackground()
 
     func applyGlass(_ enabled: Bool, radius: CGFloat) {
-        wantsLayer = true
+        background.apply(to: self, enabled: enabled, radius: radius)
+    }
+}
+
+@MainActor
+final class GlassBackground {
+    private var material: NSView?
+
+    func apply(to host: NSView, enabled: Bool, radius: CGFloat,
+               fill: CGFloat = 0.96, stroke: CGFloat = 0.14, identifier: String? = nil) {
+        host.wantsLayer = true
         if #available(macOS 26, *), enabled {
             let glass: NSGlassEffectView
             if let existing = material as? NSGlassEffectView {
                 glass = existing
             } else {
-                glass = NSGlassEffectView(frame: bounds)
+                glass = NSGlassEffectView(frame: host.bounds)
+                glass.identifier = identifier.map { NSUserInterfaceItemIdentifier($0) }
                 glass.autoresizingMask = [.width, .height]
                 glass.style = .regular
                 glass.setAccessibilityElement(false)
-                addSubview(glass, positioned: .below, relativeTo: nil)
+                host.addSubview(glass, positioned: .below, relativeTo: nil)
                 material = glass
             }
             glass.cornerRadius = radius
@@ -24,14 +35,14 @@ class GlassSurfaceView: NSView {
             material?.removeFromSuperview()
             material = nil
         }
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.cornerCurve = .continuous
-            layer?.cornerRadius = radius
-            layer?.masksToBounds = material == nil
-            layer?.backgroundColor = material == nil
-                ? NightModeStyle.readerBackdropColor.withAlphaComponent(0.96).cgColor : nil
-            layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.14).cgColor
-            layer?.borderWidth = material == nil ? 0.5 : 0
+        host.effectiveAppearance.performAsCurrentDrawingAppearance {
+            host.layer?.cornerCurve = .continuous
+            host.layer?.cornerRadius = radius
+            host.layer?.masksToBounds = material == nil
+            host.layer?.backgroundColor = material == nil
+                ? NightModeStyle.readerBackdropColor.withAlphaComponent(fill).cgColor : nil
+            host.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(stroke).cgColor
+            host.layer?.borderWidth = material == nil ? 0.5 : 0
         }
     }
 }

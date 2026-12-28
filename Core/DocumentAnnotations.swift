@@ -11,6 +11,7 @@ struct DocumentHighlightGroup {
     let comment: String
     let primarySelection: PDFSelection?
     let records: [HighlightAnnotationRecord]
+    var document: PDFDocument? { records.first?.annotation.page?.document }
 
     init(groupID: String, pageIndex: Int, snippet: String, color: HighlightColor, createdAt: Date?,
          comment: String, primarySelection: PDFSelection?, records: [HighlightAnnotationRecord]) {

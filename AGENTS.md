@@ -9,6 +9,7 @@ Swift + AppKit + PDFKit 原生 macOS 阅读器。先读 [PROJECT.md](PROJECT.md)
 - 按控件实际外观解析共享主题色。所有预设、明暗和自定义背景实时生效，检查文字、图标、边框、背景及编辑中的输入框。
 - 使用 justfile。核心状态和持久化变更加测试，日常只跑 `swift test --filter …`。优先用 `~/Downloads` 的真实 PDF。
 - 后台测试，UI 改完主动在工作区 4 提供开发版预览。按 [serein-aerospace](.agents/skills/serein-aerospace/SKILL.md) 操作。
+- 每次交付都用 HTML 逐项呈现本轮所有改动，并在回复中附上可直接打开的文件链接。界面改动展示实际运行截图或交互预览，逻辑、性能、配置和文档改动展示前后差异与验证结果。预览放在项目的 `.tmp/` 下，有图形环境时主动打开。
 - 指定应用打开 PDF 用 `open -a <app> <pdf>`，不用 `open -n`。未经要求不用 computer-use。
 - 临时文件放 `.tmp/`。仅按要求提交，提交前同步相关文档、变更日志和配置默认值。运行配置在 `~/Library/Application Support/Serein/config.toml`。
 

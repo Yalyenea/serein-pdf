@@ -120,9 +120,10 @@ final class PDFPageOrganizer: NSObject {
         case .done: return true
         case .undo: return reader.hasUndoableHighlight
         case .redo: return reader.hasRedoableHighlight
-        case .extract: return !selection.isEmpty && document.allowsCopying
-        case .delete: return !selection.isEmpty && selection.count < document.pageCount && document.allowsDocumentAssembly
-        default: return !selection.isEmpty && document.allowsDocumentAssembly
+        case .extract: return !selection.isEmpty && document.canExtractPages
+        case .rotateLeft, .rotateRight: return !selection.isEmpty && document.canAssemblePages
+        case .delete: return !selection.isEmpty && selection.count < document.pageCount && document.canReorderPages
+        case .insertBlank, .insertPDF: return !selection.isEmpty && document.canReorderPages
         }
     }
 
@@ -169,6 +170,7 @@ final class PDFPageOrganizer: NSObject {
               document === reader.documentStore.loadedPDFDocument(for: sessionID)
         else { return false }
         if action.changesPageTree, document.hasFormFields {
+            guard document.canReorderPages else { return false }
             return arrangeFormCopy(document, applying: action)
         }
         do {
@@ -241,7 +243,7 @@ final class PDFPageOrganizer: NSObject {
               let document = reader.pdfView.document, document === reader.documentStore.loadedPDFDocument(for: sessionID)
         else { throw PDFToolError.staleDocument }
         try reader.documentStore.checkPDFOutput(url)
-        let part = try PDFPart(document: document, title: source.title, pages: selection)
+        let part = try PDFPart(document: document, title: source.title, pages: selection, rewriteText: source.needsFullTextWrite)
         let result = try PDFPageAssembly.compose([flattenForm ? part.flatteningForm() : part])
         try PDFPageAssembly.data(for: result).write(to: url, options: .atomic)
     }

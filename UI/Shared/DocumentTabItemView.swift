@@ -537,9 +537,10 @@ final class DocumentTabItemView: NSView {
             layer?.borderColor = NSColor.clear.cgColor
             layer?.borderWidth = 0
             selectionIndicator.layer?.backgroundColor = NightModeStyle.secondaryTextColor.withAlphaComponent(TabChrome.ruleOpacity).cgColor
-            dirtyIndicator.layer?.backgroundColor = HighlightColor.pink.nsColor.cgColor
+            let indicator = NightModeStyle.annotationBarColor(for: .pink, appearance: effectiveAppearance)
+            dirtyIndicator.layer?.backgroundColor = indicator.cgColor
             groupIndicator.layer?.backgroundColor = isContinuousReadingLeader
-                ? HighlightColor.pink.nsColor.cgColor
+                ? indicator.cgColor
                 : SplitViewController.chromeStrokeColor.withAlphaComponent(0.75).cgColor
             titleLabel.textColor = isSelected || isTabSelected || titleLabel.isEditable
                 ? NightModeStyle.primaryTextColor

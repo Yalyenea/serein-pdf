@@ -798,6 +798,14 @@ html[lang="zh"] [data-lang-content="en"] {
   letter-spacing: -0.025em;
 }
 .guide-section .film-frame { margin-top: 18px; }
+.guide-highlight {
+  display: block;
+  width: min(100%, 365px);
+  height: auto;
+  margin: 16px 0 20px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
 .guide-section h3 {
   margin-top: 24px;
   margin-bottom: 8px;
@@ -880,6 +888,14 @@ html[lang="zh"] [data-lang-content="en"] {
   white-space: nowrap;
   color: var(--ink);
   font-weight: 500;
+}
+
+.guide-copies td:first-child,
+.guide-copies td:nth-child(2) { white-space: normal; width: 24%; }
+.guide-copies td:last-child { width: 52%; }
+@media (max-width: 570px) {
+  .guide-copies { font-size: 12.5px; overflow-wrap: anywhere; }
+  .guide-copies th, .guide-copies td { padding-right: 8px; }
 }
 
 /* Pure literary margin note (no card box) */

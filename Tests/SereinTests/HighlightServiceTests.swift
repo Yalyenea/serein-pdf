@@ -41,9 +41,9 @@ final class HighlightServiceTests: XCTestCase {
 
     func testClosestHighlightColorRecognizesThemePalettes() {
         for palette in HighlightPalette.allCases {
-            XCTAssertEqual(HighlightColor.closest(to: HighlightColor.pink.nsColor(in: palette)), .pink)
-            XCTAssertEqual(HighlightColor.closest(to: HighlightColor.yellow.nsColor(in: palette)), .yellow)
-            XCTAssertEqual(HighlightColor.closest(to: HighlightColor.green.nsColor(in: palette)), .green)
+            for color in HighlightColor.presets {
+                XCTAssertEqual(HighlightColor(pdfColor: color.nsColor(in: palette)), color)
+            }
         }
     }
 
@@ -149,7 +149,7 @@ final class HighlightServiceTests: XCTestCase {
         let records = HighlightService.applyHighlight(to: selection, color: HighlightColor.pink.nsColor)
         XCTAssertFalse(records.isEmpty)
         XCTAssertTrue(HighlightService.updateColor(HighlightColor.yellow.nsColor, for: records))
-        XCTAssertEqual(HighlightColor.closest(to: records[0].annotation.color), .yellow)
+        XCTAssertEqual(HighlightColor(pdfColor: records[0].annotation.color), .yellow)
         XCTAssertFalse(HighlightService.updateColor(HighlightColor.yellow.nsColor, for: records))
     }
 
@@ -284,7 +284,7 @@ final class HighlightServiceTests: XCTestCase {
         external.userName = "External author"
         external.contents = "Same"
 
-        HighlightService.consolidateComments(in: document)
+        HighlightService.prepareAnnotations(in: document)
 
         XCTAssertEqual(page.annotations.compactMap(\.contents), ["Same", "Distinct", "Same"])
         XCTAssertEqual(HighlightService.buildHighlightGroups(in: document).count, 2)

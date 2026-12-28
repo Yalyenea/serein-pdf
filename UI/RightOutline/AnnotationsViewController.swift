@@ -223,7 +223,7 @@ final class AnnotationHighlightCellView: NSTableCellView {
 
     func refreshChromeColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            colorBarView.color = NightModeStyle.highlightColor(for: highlightColor, appearance: effectiveAppearance)
+            colorBarView.color = NightModeStyle.annotationBarColor(for: highlightColor, appearance: effectiveAppearance)
             snippetLabel.textColor = NightModeStyle.primaryTextColor
             commentLabel.textColor = NightModeStyle.secondaryTextColor
             commentTextView.textColor = NightModeStyle.primaryTextColor
@@ -762,7 +762,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
     }
 
     private func deleteSelectedGroup() {
-        guard let group = selectedGroup() else { return }
+        guard let group = selectedGroup(), group.document?.canAddAnnotations == true else { return }
         if editingGroupID == group.groupID {
             if let editingKey { commentDrafts[editingKey] = nil }
             editingKey = nil
@@ -771,44 +771,40 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
     }
 
     private func copySelectedSnippet() {
-        guard let group = selectedGroup(), group.snippet.isEmpty == false else { return }
+        guard let group = selectedGroup(), group.snippet.isEmpty == false,
+              group.document?.canCopyContents == true else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(group.snippet, forType: .string)
     }
 
     private func makeContextMenu() -> NSMenu? {
-        guard let group = selectedGroup() else { return nil }
+        guard let group = selectedGroup(), let document = group.document,
+              !document.isLocked else { return nil }
         let menu = NSMenu(title: L10n.text("Annotation", "批注"))
         menu.autoenablesItems = false
 
         let editItem = NSMenuItem(title: L10n.text("Edit Comment", "编辑批注"), action: #selector(contextEditComment(_:)), keyEquivalent: "")
         editItem.target = self
+        editItem.isEnabled = document.canAddAnnotations
         menu.addItem(editItem)
 
         let copyItem = NSMenuItem(title: L10n.text("Copy Snippet", "复制摘录"), action: #selector(contextCopySnippet(_:)), keyEquivalent: "")
         copyItem.target = self
+        copyItem.isEnabled = document.canCopyContents && !group.snippet.isEmpty
         menu.addItem(copyItem)
 
-        let colorMenu = NSMenu(title: L10n.text("Color", "颜色"))
-        for color in HighlightColor.allCases {
-            let item = NSMenuItem(
-                title: color.menuTitle,
-                action: #selector(contextChangeColor(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = color.rawValue
-            item.state = color == group.color ? .on : .off
-            colorMenu.addItem(item)
-        }
-        let colorItem = NSMenuItem(title: L10n.text("Color", "颜色"), action: nil, keyEquivalent: "")
-        colorItem.submenu = colorMenu
+        let colorItem = documentStore.appConfiguration.annotations.highlights.menuItem(
+            for: group.color, appearance: view.effectiveAppearance, target: self,
+            action: #selector(contextChangeColor(_:)), context: group.groupID
+        )
+        colorItem.isEnabled = document.canAddAnnotations
         menu.addItem(colorItem)
 
         menu.addItem(.separator())
 
         let deleteItem = NSMenuItem(title: L10n.text("Delete", "删除"), action: #selector(contextDelete(_:)), keyEquivalent: "")
         deleteItem.target = self
+        deleteItem.isEnabled = document.canAddAnnotations
         menu.addItem(deleteItem)
 
         return menu
@@ -826,9 +822,10 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
 
     @objc
     private func contextChangeColor(_ sender: NSMenuItem) {
-        guard let group = selectedGroup(),
-              let raw = sender.representedObject as? String,
-              let color = HighlightColor(rawValue: raw) else { return }
+        guard let group = selectedGroup(), group.document?.canAddAnnotations == true,
+              sender.representedObject as? String == group.groupID else { return }
+        let color = documentStore.appConfiguration.annotations.highlights.colors[sender.tag]
+        documentStore.selectHighlightColor(at: sender.tag)
         onChangeHighlightColor?(group, color)
     }
 
@@ -838,7 +835,7 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
     }
 
     private func beginEditing(groupID: String) {
-        guard let group = group(for: groupID),
+        guard let group = group(for: groupID), group.document?.canAddAnnotations == true,
               let readingSessionID = documentStore.activeSessionID(in: windowID) else { return }
         let sessionID = documentStore.documentSessionID(for: readingSessionID)
         let key = EditKey(sessionID: sessionID, groupID: groupID)

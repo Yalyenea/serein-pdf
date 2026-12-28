@@ -3,7 +3,7 @@
 Static HTML, CSS, and JavaScript, with English/Chinese copy and light/dark themes.
 
 - `index.html`: features, screenshots, a 34-second [intro](https://serein.yfff.me/#film) and a 17-second [split view demo](https://serein.yfff.me/#split-demo), installation questions, and download.
-- `guide.html`: bilingual user guide. Keep the Chinese instructions in sync with `docs/guide.md`.
+- `guide.html`: bilingual user guide. Keep the Chinese instructions in sync with `docs/guide.md`. The six-color example uses the 2× native captures `assets/serein-highlight.webp` and `assets/serein-highlight-dark.webp`.
 - `assets/`: styles, language and theme controls, fonts, screenshots, and 1200 × 630 share images.
 
 ## Video

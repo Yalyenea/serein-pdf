@@ -5,7 +5,7 @@ extension ReaderViewController {
     var canEditPDF: Bool {
         guard let session = targetSession(), session.id == displayedSessionID, !session.isBlank,
               !presentationOverlay.isPresentationEnabled, let document = pdfView.document else { return false }
-        return !document.isLocked && document.allowsCommenting && document.pageCount > 0
+        return document.canAddAnnotations && document.pageCount > 0
     }
 
     func editPDF(with tool: PDFMarkupTool? = nil) {

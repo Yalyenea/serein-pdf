@@ -45,11 +45,14 @@ final class SelectionTranslationTests: XCTestCase {
         let existingID = try XCTUnwrap(existingRecords.first?.annotation.userName)
         fixture.translation.complete(fixture.translation.request, with: .success("系统译文"))
 
+        fixture.store.selectHighlightColor(at: 3)
         let addedID = try fixture.translation.addAnnotation()
         XCTAssertEqual(try fixture.translation.addAnnotation(), addedID)
         let groups = fixture.store.annotationGroups(for: fixture.session.id)
         XCTAssertEqual(groups.count, 2)
         XCTAssertEqual(groups.first(where: { $0.groupID == existingID })?.comment, "Existing note")
+        XCTAssertEqual(groups.first(where: { $0.groupID == existingID })?.color, .pink)
+        XCTAssertEqual(groups.first(where: { $0.groupID == addedID })?.color, .blue)
         XCTAssertEqual(groups.first(where: { $0.groupID == addedID })?.comment, "系统译文")
         XCTAssertEqual(fixture.store.session(for: fixture.session.id)?.undoStack.count, 2)
 

@@ -63,6 +63,8 @@ extension AppDelegate {
                 guard let item = configuredMenuItem(for: command, in: mainMenu),
                       validateMenuItem(item) else { return nil }
                 let title = switch command {
+                case _ where ShortcutCommand.highlightColors.contains(command):
+                    L10n.text("Highlight color ", "高亮颜色 ") + item.title
                 case .closeCurrentTab, .sendContextToCodex, .mergePDFs, .editPDF:
                     item.title
                 default:

@@ -38,6 +38,8 @@ final class ReaderAnnotationInteractionController: NSObject {
     private var focusHideWorkItem: DispatchWorkItem?
     private var commentEditorPanel: AnnotationCommentPanel?
     private var presentedGroup: DocumentHighlightGroup?
+    private weak var markedLine: PDFAnnotation?
+    private(set) var colorTools: HighlightToolsView?
 
     init(documentStore: DocumentStore, pdfView: ReaderPDFView) {
         self.documentStore = documentStore
@@ -61,17 +63,19 @@ final class ReaderAnnotationInteractionController: NSObject {
                 self.commentEditorPanel?.updateAnchor(self.commentAnchorRect(for: group))
             }
             self.refreshCommentIcons()
+            self.positionColorTools()
         }
     }
 
     func refreshThemeAppearance() {
         commentEditorPanel?.editor.cardView.usesGlass = documentStore.appConfiguration.layout.usesGlass
         commentEditorPanel?.refreshThemeAppearance()
+        refreshColorTools()
         scheduleOverlayRefresh()
     }
 
     func handlePointerMoved(_ event: NSEvent?) {
-        guard commentEditorPanel?.editor.isEditing != true else { return }
+        guard colorTools == nil, commentEditorPanel?.editor.isEditing != true else { return }
         guard let event, let hit = annotationHit(at: event.locationInWindow) else {
             if let hoveredGroup {
                 lastHoveredGroup = hoveredGroup
@@ -123,11 +127,13 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     func makeContextMenu(for event: NSEvent) -> NSMenu? {
+        dismissColorTools()
         guard let session = activeSession(), !session.isBlank, let document = pdfView.document else { return nil }
         onFocusRequested?()
         let point = pdfView.convert(event.locationInWindow, from: nil)
         let page = pdfView.page(for: point, nearest: false)
         let pagePoint = page.map { pdfView.convert(point, to: $0) }
+        let link = page.flatMap { page in pagePoint.flatMap { linkAnnotation(on: page, at: $0) } }
         let hit = annotationHit(at: event.locationInWindow)
         var context = MenuContext(sessionID: session.id, document: document, page: page, group: hit?.group)
         let menu = NSMenu(title: L10n.text("Reader", "阅读器"))
@@ -139,40 +145,29 @@ final class ReaderAnnotationInteractionController: NSObject {
         var showsCodex = false
 
         if let group = hit?.group {
-            if document.allowsCopying {
+            if document.canCopyContents {
                 menu.addItem(contextMenuItem(title: L10n.text("Copy Snippet", "复制摘录"),
                     action: #selector(copyContext(_:)), payload: context))
             }
-            if document.allowsCommenting {
+            if document.canAddAnnotations {
                 menu.addItem(contextMenuItem(title: L10n.text("Edit Comment", "编辑批注"), command: .addComment,
                     action: #selector(editContextComment(_:)), payload: context))
-                let colors = NSMenu(title: L10n.text("Color", "颜色"))
-                colors.autoenablesItems = false
-                for color in HighlightColor.allCases {
-                    let item = contextMenuItem(title: color.menuTitle, action: #selector(changeContextColor(_:)),
-                                               payload: (context, color))
-                    item.state = color == group.color ? .on : .off
-                    colors.addItem(item)
-                }
-                let item = NSMenuItem(title: colors.title, action: nil, keyEquivalent: "")
-                item.submenu = colors
-                menu.addItem(item)
+                menu.addItem(documentStore.appConfiguration.annotations.highlights.menuItem(
+                    for: group.color, appearance: pdfView.effectiveAppearance, target: self,
+                    action: #selector(changeContextColor(_:)), context: context
+                ))
                 menu.addItem(.separator())
                 menu.addItem(contextMenuItem(title: L10n.text("Delete Annotation", "删除批注"), command: .removeHighlight,
                     action: #selector(removeContextHighlight(_:)), payload: context))
             }
-        } else if let page, let pagePoint, let link = page.annotations.last(where: {
-            $0.type == "Link" && $0.bounds.contains(pagePoint)
-        }), let url = (link.action as? PDFActionURL)?.url ?? link.url {
+        } else if let link, let url = (link.action as? PDFActionURL)?.url ?? link.url {
             let isWeb = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
             menu.addItem(contextMenuItem(title: isWeb ? L10n.text("Open in Browser", "在浏览器中打开") : L10n.text("Open Link", "打开链接"),
                 action: #selector(openContextURL(_:)), payload: url))
-            if document.allowsCopying {
+            if document.canCopyContents {
                 menu.addItem(contextMenuItem(title: L10n.text("Copy Link", "复制链接"), action: #selector(copyLink(_:)), payload: url))
             }
-        } else if let page, let pagePoint, let link = page.annotations.last(where: {
-            $0.type == "Link" && $0.bounds.contains(pagePoint)
-        }), let destination = ReferenceLinkDestination.resolve(link), destination.page?.document === document {
+        } else if let link, let destination = ReferenceLinkDestination.resolve(link), destination.page?.document === document {
             menu.addItem(contextMenuItem(title: L10n.text("Open Link", "打开链接"),
                 action: #selector(openInternalLink(_:)), payload: (context, destination)))
         } else {
@@ -199,13 +194,13 @@ final class ReaderAnnotationInteractionController: NSObject {
                 }
                 if let selection = context.selection, HighlightService.selectionContainsText(selection) {
                     pdfView.currentSelection = selection
-                    if document.allowsCopying {
+                    if document.canCopyContents {
                         menu.addItem(contextMenuItem(title: L10n.text("Copy", "复制"),
                             action: #selector(copyContext(_:)), payload: context))
                         menu.addItem(contextMenuItem(title: L10n.text("Translate…", "翻译…"), command: .translateSelection,
                             action: #selector(translateContext(_:)), payload: context))
                     }
-                    if document.allowsCommenting {
+                    if document.canAddAnnotations {
                         let markup = NSMenu(title: L10n.text("Mark Up", "标记"))
                         markup.autoenablesItems = false
                         for command in ShortcutCommand.allCases {
@@ -224,7 +219,7 @@ final class ReaderAnnotationInteractionController: NSObject {
             }
             showsCodex = image == nil && (context.selection != nil || page != nil)
         }
-        if document.allowsCopying {
+        if document.canCopyContents {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(contextMenuItem(title: L10n.text("Copy Area…", "框选复制…"),
                 action: #selector(copyArea(_:)), payload: context))
@@ -233,7 +228,7 @@ final class ReaderAnnotationInteractionController: NSObject {
                     command: .copyCurrentPageAsImage, action: #selector(copyCurrentPageAsImage(_:)), payload: context))
             }
         }
-        if showsCodex, document.allowsCopying, documentStore.appConfiguration.integrations.codexEnabled {
+        if showsCodex, document.canCopyContents, documentStore.appConfiguration.integrations.codexEnabled {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(contextMenuItem(title: context.selection == nil ? L10n.text("Send Page Image to Codex", "发送页面图像到 Codex") : L10n.text("Send Selection to Codex", "发送所选文本到 Codex"),
                 command: .sendContextToCodex, action: #selector(sendContextToCodex(_:)), payload: context))
@@ -253,16 +248,117 @@ final class ReaderAnnotationInteractionController: NSObject {
         activeSessionID == context.sessionID && pdfView.document === context.document
     }
 
-    func activateAnnotation(at event: NSEvent) -> Bool {
-        guard let hit = annotationHit(at: event.locationInWindow),
-              event.clickCount == 2 || hit.isCommentIcon else { return false }
+    private func linkAnnotation(on page: PDFPage, at point: CGPoint) -> PDFAnnotation? {
+        page.annotations.last { $0.type == "Link" && $0.bounds.contains(point) }
+    }
+
+    func activateAnnotation(at click: ReaderPDFView.AnnotationClick) -> Bool {
+        guard pdfView.document?.canAddAnnotations == true,
+              let hit = annotationHit(on: click.page, at: click.point) else { return false }
+        let event = click.event
         onFocusRequested?()
-        presentCommentEditor(for: hit.group)
+        if event.clickCount == 2 || hit.isCommentIcon {
+            presentCommentEditor(for: hit.group)
+        } else if event.clickCount == 1, event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty {
+            if let link = linkAnnotation(on: click.page, at: click.point),
+               let url = (link.action as? PDFActionURL)?.url ?? link.url {
+                if !openURL(url) { NSSound.beep() }
+            } else {
+                showColorTools(for: hit.annotation)
+            }
+        } else {
+            return false
+        }
         return true
+    }
+
+    private var selectedMark: (sessionID: UUID, group: DocumentHighlightGroup)? {
+        guard let id = activeSessionID, let line = markedLine, let page = line.page,
+              let document = pdfView.document, document === page.document, document.canAddAnnotations,
+              documentStore.loadedPDFDocument(for: id) === document,
+              let group = documentStore.annotationGroup(containing: line, for: id) else { return nil }
+        return (id, group)
+    }
+
+    private func showColorTools(for line: PDFAnnotation) {
+        guard let hostView else { return }
+        clearPreview()
+        markedLine = line
+        let bar = HighlightToolsView()
+        bar.onSelect = { [weak self] index in
+            guard let self, let target = self.selectedMark else { return }
+            let ink = self.documentStore.appConfiguration.annotations.highlights.colors[index]
+            self.dismissColorTools()
+            self.documentStore.selectHighlightColor(at: index)
+            self.documentStore.updateHighlightColor(ink, forHighlightGroup: target.group.groupID,
+                in: target.sessionID, appearance: self.pdfView.effectiveAppearance)
+        }
+        bar.onCopy = { [weak self] in
+            guard let self, let target = self.selectedMark, self.pdfView.document?.canCopyContents == true else { return }
+            self.dismissColorTools()
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(target.group.snippet, forType: .string)
+        }
+        bar.onComment = { [weak self] in
+            guard let self, let target = self.selectedMark else { return }
+            self.presentCommentEditor(for: target.group)
+        }
+        bar.onDelete = { [weak self] in
+            guard let self, let target = self.selectedMark else { return }
+            self.dismissColorTools()
+            _ = self.documentStore.removeHighlightGroup(target.group, in: target.sessionID)
+        }
+        colorTools = bar
+        hostView.addSubview(bar)
+        refreshColorTools()
+    }
+
+    func refreshColorTools() {
+        guard let bar = colorTools else { return }
+        guard let target = selectedMark, let document = pdfView.document else { dismissColorTools(); return }
+        let config = documentStore.appConfiguration
+        bar.display(group: target.group, preferences: config.annotations.highlights,
+                    canCopy: document.canCopyContents, usesGlass: config.layout.usesGlass)
+        positionColorTools()
+    }
+
+    private func positionColorTools() {
+        guard let bar = colorTools else { return }
+        guard let line = markedLine, let page = line.page, page.document === pdfView.document,
+              let hostView else { dismissColorTools(); return }
+        let viewport = hostView.convert(pdfView.visibleRect, from: pdfView).intersection(hostView.bounds).insetBy(dx: 6, dy: 6)
+        let mark = hostView.convert(pdfView.convert(line.bounds, from: page), from: pdfView)
+        guard !viewport.isEmpty, viewport.intersects(mark) else { dismissColorTools(); return }
+        let height = bar.intrinsicContentSize.height, width = min(viewport.width, bar.intrinsicContentSize.width)
+        let x = min(max(mark.midX - width / 2, viewport.minX), viewport.maxX - width)
+        let top = mark.maxY + 7
+        let y = top + height <= viewport.maxY ? top : max(viewport.minY, mark.minY - height - 7)
+        bar.frame = CGRect(x: x.rounded(), y: y.rounded(), width: width, height: height)
+    }
+
+    @discardableResult
+    func dismissColorTools() -> Bool {
+        guard let bar = colorTools else { return false }
+        bar.removeFromSuperview()
+        colorTools = nil
+        markedLine = nil
+        return true
+    }
+
+    func dismissColorToolsIfOutside(_ event: NSEvent) {
+        guard let bar = colorTools else { return }
+        if event.window !== bar.window || !bar.bounds.contains(bar.convert(event.locationInWindow, from: nil)) {
+            dismissColorTools()
+        }
     }
 
     @discardableResult
     func addOrEditComment() -> Bool {
+        guard pdfView.document?.canAddAnnotations == true else { return false }
+        if let target = selectedMark {
+            presentCommentEditor(for: target.group)
+            return true
+        }
         if let createdGroup = onCreateMarkupRequested?(.highlight) {
             presentCommentEditor(for: createdGroup)
             return true
@@ -286,6 +382,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     private func presentCommentEditor(for group: DocumentHighlightGroup) {
+        dismissColorTools()
         if let panel = commentEditorPanel, presentedGroup?.groupID == group.groupID {
             cancelPendingPreview()
             cancelPendingHide()
@@ -299,7 +396,8 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     private func showCommentCard(for group: DocumentHighlightGroup, editing: Bool) {
-        guard let session = activeSession(), let hostView else { return }
+        guard let session = activeSession(), let hostView, let document = pdfView.document,
+              !editing || document.canAddAnnotations else { return }
 
         let editor = AnnotationCommentEditorViewController(group: group)
         editor.cardView.usesGlass = documentStore.appConfiguration.layout.usesGlass
@@ -317,6 +415,7 @@ final class ReaderAnnotationInteractionController: NSObject {
         }
 
         let panel = AnnotationCommentPanel(editor: editor)
+        if !document.canAddAnnotations { editor.cardView.onPress = nil }
         panel.onHoverChanged = { [weak self] hovered in
             guard let self else { return }
             self.isPointerOverCard = hovered
@@ -351,6 +450,10 @@ final class ReaderAnnotationInteractionController: NSObject {
 
     @discardableResult
     func removeHighlightUnderCursor() -> Bool {
+        if let target = selectedMark {
+            dismissColorTools()
+            return documentStore.removeHighlightGroup(target.group, in: target.sessionID)
+        }
         guard let session = activeSession(),
               let window = pdfView.window,
               let group = annotationHit(at: window.mouseLocationOutsideOfEventStream)?.group,
@@ -371,7 +474,8 @@ final class ReaderAnnotationInteractionController: NSObject {
             return
         }
 
-        focusPulseView.fillColor = group.color.nsColor.withAlphaComponent(0.28)
+        focusPulseView.fillColor = NightModeStyle.highlightColor(for: group.color, appearance: pdfView.effectiveAppearance)
+            .withAlphaComponent(0.28)
         focusPulseView.frame = anchor.insetBy(dx: -2, dy: -1)
         focusPulseView.alphaValue = 1
         focusPulseView.isHidden = false
@@ -396,6 +500,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     func clearPreview() {
+        dismissColorTools()
         cancelPendingPreview()
         cancelPendingHide()
         hidePreviewKeepingHoverMemory()
@@ -417,16 +522,15 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     private func annotationHit(at pointInWindow: NSPoint) -> HighlightAnnotationHit? {
-        guard let session = activeSession(),
-              session.isBlank == false,
-              let document = pdfView.document else { return nil }
-
         let pointInPDF = pdfView.convert(pointInWindow, from: nil)
         guard pdfView.bounds.contains(pointInPDF),
-              let page = pdfView.page(for: pointInPDF, nearest: false),
-              page.document === document else { return nil }
+              let page = pdfView.page(for: pointInPDF, nearest: false) else { return nil }
+        return annotationHit(on: page, at: pdfView.convert(pointInPDF, to: page))
+    }
 
-        let pointOnPage = pdfView.convert(pointInPDF, to: page)
+    private func annotationHit(on page: PDFPage, at pointOnPage: NSPoint) -> HighlightAnnotationHit? {
+        guard let session = activeSession(), !session.isBlank,
+              let document = pdfView.document, page.document === document else { return nil }
         let commentAnnotation = pdfView.commentIcons.annotation(at: pointOnPage, on: page)
         guard let annotation = commentAnnotation ?? HighlightService.highlightAnnotation(at: pointOnPage, on: page),
               let group = documentStore.annotationGroup(containing: annotation, for: session.id) else {
@@ -461,7 +565,7 @@ final class ReaderAnnotationInteractionController: NSObject {
                 let inPDF = pdfView.convert(pageRect, from: page)
                 let inOverlay = commentIconOverlay.convert(inPDF, from: pdfView)
                 let color = NightModeStyle.highlightColor(
-                    for: HighlightColor.closest(to: annotation.color),
+                    for: HighlightColor(pdfColor: annotation.color),
                     appearance: appearance
                 )
                 return (inOverlay, color)
@@ -541,7 +645,7 @@ final class ReaderAnnotationInteractionController: NSObject {
 
     @objc
     private func copyContext(_ sender: NSMenuItem) {
-        guard let context = sender.representedObject as? MenuContext, context.document.allowsCopying else { return }
+        guard let context = sender.representedObject as? MenuContext, context.document.canCopyContents else { return }
         if let group = context.group {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(group.snippet, forType: .string)
@@ -557,7 +661,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     @objc
     private func markupContext(_ sender: NSMenuItem) {
         guard let (context, type) = sender.representedObject as? (MenuContext, AnnotationMarkupType),
-              isCurrent(context), context.document.allowsCommenting, let selection = context.selection else { return }
+              isCurrent(context), context.document.canAddAnnotations, let selection = context.selection else { return }
         pdfView.currentSelection = selection
         _ = onCreateMarkupRequested?(type)
     }
@@ -565,7 +669,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     @objc
     private func editContextComment(_ sender: NSMenuItem) {
         guard let context = sender.representedObject as? MenuContext,
-              isCurrent(context), context.document.allowsCommenting else { return }
+              isCurrent(context), context.document.canAddAnnotations else { return }
         if let group = context.group {
             presentCommentEditor(for: group)
         } else if let selection = context.selection {
@@ -576,15 +680,18 @@ final class ReaderAnnotationInteractionController: NSObject {
 
     @objc
     private func changeContextColor(_ sender: NSMenuItem) {
-        guard let (context, color) = sender.representedObject as? (MenuContext, HighlightColor),
-              isCurrent(context), context.document.allowsCommenting, let group = context.group else { return }
-        documentStore.updateHighlightColor(color, forHighlightGroup: group.groupID, in: context.sessionID)
+        guard let context = sender.representedObject as? MenuContext,
+              isCurrent(context), context.document.canAddAnnotations, let group = context.group else { return }
+        let color = documentStore.appConfiguration.annotations.highlights.colors[sender.tag]
+        documentStore.selectHighlightColor(at: sender.tag)
+        documentStore.updateHighlightColor(color, forHighlightGroup: group.groupID, in: context.sessionID,
+                                           appearance: pdfView.effectiveAppearance)
     }
 
     @objc
     private func translateContext(_ sender: NSMenuItem) {
         guard let context = sender.representedObject as? MenuContext,
-              isCurrent(context), context.document.allowsCopying, let selection = context.selection else { return }
+              isCurrent(context), context.document.canCopyContents, let selection = context.selection else { return }
         onTranslateSelectionRequested?(selection)
     }
 
@@ -611,7 +718,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     @objc
     private func copyArea(_ sender: NSMenuItem) {
         guard let context = sender.representedObject as? MenuContext,
-              isCurrent(context), context.document.allowsCopying else { return }
+              isCurrent(context), context.document.canCopyContents else { return }
         clearPreview()
         dismissCommentEditor()
         pdfView.areaSelectionOverlay?.begin(in: pdfView)
@@ -620,7 +727,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     @objc
     private func copyImage(_ sender: NSMenuItem) {
         guard let region = sender.representedObject as? PDFEmbeddedImageService.Region,
-              region.page.document?.allowsCopying != false, let image = region.image() else {
+              region.page.document?.canCopyContents != false, let image = region.image() else {
             NSSound.beep()
             return
         }
@@ -629,14 +736,14 @@ final class ReaderAnnotationInteractionController: NSObject {
 
     @objc
     private func copyCurrentPageAsImage(_ sender: NSMenuItem) {
-        guard let context = sender.representedObject as? MenuContext, context.document.allowsCopying,
+        guard let context = sender.representedObject as? MenuContext, context.document.canCopyContents,
               let page = context.page else { return }
         PDFPageImageService.copyToPasteboard(PDFPageImageService.image(from: page))
     }
 
     @objc
     private func sendContextToCodex(_ sender: NSMenuItem) {
-        guard let context = sender.representedObject as? MenuContext, isCurrent(context), context.document.allowsCopying,
+        guard let context = sender.representedObject as? MenuContext, isCurrent(context), context.document.canCopyContents,
               documentStore.appConfiguration.integrations.codexEnabled else { return }
         if let text = context.selection?.string.map(PDFTextSanitizer.sanitize), !text.isEmpty {
             onSendSelectionToCodexRequested?(text)
@@ -650,7 +757,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     @objc
     private func removeContextHighlight(_ sender: NSMenuItem) {
         guard let context = sender.representedObject as? MenuContext, isCurrent(context),
-              context.document.allowsCommenting, let group = context.group,
+              context.document.canAddAnnotations, let group = context.group,
               documentStore.removeHighlightGroup(group, in: context.sessionID) else { return }
         clearPreview()
         dismissCommentEditor()

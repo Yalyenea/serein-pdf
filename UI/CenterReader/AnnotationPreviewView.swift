@@ -151,7 +151,9 @@ final class AnnotationPreviewView: GlassSurfaceView {
     func refreshColors() {
         applyGlass(usesGlass, radius: 14)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            colorBar.layer?.backgroundColor = NightModeStyle.highlightColor(for: highlightColor, appearance: effectiveAppearance).cgColor
+            colorBar.layer?.backgroundColor = NightModeStyle.annotationBarColor(
+                for: highlightColor, appearance: effectiveAppearance
+            ).cgColor
             metadataLabel.textColor = NightModeStyle.secondaryTextColor
             snippetLabel.textColor = NightModeStyle.secondaryTextColor
             commentLabel.textColor = NightModeStyle.primaryTextColor

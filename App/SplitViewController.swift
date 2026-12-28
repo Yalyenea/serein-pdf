@@ -246,8 +246,10 @@ final class SplitViewController: NSSplitViewController {
     }
 
     override func splitViewWillResizeSubviews(_ notification: Notification) {
+        // The initial layout grows from the center pane's minimum width.
+        // Only a visible viewport has a previous scale worth preserving.
         guard !isApplyingChromeLayout, !isApplyingSidebarWidths,
-              view.window != nil else { return }
+              view.window?.isVisible == true else { return }
         readerWorkspaceViewController.prepareReadersForChromeLayoutChange()
     }
 
@@ -819,10 +821,8 @@ final class SplitViewController: NSSplitViewController {
 
     private func changeAnnotationColor(_ group: DocumentHighlightGroup, to color: HighlightColor) {
         guard let sessionID = documentStore.activeSessionID(in: windowID) else { return }
-        guard documentStore.updateHighlightColor(color, forHighlightGroup: group.groupID, in: sessionID) else {
-            return
-        }
-        readerWorkspaceViewController.activeReaderViewController().pdfView.needsDisplay = true
+        documentStore.updateHighlightColor(color, forHighlightGroup: group.groupID, in: sessionID,
+                                           appearance: view.effectiveAppearance)
     }
 
     private func shouldSuppressAnnotationPreview(for groupID: String) -> Bool {

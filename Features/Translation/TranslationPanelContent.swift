@@ -4,6 +4,7 @@ import AppKit
 final class TranslationPanelContent: GlassSurfaceView {
     static let width: CGFloat = 380
     var usesGlass = false
+    var highlightColor = HighlightColor.default
     let kindLabel = NSTextField(labelWithString: L10n.text("Translate", "翻译"))
     let wordLabel = NSTextField(wrappingLabelWithString: "")
     let sourceLabel = NSTextField(wrappingLabelWithString: "")
@@ -309,7 +310,10 @@ final class TranslationPanelContent: GlassSurfaceView {
         case let .translated(text):
             resultText = text
             hasResult = true
-            addButton.isEnabled = translation.addedGroupID == nil
+            addButton.isEnabled = translation.canAnnotate && translation.addedGroupID == nil
+            if !translation.canAnnotate {
+                addButton.toolTip = L10n.text("This PDF does not allow annotations.", "此 PDF 不允许添加批注。")
+            }
             copyButton.isEnabled = true
             targetSpeechButton.isEnabled = true
         case let .failed(message):
@@ -431,8 +435,8 @@ final class TranslationPanelContent: GlassSurfaceView {
     }
 
     private func annotationAccent(on background: NSColor, text: NSColor) -> NSColor {
-        let pink = NightModeStyle.highlightColor(for: .pink, appearance: effectiveAppearance).withAlphaComponent(1)
-        let mixed = pink.blended(withFraction: 0.5, of: text)!
+        let ink = NightModeStyle.highlightColor(for: highlightColor, appearance: effectiveAppearance).withAlphaComponent(1)
+        let mixed = ink.blended(withFraction: 0.5, of: text)!
         let foreground = ThemeHexColor(color: mixed)!.components
         let surface = ThemeHexColor(color: background)!.components
         let contrast = (max(foreground.luminance, surface.luminance) + 0.05)

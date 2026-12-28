@@ -21,6 +21,12 @@ git diff d2edb89 HEAD -- UI/CenterReader/ReferencePreviewColumnLayout.swift
 git log -p -- UI/CenterReader/ReferenceLinkDestination.swift
 ```
 
+## 2026-12-28 标记与网页链接重叠
+
+网页链接上的高亮曾在鼠标按下时拦截点击。这条路径先经过 `ReaderPDFView` 的命中判断，尚未进入目标解析。现在单击松开时在原页内位置检查网址，拖选保留文字选区，右键仍可修改标记。正文内链先走原来的导航、分屏或预览入口。
+
+回归用例 `ReaderContextMenuTests.testClickOnMarkedURLStillOpensTheLinkAndDragSelectsText` 用回调核对单击仅打开一次网址，拖选不打开网址。`ReferencePreviewTests` 单独验证正文内链与网页链接分流。
+
 ## 2026-10-21 样本
 
 - 文件：`1687-6180-2014-120.pdf`，17 页。

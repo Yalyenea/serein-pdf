@@ -26,6 +26,7 @@
 | 阅读跳转 / CI 侧栏 layout | ✅（已合 main） |
 | 阅读功能 71–83 | 已确认范围 ✅；72 暂缓，81 沿用现有能力；见 [完成记录](docs/archive/reader-workspaces-71-83-20260922.md) |
 | PDF 编辑、页面管理与 Liquid Glass | ✅ [功能清单及审阅修正](docs/archive/pdf-tools-and-glass-20261228.md) |
+| 高亮与批注配色 | ✅ [完成清单、审查与实测](docs/archive/highlight-palette-review-20261228.md) |
 
 ## 3. 下一步勾选
 

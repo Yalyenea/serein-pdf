@@ -105,14 +105,7 @@ final class ReadingFocusControlsViewController: NSViewController {
         heightLabel.stringValue = L10n.text("Height", "高度")
         widthSlider.setAccessibilityLabel(widthLabel.stringValue)
         heightSlider.setAccessibilityLabel(heightLabel.stringValue)
-        view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            // NSPopover already provides the glass and its arrow. Tint it once.
-            let background = NightModeStyle.readerBackdropColor
-            let dark = ThemeHexColor(color: background)!.components.luminance <= 0.179
-            let matches = dark == (view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
-            view.layer?.backgroundColor = background.withAlphaComponent(usesGlass && matches ? 0.32 : 1).cgColor
-            SettingsChrome.apply(to: view)
-        }
+        SettingsChrome.applyPopover(to: view, usesGlass: usesGlass)
     }
 
     func apply(settings: ReadingFocusSettings, defaultSettings: ReadingFocusSettings) {

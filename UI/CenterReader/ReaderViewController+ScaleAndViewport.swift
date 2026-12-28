@@ -643,7 +643,11 @@ extension ReaderViewController {
     ) {
         if isFocusedReader != focused {
             isFocusedReader = focused
-            if !focused { endPDFEditing() }
+            if !focused {
+                annotationInteraction.dismissColorTools()
+                endPDFEditing()
+            }
+            updateHighlightModeIndicator()
             syncPDFTools()
         }
         pdfContainerView.setPaneNumber(

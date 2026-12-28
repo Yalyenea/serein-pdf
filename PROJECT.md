@@ -19,7 +19,7 @@
 
 多窗口与完整分屏恢复 / 有界多页链接预览 / Apple 选区翻译与译文注释 / 目录位置跟随与快速搜索 / 窗口内 MRU 切换 / 定向分屏 / 每区页码与就地跳页。Apple 翻译要求 macOS 15+，应用最低版本仍为 macOS 14；论文页内双栏阅读模式（需求 72）暂缓。
 
-支持在页面上添加和修改文字框、图片、手写签名、矢量形状和笔迹，整理、提取、插入页面，合并多份文件及导出可编辑、固定批注与纯净副本。原有正文保持不变。
+支持在页面上添加和修改文字框、图片、手写签名、矢量形状和笔迹，整理、提取、插入页面，合并多份文件及导出可编辑、固定批注与纯净副本。原有正文保持不变。操作和配置示例见 [使用指南](docs/guide.md)。
 
 ### 2.2 V1 明确不做
 
@@ -90,7 +90,7 @@ flowchart LR
 | 批注存储 | Serein 多行 highlight / underline / strikeout 仅以 UUID `userName` 组成 group,共享评论仅写入首条批注的标准 `/Contents`,显示一个评论图标;打开旧文件时合并组内相同评论,保留不同内容及外部批注;外部 PDF 批注按 `/NM` 独立识别,避免同作者批注误合并;dirty 后 `Cmd+S` 或自动保存策略触发时写回源 PDF |
 | 批注摘要 | 只使用 PDFKit 文本层生成 snippet；无文本层时显示 `Untitled Highlight`，不做 OCR / 页面栅格化 |
 | 评论交互 | 有评论的高亮 / 下划线 / 删除线 hover 延迟显示预览(无评论不弹;导航栏同条已选中时抑制);预览与编辑共用批注旁的无边框 `NSPanel`,单击图标或预览原地编辑,保持宽度与靠近图标的一角,避开图标;鼠标跨入卡片有 150ms 宽限,编辑时移出不关闭;双击批注 / `M` / 右键也可编辑,不强制打开导航栏;应用接管批注点击与右键,不打开 PDFKit 黄色编辑器;评论标记为高亮色小圆点,放在命中旁的空白处(优先行右 / 页边,避开正文与其它标记),并隐藏 PDFKit 原生编号角标;卡片采用 6pt 圆角与紧凑底边距,空评论最小输入高度 20pt,长评论随内容增高并在上限后滚动;底部右侧显示 `Save ⌘↩`,Esc 保留取消操作但不显示提示;卡片随主题刷新;导航栏为全高评论流,摘要最多 4 行、评论最多 8 行,轻选中态 + 细色条,不自动选中首条,支持行内编辑、右键改色 / 删除 / 复制,跳转用短时 pulse 而非虚线选区 |
-| 高亮颜色 | `HighlightColor` 保持 pink / yellow / green 语义色;`NightModeStyle` 按 Normal / Rose Pine Dawn / Rose Pine Moon 解析实际 sRGB/alpha 调色板 |
+| 高亮颜色 | 常用六色初始为浅粉、鹅黄、薄荷绿、晴蓝、藤紫和杏橙。预设根据控件外观解析，用户色保留 6 位 sRGB。正文高亮使用 44% 不透明度，划线使用实色。所有窗口、分屏和下一次启动共用上次选择。已有标记保持原色。 |
 | 系统文档集成 | 成功打开真实 PDF 后同步 `NSDocumentController` recent documents;Dock 菜单提供新窗口 / 打开…入口,最近文档由系统自动追加;主窗口 `representedURL` / `representedFilename` 跟随当前 active PDF;`serein://open?file=<encoded file URL>` 仅接收单个本地可读 PDF 并复用同一打开管线 |
 | Codex 交接 | `Ctrl+Cmd+C` 按上下文发送:有选区时通过 `codex://new?prompt=…` 预填新任务,无选区时导出当前页临时 PNG;`Ctrl+Cmd+Shift+C` 使用原 PDF;文件通过 macOS 打开事件交给 `com.openai.codex`;Settings 可关闭整个集成;不传 workspace `path`,Codex 客户端可能自行把文件父目录作为 workspace |
 | 外部应用 | `Reveal in Finder` 与 `Open With` 保持独立;File 菜单和两种 tab 右键菜单按系统适配顺序动态列出已安装 PDF 应用,对 dirty PDF 先执行保存确认 |
@@ -102,14 +102,14 @@ flowchart LR
 | 同 PDF 对比 | 每个 pane 使用独立阅读 session,共享源 PDF、批注与撤销,独立页码 / 缩放;内部阅读 session 随布局持久化,通过所属公开 tab 出现在 MRU 与文档切换中;从列表分屏时继承源窗口最近阅读组内该 PDF 的焦点阅读区或首个对应阅读区,显式指定的阅读区与链接位置优先 |
 | 状态持有 | 各阅读 session 保存页码 / 缩放 / Lock,同文件共享文档 owner 的 dirty / undo;搜索结果是窗口级 `SearchSnapshot`;live `PDFDocument` 由 `DocumentStore` 小容量 LRU 按需持有;窗口、标签和分屏组状态保存在 `WindowWorkspace` |
 | 阅读聚焦 | `ReadingFocusOverlayView` 只绘制一个 even-odd 圆角镂空遮罩与轻量边缘阴影,不接管 PDF hit-test;默认宽高来自 config,`Option+F` 只覆盖当前窗口并同步所有 pane |
-| 选区翻译 | `T` 打开 Apple 翻译窗口,自动识别中英文并互译，支持反转方向；英文单词显示系统词典摘要，音标位于发音按钮左侧，支持带编号、前置词性与返回单词原形的词条；词性和释义共用基线且不单独滚动，长句译文可滚动;结果绑定原 PDF / 原选区,点击写入新建粉色高亮与译文评论,同一结果只写一次,保留已有批注并沿用撤销 / 保存 |
+| 选区翻译 | 按 `T` 打开 Apple 翻译窗口，自动识别中英文，支持反转翻译方向。英文单词显示系统词典摘要和发音按钮左侧的音标，支持编号、前置词性与返回单词原形的词条。词性和释义共用基线，词条不单独滚动，长句译文可滚动。点「加入批注」用上次选色在原 PDF 的选区上新建高亮与译文评论。同一结果只写一次，保留已有批注并沿用撤销和保存操作。 |
 | 目录跟随 | 侧栏与浮动目录共用 `OutlineLocationResolver`,按焦点阅读区顶部的页码与页内坐标确定章节;展开祖先并最小滚动保持可见,手动浏览 / 搜索时暂停 |
 | 页码显示 | 每个阅读区显示实际页序或双页范围,在原有宽度内点击输入页码跳页;`reader.show_page_counter` 默认开启,Settings 切换后立即更新全部页码控件,隐藏时结束编辑 |
 | 文本点选 | 单击设置起点，`Shift` + 单击选择到终点，支持反向、跨页和行首尾空白；连续 `Shift` + 单击调整终点。起点按阅读区独立保存，切换文档或移出窗口时清除；通过本地鼠标事件监听处理，保留 PDFKit 原生拖选与双击选词。 |
 | 演示工具 | 演示模式提供指针、临时笔与激光;墨迹按 PDF 页坐标保存在当前阅读区,翻页保留并随页面定位,各窗口独立,退出演示或切换文档时清空,不写入 PDF;底部工具栏可固定或自动隐藏 |
 | 全览网格 | 进入时临时隐藏侧栏和标题栏标签，保留窗口偏好，将当前页定位到视野内。圆点标记原阅读页，细框标记选中页。缩略图和空格预览使用正文的主题滤镜，页码位于纸面下方。自动布局优先整份显示，页宽不足 105 pt 时改用纵向滚动，隐藏滚动条。手动页宽随阅读状态保存到 `overviewPageWidth`，未设置时自动排版。 |
 | 全览过渡 | 在侧栏收起前记录页面的窗口坐标，按重排后的页面位置计算缩放和平移。进出过渡为 360 ms，开启系统「减少动态效果」时跳过。退出时先恢复原阅读位置，确认跳页才记录导航历史。 |
-| 全览性能 | `OverviewGridView` 只为可视区及前后各一屏创建缩略图。后台最多同时渲染两页，长边上限 1200 像素，空格预览优先。`NSCache` 按字节成本回收，远端页释放位图，退出全览时清空缓存、取消排队任务并释放文档和渲染结果。导航栏 Pages 仅在面板可见时绑定 PDFView。 |
+| 全览性能 | `OverviewGridView` 只为可视区及前后各一屏创建缩略图。后台最多同时渲染两页，长边上限 1200 像素，空格预览优先。`NSCache` 按字节成本回收，远端页释放位图，退出全览时清空缓存、取消排队任务并释放文档和渲染结果。导航栏 Pages 仅在面板可见时绑定 PDFView，原地整理和撤销后重新绑定缩略图。合并窗口与全览共用缩略图请求逻辑，输入页码后等 120 ms 再请求缩略图。 |
 | 书籍阅读 | 新增 `book` / `bookContinuous`,与既有 `twoUp` / `twoUpContinuous` 并存;两个书籍状态复用横向 `PDFView.twoUp + displaysAsBook` 布局,封面单页,后续按左右 spread 配对;封面与末尾孤页保留空槽以稳定页面尺寸;Fit Width 按实际页面框与固定安全边距同时约束宽高,手动缩小后只要完整可见也保持双轴居中;Continuous Turn 允许持续手势逐 spread 翻页 |
 | 空窗策略 | 无标签时隐藏两侧栏和标题栏工具，只显示随主题变化的 Serein 字标。打开标签后恢复布局偏好。 |
 | 导航栏无文档态 | 无文档或空白标签页时隐藏模式按钮与内容。无批注时列表留空。保留搜索无结果和打开失败的反馈。 |
@@ -190,8 +190,10 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `S`:有选区 → 立即加删除线;无选区 → 进入删除线模式
 - `M`:有选区 → 创建高亮并进入评论编辑;无选区且命中高亮 → 编辑已有评论
 - `T`:翻译选中文字,小窗自动识别中英文并互译，可反转方向、朗读和将译文写入新高亮评论;macOS 15+ 可用
-- 粉色高亮的单段快捷键 `highlight_color_pink` 默认为 `none`。加载旧配置时解除原先的 `Cmd+Shift+P` 绑定，保留其他自定义按键。
-- 高亮模式内 `1` / `2` / `3`:切换粉 / 黄 / 绿;文本输入框优先接收数字
+- 「设置 → 通用 → 批注」提供六色预览、系统取色器、十六进制输入和单个或全部还原。`annotations.highlight_color` 默认为 `1`（范围 1–6）。`annotations.highlight_colors` 需要六个值，默认为 `["pink", "yellow", "green", "blue", "purple", "orange"]`，每项可换为 `"#RRGGBB"`。
+- `highlight_color_pink` 到 `highlight_color_orange` 根据位置选择第 1 到第 6 个常用色。保留已有自定义按键，第二、第三个位置默认用 `⇧⌘Y` 和 `⌃⌘G`，其余默认为 `none`。旧版 `Cmd+Shift+P` 绑定仍会解除。
+- 单击已有标记才显示浮条。按 `1` 至 `6` 或点色球修改整组颜色，浮条同时提供复制摘录、批注和删除。`Esc`、点击外部或切换焦点可收起。拖动从标记处开始选字，单击链接优先打开，右键可换色。只读文件保留评论预览。
+- 连续标记只显示模式、色点和 `Esc`。`1` 至 `6` 切换下一笔，文本输入框优先接收数字。撤销改色恢复原标记，保留上次选色。
 - `Esc`:退出批注模式 / 关闭 Find bar / 退出全览;演示时先将笔或激光切回指针,再按退出演示
 - `D`:删除鼠标所在批注(多行整组删除)
 - `Cmd+S`:写回源 PDF
@@ -367,7 +369,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 | `ReaderLayoutNode` / `ReaderPane` | 递归方向 / 比例节点与稳定叶子 ID |
 | `OutlineLocationResolver` | 侧栏与浮动目录共用的页内章节定位 |
 | `AnnotationSavePolicy` | `after10Minutes` / `never` |
-| `HighlightPalette` | Normal / Rose Pine Dawn / Rose Pine Moon 的高亮色预设 |
+| `HighlightPalette` | 按主题解析色值，`HighlightPreferences` 保存六个常用色和选择位置 |
 | `DocumentEdit` | 批注与页面编辑历史 |
 | `SearchSnapshot` | 当前窗口不可变搜索结果与构建 source |
 | `ThemeRegistry` / `ThemeSnapshot` | curated 主题 descriptor 注册表与不可变颜色快照 |
@@ -387,6 +389,7 @@ App/                                      # AppKit 入口、窗口与设置/启�
   SidebarHostController.swift             # 按窗口偏好装载侧栏与上下分区
   SplitViewController.swift               # 三栏 NSSplitViewController:左 tabs / 中 reader / 右 sidebar
   SettingsWindowController.swift          # 设置窗口、配置同步和当前阅读窗口绑定
+  SettingsHighlightColors.swift           # 常用色、预览、色值输入与还原
   SettingsWorkspaceView.swift             # 分类导航与设置内容区
   SettingsForm.swift                      # 表单分组、行与列表操作按钮
   SettingsReaderIllustration.swift        # 外观和布局共用的阅读窗口示意图
@@ -418,6 +421,7 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   DocumentStore+PDFEditing.swift          # 页面编辑、批注变更与多阅读区坐标同步
   DocumentEdit.swift                      # 同一文档的撤销与重做操作
   PDFToolbarOptions.swift                 # 全局工具栏显示方式和停靠位置
+  PDFDocument+Permissions.swift           # 批注、组装、复制和固定副本权限
   DocumentStore+Persistence.swift         # 状态恢复、延迟合并快照落盘与错误定义
   DocumentStorePersistence.swift          # UserDefaults 编解码窗口、阅读状态与完整分屏布局
   DocumentSession.swift                   # 单文档会话:页码、缩放、显示模式、dirty、undo 栈等
@@ -431,7 +435,7 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   OutlineExtractor.swift                  # PDFDocument.outlineRoot → [OutlineNode] 转换
   OutlineNode.swift                       # Outline 树节点数据结构
   OverviewGridLayout.swift                # 全览网格的页序排布几何
-  ReaderState.swift                       # 阅读区 UI 状态(夜间、高亮模式、高亮颜色)
+  ReaderState.swift                       # 当前阅读区的夜间状态和连续标记模式
   ReaderDisplayMode.swift                 # 显示模式 / 缩放模式 / ShortcutCommand 枚举
   ReadingPosition.swift                   # 页码 + 页内坐标的阅读位置
   ReadingStateStore.swift                 # 每 PDF 的阅读状态 UserDefaults 持久化
@@ -463,6 +467,7 @@ UI/CenterReader/                          # 中栏阅读区
   ReferencePreviewColumnLayout.swift      # 内链预览的双栏文本布局
   ReferencePreviewPageWindow.swift        # 初始一页、最多三页的邻页副本窗口
   ReaderAnnotationInteractionController.swift # 高亮 hit-test、hover 预览、菜单、评论面板与 pulse
+  HighlightToolsView.swift                # 已有文字标记的浮动色板及常用操作
   AnnotationCommentEditorViewController.swift # 批注旁评论编辑卡片的宿主与键盘处理
   AnnotationCommentPlacement.swift        # 评论图标命中旁的空白落位计算
   AnnotationPreviewView.swift             # 高亮 hover 评论预览卡片
@@ -481,6 +486,8 @@ UI/RightOutline/                          # 导航栏 outline / pages / search /
   AnnotationsViewController.swift         # 批注列表与 comment 编辑
 
 UI/Shared/                                # 跨栏复用视图
+  HighlightSwatches.swift                 # 设置和浮条共用的色球及菜单
+  PDFThumbnailRequest.swift               # 全览、导航栏和合并窗口可取消的缩略图请求
   DocumentTabItemView.swift               # sidebar / titlebar 两种样式的单个 tab 条目视图
   CompactPalette.swift                    # 紧凑启动器共用的 panel、行视图与键盘转发 table
   SidebarMaterialView.swift               # 侧栏主题表面
@@ -501,7 +508,8 @@ Features/Translation/                     # 选区翻译与译文注释
 
 Features/PDFTools/                        # 页内编辑、签名、表单、整理、合并和固定副本
 Features/Annotations/                     # 高亮批注功能域
-  HighlightColor.swift                    # 高亮颜色枚举(pink / yellow / green)与相近色匹配
+  HighlightColor.swift                    # 六种预设、自定义 sRGB 与全局常用色
+  PDFMarkupReader.swift                   # 导入时识别文字标记，保留已有高亮的透明度
   HighlightService.swift                  # 应用 / 删除 / 重建 高亮的核心逻辑
   HighlightExporter.swift                 # 单文档 / 当前窗口汇总导出 Markdown / Plain / JSON
   CommentIconPlacement.swift              # 评论小圆点相对高亮的落位策略
@@ -553,7 +561,8 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
   PDFPageImageServiceTests.swift          # 整页 / 区域栅格化、旋转、批注与剪贴板写入
   PDFEmbeddedImageServiceTests.swift      # 图片定位、嵌套 / 内联对象、裁剪、透明蒙版与复制权限
   ReaderAreaSelectionViewTests.swift      # 拖动、取消、焦点返回与主题切换
-  ReaderContextMenuTests.swift            # 点击目标、权限、源选区绑定、浏览器与内部链接
+  ReaderContextMenuTests.swift            # 单击与拖选、缩放中的标记定位、权限、源选区与链接
+  HighlightPaletteTests.swift             # 六色配置、设置与快捷键同步、颜色及透明度往返
   HighlightServiceTests.swift             # 高亮 apply / remove / 分组
   HighlightExporterTests.swift            # 三种导出格式
   HighlightUndoTests.swift                # 撤销栈上限与 added/removed 还原
@@ -644,7 +653,7 @@ GitHub 的 macOS 27.0.1 环境触发了两项几何差异。`ReaderPageCounterIn
 
 ### 8.3 Milestone 13.1 网站后续
 
-- 官网支持中英文和明暗主题，首页可切换阅读、分屏、批注、引用预览和主题示例。使用指南覆盖安装、快捷键和分屏等操作，中文内容与 `docs/guide.md` 同步。首页和指南各有独立的 Open Graph 与 X 分享图。
+- 官网支持中英文和明暗主题，首页可切换阅读、分屏、批注、引用预览和主题示例。使用指南覆盖安装、快捷键、分屏、高亮配色、PDF 编辑、合并、整理与导出。中文内容与 `docs/guide.md` 同步。首页和指南各有独立的 Open Graph 与 X 分享图。
 - 官网首页 `#film` 提供 34 秒介绍和 17 秒分屏演示（`#split-demo`）。首屏弹窗复用介绍视频，使用指南第 5 节复用分屏视频。播放器按需加载，同页只播放一段视频。关闭弹窗时停止播放。
 - `wrangler.website.jsonc` 将两段 MP4 的请求交给 `Website/video-worker.js` 处理字节范围，支持首次播放时拖动进度条。README 保留介绍视频的 GitHub 附件，分屏演示链接到官网。Git 只跟踪网页播放版和预览图。母版、录屏和制作脚本保存在本地 `video/`，分屏成片在 `Master/Split-View/`，工程在 `Project/Split-View/`，重制方法见本机 `video/README.md`。
 - GitHub Actions 检查网站。Cloudflare Workers Builds 在 `main` 的 `Website/**`、`Scripts/check-website.py` 或 `wrangler.website.jsonc` 更新时自动检查并部署到 `https://serein.yfff.me/`。`.assetsignore` 仅发布首页、指南与资源。

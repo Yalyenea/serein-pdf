@@ -98,6 +98,56 @@ final class ReaderContextMenuTests: XCTestCase {
         }
     }
 
+    func testClickOnMarkedURLStillOpensTheLinkAndDragSelectsText() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let selection = try fixture.selection("alpha")
+        let bounds = selection.bounds(for: fixture.page)
+        let link = PDFAnnotation(bounds: bounds, forType: .link, withProperties: nil)
+        let url = try XCTUnwrap(URL(string: "https://example.org/article"))
+        link.url = url
+        fixture.page.addAnnotation(link)
+        fixture.store.noteHighlightsAdded(HighlightService.applyHighlight(to: selection), for: fixture.sessionID)
+        var opened: [URL] = []
+        let reader = fixture.reader
+        reader.annotationInteraction.openURL = { opened.append($0); return true }
+        reader.pdfView.mouseDown(with: try fixture.mouse(.leftMouseDown, at: bounds))
+        reader.pdfView.mouseUp(with: try fixture.mouse(.leftMouseUp, at: bounds))
+        XCTAssertEqual(opened, [url])
+        XCTAssertNil(reader.annotationInteraction.colorTools)
+        let end = try fixture.selection("gamma").bounds(for: fixture.page)
+        reader.pdfView.mouseDown(with: try fixture.mouse(.leftMouseDown, at: bounds))
+        reader.pdfView.mouseDragged(with: try fixture.mouse(.leftMouseDragged, at: end))
+        reader.pdfView.mouseUp(with: try fixture.mouse(.leftMouseUp, at: end))
+        XCTAssertEqual(opened, [url])
+        XCTAssertTrue(try XCTUnwrap(reader.pdfView.currentSelection?.string).contains("beta"))
+    }
+
+    func testRestrictedMarkCanBeReadButNotEditedOrTranslatedIntoAPDFNote() throws {
+        let fixture = try Fixture(permissions: 1 << 4, existingNote: true)
+        defer { fixture.window.close() }
+        let selection = try fixture.selection("alpha")
+        XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).first?.comment, "Existing note")
+        let interaction = fixture.reader.annotationInteraction
+        interaction.handlePointerMoved(try fixture.mouse(.mouseMoved, at: selection.bounds(for: fixture.page)))
+        XCTAssertFalse(interaction.addOrEditComment())
+        let deadline = Date().addingTimeInterval(1)
+        while interaction.testingCommentPanel == nil && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        let panel = try XCTUnwrap(interaction.testingCommentPanel)
+        panel.editor.cardView.onPress?()
+        XCTAssertFalse(panel.editor.isEditing)
+        let translation = try SelectionTranslation(selection: selection, sessionID: fixture.sessionID, documentStore: fixture.store)
+        translation.complete(translation.request, with: .success("译文"))
+        let content = TranslationPanelContent()
+        content.display(translation)
+        XCTAssertFalse(content.addButton.isEnabled)
+        XCTAssertThrowsError(try translation.addAnnotation()) { error in
+            guard case PDFToolError.restricted = error else { return XCTFail("Unexpected \(error)") }
+        }
+    }
+
     func testInternalLinkUsesExistingNavigationCallback() throws {
         let fixture = try Fixture()
         defer { fixture.window.close() }
@@ -113,6 +163,109 @@ final class ReaderContextMenuTests: XCTestCase {
         menu.performActionForItem(at: menu.index(of: item))
         XCTAssertTrue(navigated?.page === fixture.page)
         XCTAssertEqual(navigated?.point, destination.point)
+    }
+
+    func testOnlyClickShowsThePaletteAndRecoloringIsUndoable() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let reader = fixture.reader, store = fixture.store
+        reader.pdfView.currentSelection = try fixture.selection("beta")
+        XCTAssertTrue(reader.triggerAnnotationShortcut(.highlight))
+        let annotation = try XCTUnwrap(fixture.page.annotations.first)
+        let interaction = reader.annotationInteraction
+        XCTAssertNil(interaction.colorTools)
+        interaction.handlePointerMoved(try fixture.mouse(.mouseMoved, at: annotation.bounds))
+        XCTAssertNil(interaction.colorTools)
+        try fixture.clickMark(at: annotation.bounds)
+        let tools = try XCTUnwrap(interaction.colorTools)
+        tools.layoutSubtreeIfNeeded()
+        let rect = reader.pdfView.convert(annotation.bounds, from: fixture.page)
+        XCTAssertFalse(tools.convert(tools.bounds, to: reader.pdfView).intersects(rect))
+        let chosen = try XCTUnwrap(findView(identifier: "highlightSwatch5", in: tools) as? NSButton)
+        XCTAssertTrue(chosen.sendAction(try XCTUnwrap(chosen.action), to: chosen.target))
+        XCTAssertNil(interaction.colorTools)
+        XCTAssertEqual(reader.currentHighlightColor, .purple)
+        XCTAssertEqual(store.annotationGroups(for: fixture.sessionID).first?.color, .purple)
+        XCTAssertTrue(reader.undoLastHighlight())
+        XCTAssertEqual(store.annotationGroups(for: fixture.sessionID).first?.color, .pink)
+        XCTAssertEqual(reader.currentHighlightColor, .purple)
+        XCTAssertTrue(reader.redoLastHighlight())
+        XCTAssertEqual(store.annotationGroups(for: fixture.sessionID).first?.color, .purple)
+        reader.triggerAnnotationShortcut(.highlight)
+        XCTAssertNil(interaction.colorTools)
+        reader.exitHighlightMode()
+        try fixture.clickMark(at: annotation.bounds)
+        XCTAssertNotNil(interaction.colorTools)
+        XCTAssertTrue(fixture.window.exitTransientReaderState())
+        XCTAssertNil(interaction.colorTools)
+        let shortcuts = ReaderShortcutsController(shortcutsProvider: { [:] }, handlerProvider: { [:] })
+        let window = try XCTUnwrap(fixture.window.window)
+        let key = makeKeyEvent(characters: "6")
+        XCTAssertFalse(shortcuts.handlePlainShortcut(for: key, in: window))
+        try fixture.clickMark(at: annotation.bounds)
+        XCTAssertTrue(shortcuts.handlePlainShortcut(for: key, in: window))
+        XCTAssertNil(interaction.colorTools)
+        XCTAssertEqual(store.annotationGroups(for: fixture.sessionID).first?.color, .orange)
+        XCTAssertEqual(reader.currentHighlightColor, .orange)
+        XCTAssertFalse(shortcuts.handlePlainShortcut(for: key, in: window))
+    }
+
+    func testClickKeepsItsPageTargetWhenZoomChangesBeforeMouseUp() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let reader = fixture.reader
+        let view = reader.pdfView
+        view.currentSelection = try fixture.selection("beta")
+        XCTAssertTrue(reader.triggerAnnotationShortcut(.highlight))
+        let mark = try XCTUnwrap(fixture.page.annotations.first)
+        let up = try fixture.mouse(.leftMouseUp, at: mark.bounds)
+        view.mouseDown(with: try fixture.mouse(.leftMouseDown, at: mark.bounds))
+        XCTAssertNil(reader.annotationInteraction.colorTools)
+        view.scaleFactor *= 0.75
+        view.layoutDocumentView()
+        let oldPoint = view.convert(up.locationInWindow, from: nil)
+        let shown = view.convert(mark.bounds, from: fixture.page)
+        XCTAssertTrue(view.visibleRect.intersects(shown))
+        XCTAssertFalse(shown.contains(oldPoint))
+        view.mouseUp(with: up)
+        XCTAssertNotNil(reader.annotationInteraction.colorTools)
+    }
+
+    func testDragFromMarkedTextSelectsAndDoubleClickStillEditsTheComment() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let reader = fixture.reader
+        reader.pdfView.currentSelection = try fixture.selection("alpha")
+        XCTAssertTrue(reader.triggerAnnotationShortcut(.highlight))
+        let start = try XCTUnwrap(fixture.page.annotations.first?.bounds)
+        let end = try fixture.selection("gamma").bounds(for: fixture.page)
+        reader.pdfView.mouseDown(with: try fixture.mouse(.leftMouseDown, at: start))
+        reader.pdfView.mouseDragged(with: try fixture.mouse(.leftMouseDragged, at: end))
+        reader.pdfView.mouseUp(with: try fixture.mouse(.leftMouseUp, at: end))
+        XCTAssertTrue(try XCTUnwrap(reader.pdfView.currentSelection?.string).contains("beta"))
+        XCTAssertNil(reader.annotationInteraction.colorTools)
+        reader.pdfView.mouseDown(with: try fixture.mouse(.leftMouseDown, at: start, clicks: 2))
+        XCTAssertTrue(reader.annotationInteraction.testingCommentPanel?.editor.isEditing == true)
+        XCTAssertNil(reader.annotationInteraction.colorTools)
+        reader.annotationInteraction.dismissCommentEditor()
+    }
+
+    func testPaletteCannotApplyToReplacementDocument() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let reader = fixture.reader
+        reader.pdfView.currentSelection = try fixture.selection("alpha")
+        XCTAssertTrue(reader.triggerAnnotationShortcut(.highlight))
+        let start = try XCTUnwrap(fixture.page.annotations.first?.bounds)
+        reader.pdfView.mouseDown(with: try fixture.mouse(.leftMouseDown, at: start))
+        reader.pdfView.mouseUp(with: try fixture.mouse(.leftMouseUp, at: start))
+        let bar = try XCTUnwrap(reader.annotationInteraction.colorTools)
+        let delete = try XCTUnwrap(findView(identifier: "highlightDelete", in: bar) as? NSButton)
+        _ = try fixture.store.open(documentAt: TestPDFFixtures.makeSearchablePDF(named: "replacement", pages: ["Other"]))
+        XCTAssertNil(reader.annotationInteraction.colorTools)
+        _ = delete.sendAction(try XCTUnwrap(delete.action), to: delete.target)
+        XCTAssertEqual(fixture.page.annotations.count, 1)
+        XCTAssertFalse(try XCTUnwrap(fixture.store.activeSession).isDirty)
     }
 
     func testAnnotationMenuCanRecolorAndDeleteClickedGroup() throws {
@@ -189,11 +342,16 @@ final class ReaderContextMenuTests: XCTestCase {
         let document: PDFDocument
         let page: PDFPage
 
-        init(permissions: Int? = nil) throws {
+        init(permissions: Int? = nil, existingNote: Bool = false) throws {
             store = makeIsolatedDocumentStore()
             let url = try TestPDFFixtures.makeSearchablePDF(named: "reader-context-menu", pages: ["alpha beta gamma"])
             if let permissions {
                 let source = try XCTUnwrap(PDFDocument(url: url))
+                if existingNote {
+                    let selection = try XCTUnwrap(source.findString("alpha", withOptions: []).first)
+                    let records = HighlightService.applyHighlight(to: selection)
+                    _ = HighlightService.updateComment("Existing note", for: records)
+                }
                 XCTAssertTrue(source.write(to: url, withOptions: [
                     .ownerPasswordOption: "owner-only", .userPasswordOption: "",
                     .accessPermissionsOption: NSNumber(value: permissions),
@@ -206,9 +364,8 @@ final class ReaderContextMenuTests: XCTestCase {
             reader = try XCTUnwrap((window.window?.contentViewController as? SplitViewController)?.readerViewController)
             document = try XCTUnwrap(reader.pdfView.document)
             page = try XCTUnwrap(document.page(at: 0))
-            store.setScaleMode(.manual, scaleFactor: 1, for: sessionID)
-            reader.pdfView.layoutDocumentView()
-            window.window?.contentView?.layoutSubtreeIfNeeded()
+            // Center the document before converting page points into mouse events.
+            reader.reflowForContainerSizeChange()
         }
 
         func selection(_ text: String) throws -> PDFSelection {
@@ -218,6 +375,27 @@ final class ReaderContextMenuTests: XCTestCase {
         func menu(over selection: PDFSelection) throws -> NSMenu {
             let bounds = selection.bounds(for: page)
             return try menu(at: CGPoint(x: bounds.midX, y: bounds.midY))
+        }
+
+        func clickMark(at bounds: NSRect) throws {
+            let window = try XCTUnwrap(window.window)
+            // Dispatch through AppKit so hitTest sees this click as the current event.
+            NSApp.postEvent(try mouse(.leftMouseUp, at: bounds), atStart: true)
+            NSApp.postEvent(try mouse(.leftMouseDown, at: bounds), atStart: true)
+            let down = try XCTUnwrap(NSApp.nextEvent(matching: .leftMouseDown, until: .now, inMode: .default, dequeue: true))
+            XCTAssertTrue(window.contentView?.hitTest(down.locationInWindow) === reader.pdfView)
+            NSApp.sendEvent(down)
+            XCTAssertNil(reader.annotationInteraction.colorTools)
+            let up = try XCTUnwrap(NSApp.nextEvent(matching: .leftMouseUp, until: .now, inMode: .default, dequeue: true))
+            NSApp.sendEvent(up)
+        }
+
+        func mouse(_ type: NSEvent.EventType, at bounds: NSRect, clicks: Int = 1) throws -> NSEvent {
+            let point = CGPoint(x: bounds.midX, y: bounds.midY)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type,
+                location: reader.pdfView.convert(reader.pdfView.convert(point, from: page), to: nil),
+                modifierFlags: [], timestamp: 0, windowNumber: try XCTUnwrap(window.window).windowNumber,
+                context: nil, eventNumber: 1, clickCount: clicks, pressure: 1))
         }
 
         func menu(at point: CGPoint) throws -> NSMenu {

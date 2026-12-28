@@ -54,7 +54,7 @@ extension DocumentStore {
         now: Date = Date()
     ) -> Bool {
         let sessionID = documentSessionID(for: sessionID)
-        guard let document = loadedPDFDocument(for: sessionID),
+        guard let document = loadedPDFDocument(for: sessionID), document.canAddAnnotations,
               group.records.allSatisfy({ $0.annotation.page?.document === document }) else { return false }
 
         HighlightService.removeHighlights(group.records, in: document)
@@ -108,7 +108,8 @@ extension DocumentStore {
         let sessionID = documentSessionID(for: sessionID)
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return false }
         ensureAnnotationCacheLoaded(for: sessionIndex)
-        guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }),
+        guard let document = loadedPDFDocument(for: sessionID), document.canAddAnnotations,
+              let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }),
               let group = sessions[sessionIndex].annotationCache.groups.first(where: { $0.groupID == groupID }),
               HighlightService.updateComment(comment, for: group.records) else { return false }
 
@@ -123,21 +124,22 @@ extension DocumentStore {
         _ color: HighlightColor,
         forHighlightGroup groupID: String,
         in sessionID: UUID,
+        appearance: NSAppearance? = nil,
         now: Date = Date()
     ) -> Bool {
-        let sessionID = documentSessionID(for: sessionID)
-        guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return false }
-        ensureAnnotationCacheLoaded(for: sessionIndex)
-        guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }),
-              let group = sessions[sessionIndex].annotationCache.groups.first(where: { $0.groupID == groupID }),
-              HighlightService.updateColor(
-                NightModeStyle.highlightColor(for: color),
-                for: group.records
-              ) else { return false }
-
-        markAnnotationsDirty(for: sessionIndex, now: now)
-        upsertCachedAnnotationGroups(from: group.records, for: sessionIndex)
-        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: IndexSet(group.records.map(\.pageIndex)))
+        let id = documentSessionID(for: sessionID)
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return false }
+        ensureAnnotationCacheLoaded(for: index)
+        guard let document = loadedPDFDocument(for: id), document.canAddAnnotations,
+              let group = sessions[index].annotationCache.groups.first(where: { $0.groupID == groupID }),
+              group.records.allSatisfy({ $0.annotation.page?.document === document }) else { return false }
+        let ink = NightModeStyle.highlightColor(for: color, appearance: appearance)
+        let previous = group.records.map { $0.annotation.color }
+        guard HighlightService.updateColor(ink, for: group.records) else { return false }
+        recordHighlightUndo(.recolor(group.records, before: previous, after: ink), for: id)
+        markAnnotationsDirty(for: index, now: now)
+        upsertCachedAnnotationGroups(from: group.records, for: index)
+        notifyChange(.annotations, sessionIDs: [id], annotationPages: IndexSet(group.records.map(\.pageIndex)))
         return true
     }
 
@@ -206,6 +208,14 @@ extension DocumentStore {
             pages = mark.page.map { [document.index(for: $0)] }
             mark.bounds = undo ? before : after
             if mark.markupTool == .text { sessions[index].needsFullTextWrite = true }
+        case .recolor(let records, let previous, let color):
+            pages = IndexSet(records.map(\.pageIndex))
+            if undo {
+                for (record, ink) in zip(records, previous) { record.annotation.color = ink }
+            } else {
+                HighlightService.updateColor(color, for: records)
+            }
+            upsertCachedAnnotationGroups(from: records, for: index)
         case .added(let records), .removed(let records):
             pages = IndexSet(records.map(\.pageIndex))
             let adding: Bool
@@ -395,41 +405,4 @@ extension DocumentStore {
         guard sessions[sessionIndex].isAnnotationCacheLoaded == false else { return }
         rebuildAnnotationCache(for: sessionIndex)
     }
-
-
-    func discardUnsavedAnnotations(for sessionID: UUID) throws {
-        guard let sourceID = sharedDocumentSessionID(for: sessionID),
-              let ownerIndex = sessions.firstIndex(where: { $0.id == sourceID }) else {
-            throw DocumentStoreError.missingSession(sessionID)
-        }
-        let url = sessions[ownerIndex].url
-        guard let cleanDocument = PDFDocument(url: url) else {
-            throw DocumentStoreError.unreadableDocument(url)
-        }
-        HighlightService.consolidateComments(in: cleanDocument)
-        let affectedIDs = Set(sessions.filter { documentSessionID(for: $0.id) == sourceID }.map(\.id))
-        for index in sessions.indices where affectedIDs.contains(sessions[index].id) {
-            sessions[index].edits = DocumentEditState()
-            sessions[index].needsFullTextWrite = false
-            sessions[index].annotationGeneration &+= 1
-            sessions[index].undoStack.removeAll()
-            sessions[index].redoStack.removeAll()
-            sessions[index].annotationCache.clear()
-            sessions[index].isAnnotationCacheLoaded = false
-            sessions[index].searchCache.clear()
-            sessions[index].outlineTree = []
-            sessions[index].isOutlineLoaded = false
-            sessions[index].fileSnapshot = PDFFileSnapshot(url: url)
-            sessions[index].pageCount = cleanDocument.pageCount
-            sessions[index].firstPagePosition = cleanDocument.page(at: 0).map {
-                ReadingPosition.pageTop(pageIndex: 0, pageBounds: $0.bounds(for: .cropBox))
-            }
-            clampReadingPositionIfNeeded(for: index, in: cleanDocument)
-        }
-        pdfDocumentCache[sourceID] = cleanDocument
-        touchPDFDocument(sourceID)
-        invalidateSearchSnapshots(referencing: affectedIDs)
-        notifyChange([.content, .annotations], sessionIDs: affectedIDs)
-    }
-
 }

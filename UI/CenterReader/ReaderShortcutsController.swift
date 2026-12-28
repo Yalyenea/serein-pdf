@@ -7,11 +7,9 @@ final class ReaderShortcutsController {
     typealias BookPageTurnHandler = @MainActor (_ direction: Int, _ window: NSWindow) -> Bool
     typealias VerticalPageTurnHandler = @MainActor (_ direction: Int, _ window: NSWindow) -> Bool
 
-    private static let highlightModeColorShortcuts: [(KeyboardShortcut, ShortcutCommand)] = [
-        (KeyboardShortcut(key: "1", modifiers: []), .highlightColorPink),
-        (KeyboardShortcut(key: "2", modifiers: []), .highlightColorYellow),
-        (KeyboardShortcut(key: "3", modifiers: []), .highlightColorGreen),
-    ]
+    private static let highlightModeColorShortcuts = ShortcutCommand.highlightColors.enumerated().map {
+        (KeyboardShortcut(key: String($0.offset + 1), modifiers: []), $0.element)
+    }
     private static let optionArrowFocusShortcuts: [(KeyboardShortcut, ShortcutCommand)] = [
         (KeyboardShortcut(key: "left", modifiers: [.option]), .focusPaneLeft),
         (KeyboardShortcut(key: "down", modifiers: [.option]), .focusPaneDown),
@@ -192,15 +190,17 @@ final class ReaderShortcutsController {
     }
 
     private func handleHighlightModeColorShortcut(for event: NSEvent, in window: NSWindow) -> Bool {
-        guard isAnnotationModeEnabledProvider(window) else { return false }
-        let handlers = handlerProvider()
-        for (shortcut, command) in Self.highlightModeColorShortcuts {
-            guard shortcut.matches(event: event),
-                  let handler = handlers[command] else { continue }
+        let pick = (window.windowController as? MainWindowController)?.highlightColorTools?.onSelect
+        guard pick != nil || isAnnotationModeEnabledProvider(window),
+              let index = Self.highlightModeColorShortcuts.firstIndex(where: { $0.0.matches(event: event) }) else { return false }
+        if let pick {
+            pick(index)
+        } else {
+            let command = Self.highlightModeColorShortcuts[index].1
+            guard let handler = handlerProvider()[command] else { return false }
             handler()
-            return true
         }
-        return false
+        return true
     }
 
     static func shouldHandlePlainShortcut(for firstResponder: NSResponder?) -> Bool {

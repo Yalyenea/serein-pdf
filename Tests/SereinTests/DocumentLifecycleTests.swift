@@ -35,6 +35,20 @@ final class DocumentLifecycleTests: XCTestCase {
         XCTAssertTrue(store.undoLastHighlight(for: other.id))
     }
 
+    func testClosingOneSharedTabKeepsUnsavedEditsInTheOtherWindow() throws {
+        let store = makeIsolatedDocumentStore()
+        let first = try store.open(documentAt: fixture("shared-tab-close"))
+        let other = store.createWindow()
+        let shared = try store.open(documentAt: first.url, in: other)
+        let controller = MainWindowController(documentStore: store, windowID: other)
+        defer { controller.close() }
+        try addHighlight(to: first.id, in: store)
+        XCTAssertTrue(controller.requestCloseSession(shared.id))
+        XCTAssertFalse(store.sessions(in: other).contains { $0.id == shared.id })
+        XCTAssertTrue(try XCTUnwrap(store.session(for: first.id)).isDirty)
+        XCTAssertTrue(store.undoLastHighlight(for: first.id))
+    }
+
     func testRestoredSameURLTabsShareAnnotationsWhileComparisonsRemainOwnedByTheirTab() throws {
         let url = try fixture("restored-same-url")
         let firstID = UUID()

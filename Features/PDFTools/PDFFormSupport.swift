@@ -45,6 +45,7 @@ final class PDFFormTextAnnotation: PDFAnnotation {
         guard let font, let contents, !contents.isEmpty, let page else { return }
         let transform = page.transform(for: .cropBox)
         let rect = bounds.applying(transform).insetBy(dx: 2, dy: 2)
+        guard !rect.isEmpty, !rect.isNull else { return }
         context.saveGState()
         defer { context.restoreGState() }
         context.concatenate(transform.inverted())

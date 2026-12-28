@@ -120,6 +120,7 @@ final class SettingsWindowController: NSWindowController {
 
     func refreshChromeColors() {
         SettingsChrome.apply(to: settingsViewController.view)
+        settingsViewController.refreshHighlights()
     }
 
     func selectPage(_ page: SettingsPage) {
@@ -181,6 +182,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let showPageCounterSwitch = SettingsSwitch(frame: .zero)
     private let autoLockAfterFitTextWidthSwitch = SettingsSwitch(frame: .zero)
     private let autoSavePopUp = SettingsPopUpButton()
+    private let highlightColors = SettingsHighlightColors()
     private let scrollSpeedSlider = ReaderSlider(
         "scrollSpeedSlider", value: AppConfiguration.default.reader.scrollSpeed, range: 0.5...3, tickInterval: 0.5
     )
@@ -297,13 +299,20 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         selectPage(.general)
     }
 
+    func refreshHighlights() {
+        highlightColors.apply(configuration.annotations.highlights)
+    }
+
     func apply(configuration: AppConfiguration) {
+        let onlyHighlights = configuration.onlyChangesHighlights(from: self.configuration)
         let shortcutsChanged = self.configuration.shortcuts != configuration.shortcuts
         self.configuration = configuration
         guard isViewLoaded else { return }
 
         isApplyingConfiguration = true
         defer { isApplyingConfiguration = false }
+        refreshHighlights()
+        if onlyHighlights { return }
 
         selectItem(in: languagePopUp, matching: configuration.language.rawValue)
         selectItem(in: modePopUp, matching: configuration.appearance.mode.rawValue)
@@ -537,6 +546,13 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         SettingsChrome.setTextStyle(.secondary, for: scrollSpeedValueLabel)
         scrollSpeedValueLabel.identifier = NSUserInterfaceItemIdentifier("scrollSpeedValueLabel")
 
+        highlightColors.onChange = { [weak self] preferences in
+            guard let self, !self.isApplyingConfiguration else { return }
+            var updated = self.configuration
+            updated.annotations.highlights = preferences
+            self.publishConfigurationIfChanged(updated)
+        }
+
         autoSavePopUp.translatesAutoresizingMaskIntoConstraints = false
         autoSavePopUp.identifier = .init("autoSavePopUp")
         autoSavePopUp.target = self
@@ -586,7 +602,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
                 formSwitch(L10n.text("Check for updates on launch", "启动时检查更新"),
                            autoCheckUpdatesSwitch),
             ]),
-            SettingsForm.section(L10n.text("Annotations", "批注"), rows: [
+            SettingsForm.section(L10n.text("Annotations", "批注"), rows: highlightColors.rows() + [
                 SettingsForm.row(L10n.text("Auto-save", "自动保存"), autoSavePopUp),
             ]),
             SettingsForm.section(L10n.text("Integrations", "集成"), rows: [
@@ -619,22 +635,24 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
                 SettingsForm.row(L10n.text("Height", "高度"), focusHeight),
             ]),
         ])
-        var panelRows = [SettingsForm.row(L10n.text("Reading pane style", "阅读面板样式"), paneStylePopUp)]
+        let panelHeight = SettingsFormMetrics.panelRowHeight
+        var panelRows = [SettingsForm.row(L10n.text("Reading pane style", "阅读面板样式"), paneStylePopUp, minHeight: panelHeight)]
         if #available(macOS 26.0, *) {
-            panelRows.append(formSwitch(L10n.text("Liquid Glass", "玻璃效果"), glassSwitch, identifier: "glassSwitch"))
+            panelRows.append(formSwitch(L10n.text("Liquid Glass", "玻璃效果"), glassSwitch, identifier: "glassSwitch", minHeight: panelHeight))
         }
         toolbarVisibility.setAccessibilityLabel(L10n.text("PDF toolbar visibility", "PDF 工具栏显示方式"))
         toolbarPosition.setAccessibilityLabel(L10n.text("PDF toolbar position", "PDF 工具栏停靠位置"))
         let toolbarOptions = NSStackView(views: [toolbarVisibility, toolbarPosition])
         toolbarOptions.spacing = 2
         toolbarPosition.setContentHuggingPriority(.required, for: .horizontal)
-        panelRows.append(SettingsForm.row(L10n.text("PDF toolbar", "PDF 工具栏"), toolbarOptions))
+        panelRows.append(SettingsForm.row(L10n.text("PDF toolbar", "PDF 工具栏"), toolbarOptions, minHeight: panelHeight))
         panelRows.append(sidebarWidthRow(L10n.text("Document sidebar width", "文档栏宽度"),
                                          leftSidebarWidthField, leftSidebarWidthStepper))
         panelRows.append(sidebarWidthRow(L10n.text("Navigator width", "导航栏宽度"),
                                          rightSidebarWidthField, rightSidebarWidthStepper))
         panelRows.append(SettingsForm.row(L10n.text("Floating outline max height", "浮动目录最大高度"),
-                                          sliderControl(floatingOutlineHeightSlider, valueLabel: floatingOutlineHeightValueLabel)))
+                                          sliderControl(floatingOutlineHeightSlider, valueLabel: floatingOutlineHeightValueLabel),
+                                          minHeight: panelHeight))
 
         navigatorPosition.identifier = .init("navigatorPositionPopUp")
         stackedSidebars.identifier = .init("stackedSidebarsSwitch")
@@ -767,12 +785,13 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         publishConfigurationIfChanged(updated)
     }
 
-    private func formSwitch(_ title: String, _ toggle: SettingsSwitch, identifier: String? = nil) -> NSView {
+    private func formSwitch(_ title: String, _ toggle: SettingsSwitch, identifier: String? = nil,
+                            minHeight: CGFloat = SettingsFormMetrics.rowHeight) -> NSView {
         toggle.identifier = identifier.map { NSUserInterfaceItemIdentifier($0) }
         toggle.target = self
         toggle.action = #selector(handleGeneralControlChanged(_:))
         toggle.setAccessibilityLabel(title)
-        return SettingsForm.row(title, toggle)
+        return SettingsForm.row(title, toggle, minHeight: minHeight)
     }
 
     private func configureSidebarWidthField(_ field: NSTextField, identifier: String) {
@@ -822,7 +841,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             controls.bottomAnchor.constraint(equalTo: trailingControl.bottomAnchor),
         ])
 
-        return SettingsForm.row(title, trailingControl, detail: error)
+        return SettingsForm.row(title, trailingControl, detail: error, minHeight: SettingsFormMetrics.panelRowHeight)
     }
 
     private func sliderControl(

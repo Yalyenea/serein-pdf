@@ -89,6 +89,10 @@ final class PDFMergeControllerTests: XCTestCase {
         let range = try XCTUnwrap(findView(identifier: "mergePageRange", in: editor.view) as? NSTextField)
         let submit = try XCTUnwrap(findView(identifier: "mergeAndSave", in: editor.view) as? NSButton)
         let preview = try XCTUnwrap(findView(identifier: "mergePreview", in: editor.view) as? NSImageView)
+        let deadline = Date().addingTimeInterval(1)
+        while preview.image == nil, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
         XCTAssertNotNil(preview.image)
         XCTAssertTrue(editor.view.bounds.contains(range.convert(range.bounds, to: editor.view)))
         let destination = a.url.deletingLastPathComponent().appendingPathComponent("result.pdf")

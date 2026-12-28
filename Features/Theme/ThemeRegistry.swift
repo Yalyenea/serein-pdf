@@ -54,7 +54,7 @@ struct ThemeRGBComponents: Equatable, Sendable {
 }
 
 struct ThemeHexColor: Equatable, Sendable {
-    private let value: UInt32
+    let value: UInt32
 
     init?(hex: String) {
         guard hex.count == 7, hex.first == "#",

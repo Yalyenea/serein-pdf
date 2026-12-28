@@ -72,7 +72,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     private var state = CommandPaletteState()
     private var isPointerSelection = false
     private var isInvokingCommand = false
-    private var keyEventMonitor: Any?
+    nonisolated(unsafe) private var keyEventMonitor: Any?
     private weak var parentWindow: NSWindow?
     private var targetWindowID: UUID?
     private let scrollView = NSScrollView()
@@ -118,6 +118,10 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         startKeyEventMonitor()
         onVisibilityChange?(true)
         NSApp.activate()
+    }
+
+    deinit {
+        if let keyEventMonitor { NSEvent.removeMonitor(keyEventMonitor) }
     }
 
     func dismiss(restoreParent: Bool = true) {

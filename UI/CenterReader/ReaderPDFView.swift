@@ -280,13 +280,21 @@ final class ReaderPDFView: PDFView {
         areaSelectionOverlay?.cancel()
         commentIcons.retainPages([])
         textSelectionAnchor = nil
+        markupPress = nil
         self.document = document
     }
     var onLayoutCompleted: (() -> Void)?
     var onInternalLinkNavigationRequested: ((PDFDestination) -> Bool)?
     var onInternalLinkPreviewRequested: ((PDFDestination, NSRect) -> Bool)?
     var onInternalLinkSplitRequested: ((PDFDestination) -> Bool)?
-    var onAnnotationActivationRequested: ((NSEvent) -> Bool)?
+    // Retain the page position across mouse down/up. The window may finish
+    // resizing its sidebars while a click is in progress.
+    struct AnnotationClick {
+        let event: NSEvent
+        let page: PDFPage
+        let point: NSPoint
+    }
+    var onAnnotationActivationRequested: ((AnnotationClick) -> Bool)?
     var onUserMagnificationRequested: ((NSEvent) -> Void)?
     var onZoomInRequested: (() -> Void)?
     var onZoomOutRequested: (() -> Void)?
@@ -297,6 +305,7 @@ final class ReaderPDFView: PDFView {
 
     private var pointerTrackingArea: NSTrackingArea?
     private var textSelectionAnchor: (page: PDFPage, point: NSPoint)?
+    private var markupPress: (click: AnnotationClick, dragged: Bool)?
     nonisolated(unsafe) private var textSelectionMouseMonitor: Any?
 
     override func viewDidMoveToWindow() {
@@ -404,7 +413,7 @@ final class ReaderPDFView: PDFView {
     }
 
     private func managedAnnotation(at point: NSPoint) -> PDFAnnotation? {
-        guard let page = page(for: point, nearest: false) else { return nil }
+        guard document?.canAddAnnotations == true, let page = page(for: point, nearest: false) else { return nil }
         let pagePoint = convert(point, to: page)
         return commentIcons.annotation(at: pagePoint, on: page)
             ?? HighlightService.highlightAnnotation(at: pagePoint, on: page)
@@ -416,22 +425,17 @@ final class ReaderPDFView: PDFView {
         let endpoint = textEndpoint(at: point)
         if event.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift,
            let anchor = textSelectionAnchor, let endpoint,
-           let document, anchor.page.document === document {
-            let forward = document.index(for: anchor.page) <= document.index(for: endpoint.page)
-            let start = forward ? anchor : endpoint
-            let end = forward ? endpoint : anchor
-            if let selection = document.selection(from: start.page, at: start.point,
-                                                  to: end.page, at: end.point) {
-                window?.makeFirstResponder(self)
-                setCurrentSelection(selection, animate: false)
-                return true
-            }
+           let selection = textSelection(from: anchor, to: endpoint) {
+            window?.makeFirstResponder(self)
+            setCurrentSelection(selection, animate: false)
+            return true
         }
         textSelectionAnchor = internalLink(at: event) == nil && managedAnnotation(at: point) == nil ? endpoint : nil
         return false
     }
 
     override func mouseDown(with event: NSEvent) {
+        markupPress = nil
         if event.modifierFlags.contains(.control) {
             rightMouseDown(with: event)
             return
@@ -446,10 +450,47 @@ final class ReaderPDFView: PDFView {
             }
             return
         }
-        if onAnnotationActivationRequested?(event) == true {
-            return
+        if let onAnnotationActivationRequested, document?.canAddAnnotations == true,
+           let start = textEndpoint(at: convert(event.locationInWindow, from: nil)) {
+            let click = AnnotationClick(event: event, page: start.page, point: start.point)
+            // A drag beginning inside marked text is still a text selection.
+            if event.clickCount == 1, event.modifierFlags.intersection([.command, .option, .shift]).isEmpty,
+               commentIcons.annotation(at: start.point, on: start.page) == nil,
+               HighlightService.highlightAnnotation(at: start.point, on: start.page) != nil {
+                window?.makeFirstResponder(self)
+                currentSelection = nil
+                markupPress = (click, false)
+                return
+            }
+            if onAnnotationActivationRequested(click) { return }
         }
         super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let press = markupPress else { super.mouseDragged(with: event); return }
+        let point = event.locationInWindow, start = press.click.event.locationInWindow
+        guard press.dragged || hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+        markupPress?.dragged = true
+        _ = documentView?.autoscroll(with: event)
+        guard let end = textEndpoint(at: convert(point, from: nil)) else { return }
+        currentSelection = textSelection(from: (press.click.page, press.click.point), to: end)
+    }
+
+    private func textSelection(from anchor: (page: PDFPage, point: NSPoint),
+                               to end: (page: PDFPage, point: NSPoint)) -> PDFSelection? {
+        guard let document, anchor.page.document === document, end.page.document === document else { return nil }
+        let forward = document.index(for: anchor.page) <= document.index(for: end.page)
+        let (first, last) = forward ? (anchor, end) : (end, anchor)
+        return document.selection(from: first.page, at: first.point, to: last.page, at: last.point)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let press = markupPress else { super.mouseUp(with: event); return }
+        markupPress = nil
+        if !press.dragged, press.click.page.document === document {
+            _ = onAnnotationActivationRequested?(press.click)
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
