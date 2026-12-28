@@ -2,6 +2,8 @@ import AppKit
 
 /// A pane-local physical page counter with an inline jump field.
 final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
+    private static let digitFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+
     var onBeginEditing: (() -> Void)?
     var onGoToPage: ((Int) -> Bool)?
     var onReturnFocus: (() -> Void)?
@@ -9,6 +11,7 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
 
     private let button = NSButton(title: "", target: nil, action: nil)
     private let field = NSTextField(string: "")
+    private let total = NSTextField(labelWithString: "")
     private var pageIndex = 0
     private var pageCount = 0
     private(set) var isEditing = false
@@ -23,23 +26,36 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
         button.alignment = .center
         button.target = self
         button.action = #selector(beginEditing)
-        field.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        field.font = Self.digitFont
         field.alignment = .center
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
         field.delegate = self
         field.isHidden = true
+        field.wantsLayer = true
+        field.layer?.cornerRadius = 6
+        total.font = field.font
+        total.isHidden = true
+        total.translatesAutoresizingMaskIntoConstraints = false
+        total.setContentHuggingPriority(.required, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         for control in [button, field] as [NSView] {
             control.translatesAutoresizingMaskIntoConstraints = false
             addSubview(control)
             NSLayoutConstraint.activate([
-                control.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-                control.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+                control.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
                 control.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         }
+        addSubview(total)
+        NSLayoutConstraint.activate([
+            button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            total.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+            total.centerYAnchor.constraint(equalTo: centerYAnchor),
+            field.trailingAnchor.constraint(equalTo: total.leadingAnchor, constant: -3),
+        ])
         refreshLanguage()
         refreshThemeAppearance()
     }
@@ -55,10 +71,11 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     }
 
     override var intrinsicContentSize: NSSize {
-        let width = NSString(string: displayText).size(withAttributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
-        ]).width
-        return NSSize(width: max(46, ceil(width) + 16), height: 24)
+        // Reserve enough digits to enter the last page without shifting the status bar.
+        let attributes: [NSAttributedString.Key: Any] = [.font: Self.digitFont]
+        let current = (displayText as NSString).size(withAttributes: attributes).width
+        let last = ("\(pageCount) / \(pageCount)" as NSString).size(withAttributes: attributes).width
+        return NSSize(width: max(46, ceil(max(current, last)) + 16), height: 24)
     }
 
     func update(pageIndex: Int, pageCount: Int, displayMode: ReaderDisplayMode, displayPrefix: String = "") {
@@ -77,8 +94,8 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
         let text = "\(displayPrefix)\(pages) / \(pageCount)"
         guard displayText != text else { return }
         displayText = text
+        total.stringValue = "/ \(pageCount)"
         button.setAccessibilityValue(displayText)
-        field.placeholderString = "1–\(pageCount)"
         refreshLanguage()
         invalidateIntrinsicContentSize()
         refreshThemeAppearance()
@@ -102,25 +119,33 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     func refreshThemeAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             field.textColor = NightModeStyle.primaryTextColor
+            total.textColor = NightModeStyle.secondaryTextColor
+            field.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.10).cgColor
             if let editor = field.currentEditor() as? NSTextView {
                 editor.textColor = NightModeStyle.primaryTextColor
                 editor.insertionPointColor = NightModeStyle.primaryTextColor
             }
             button.attributedTitle = NSAttributedString(string: displayText, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
+                .font: Self.digitFont,
                 .foregroundColor: NightModeStyle.secondaryTextColor,
             ])
         }
     }
 
     @objc func beginEditing() {
-        guard pageCount > 0, !isEditing else { return }
+        guard pageCount > 0 else { return }
+        if isEditing {
+            field.selectText(nil)
+            return
+        }
         onBeginEditing?()
         isEditing = true
-        onEditingStateChanged?(true)
         field.stringValue = "\(pageIndex + 1)"
         button.isHidden = true
         field.isHidden = false
+        total.isHidden = false
+        onEditingStateChanged?(true)
+        window?.layoutIfNeeded()
         field.selectText(nil)
     }
 
@@ -137,12 +162,13 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     func cancelEditing(restoreFocus: Bool = false) {
         guard isEditing else { return }
         isEditing = false
-        onEditingStateChanged?(false)
         if let editor = field.currentEditor(), window?.firstResponder === editor {
             window?.makeFirstResponder(nil)
         }
         field.isHidden = true
+        total.isHidden = true
         button.isHidden = false
+        onEditingStateChanged?(false)
         if restoreFocus { onReturnFocus?() }
     }
 

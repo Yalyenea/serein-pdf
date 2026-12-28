@@ -32,6 +32,7 @@ extension AppDelegate {
         recentFilesPaletteController?.close()
         libraryPaletteController?.close()
         closeOpenTabsPalette()
+        (commandPaletteController?.window as? CompactPalettePanel)?.usesGlass = appConfiguration.layout.usesGlass
         commandPaletteController?.show(
             commands: availableCommands.map(\.command),
             bindings: appConfiguration.shortcuts.bindings,
@@ -62,7 +63,7 @@ extension AppDelegate {
                 guard let item = configuredMenuItem(for: command, in: mainMenu),
                       validateMenuItem(item) else { return nil }
                 let title = switch command {
-                case .closeCurrentTab, .sendContextToCodex:
+                case .closeCurrentTab, .sendContextToCodex, .mergePDFs, .editPDF:
                     item.title
                 default:
                     command.menuTitle
@@ -107,6 +108,7 @@ extension AppDelegate {
             )
         }
         configurePaletteSplitShortcuts()
+        (recentFilesPaletteController?.window as? CompactPalettePanel)?.usesGlass = appConfiguration.layout.usesGlass
         recentFilesPaletteController?.show(
             with: documentStore.recentDocumentURLs,
             relativeTo: mainWindowController?.window
@@ -129,6 +131,7 @@ extension AppDelegate {
                 self?.openRecentDocuments([url])
             }
         }
+        (libraryPaletteController?.window as? CompactPalettePanel)?.usesGlass = appConfiguration.layout.usesGlass
         libraryPaletteController?.show(
             folderURLs: appConfiguration.library.folderURLs,
             relativeTo: mainWindowController?.window

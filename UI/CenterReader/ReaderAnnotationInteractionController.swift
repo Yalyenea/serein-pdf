@@ -65,6 +65,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     func refreshThemeAppearance() {
+        commentEditorPanel?.editor.cardView.usesGlass = documentStore.appConfiguration.layout.usesGlass
         commentEditorPanel?.refreshThemeAppearance()
         scheduleOverlayRefresh()
     }
@@ -301,6 +302,7 @@ final class ReaderAnnotationInteractionController: NSObject {
         guard let session = activeSession(), let hostView else { return }
 
         let editor = AnnotationCommentEditorViewController(group: group)
+        editor.cardView.usesGlass = documentStore.appConfiguration.layout.usesGlass
         editor.onSave = { [weak self] comment in
             guard let self else { return }
             _ = self.documentStore.updateComment(

@@ -7,6 +7,7 @@ struct DocumentSearchMatch {
     let textRange: NSRange
     let matchedText: String
     let previewText: String
+    let previewMatchRange: NSRange
 }
 
 struct SearchOptions: Equatable, Sendable {
@@ -36,6 +37,7 @@ struct SearchSidebarMatch {
     let textRange: NSRange
     let matchedText: String
     let previewText: String
+    let previewMatchRange: NSRange
 }
 
 struct SearchSidebarSection {
@@ -98,7 +100,8 @@ struct SearchSnapshot {
                 pageIndex: match.pageIndex,
                 textRange: match.textRange,
                 matchedText: match.matchedText,
-                previewText: match.previewText
+                previewText: match.previewText,
+                previewMatchRange: match.previewMatchRange
             )
         }
 
@@ -169,12 +172,15 @@ final class DocumentSearchOperation: NSObject {
     private var currentMatches: [DocumentSearchMatch] = []
     private var currentTextContext = DocumentSearchTextContext()
     private var isCancelled = false
+    private let loadDocument: (SearchSnapshotSource.Target) -> PDFDocument?
 
     init(
         source: SearchSnapshotSource,
-        cachedMatchesBySessionID: [UUID: [DocumentSearchMatch]] = [:]
+        cachedMatchesBySessionID: [UUID: [DocumentSearchMatch]] = [:],
+        loadDocument: @escaping (SearchSnapshotSource.Target) -> PDFDocument? = { PDFDocument(url: $0.url) }
     ) {
         self.source = source
+        self.loadDocument = loadDocument
         matchesBySessionID = cachedMatchesBySessionID
         super.init()
     }
@@ -210,7 +216,7 @@ final class DocumentSearchOperation: NSObject {
         }
 
         let target = source.targets[targetIndex]
-        guard let document = PDFDocument(url: target.url) else {
+        guard let document = loadDocument(target) else {
             matchesBySessionID[target.sessionID] = []
             targetIndex += 1
             onUpdate?(matchesBySessionID, true)
@@ -316,13 +322,15 @@ private enum DocumentSearchService {
         }
         let matchRange = Range(textRange, in: pageText)
         let matchedText = normalize(selection.string ?? query)
+        let preview = previewSnippet(in: pageText, around: matchRange, matchedText: matchedText)
 
         return DocumentSearchMatch(
             matchIndex: matchIndex,
             pageIndex: pageIndex,
             textRange: textRange,
             matchedText: matchedText,
-            previewText: previewSnippet(in: pageText, around: matchRange, fallback: matchedText)
+            previewText: preview.text,
+            previewMatchRange: preview.range
         )
     }
 
@@ -353,18 +361,25 @@ private enum DocumentSearchService {
     private static func previewSnippet(
         in pageText: String,
         around range: Range<String.Index>?,
-        fallback: String
-    ) -> String {
-        guard let range else { return fallback }
+        matchedText: String
+    ) -> (text: String, range: NSRange) {
+        let length = matchedText.utf16.count
+        guard let range else { return (matchedText, NSRange(location: 0, length: length)) }
 
         let prefixStart = pageText.index(range.lowerBound, offsetBy: -36, limitedBy: pageText.startIndex)
             ?? pageText.startIndex
         let suffixEnd = pageText.index(range.upperBound, offsetBy: 44, limitedBy: pageText.endIndex)
             ?? pageText.endIndex
-        let snippet = normalize(String(pageText[prefixStart..<suffixEnd]))
-        let trimmedPrefix = prefixStart == pageText.startIndex ? "" : "…"
-        let trimmedSuffix = suffixEnd == pageText.endIndex ? "" : "…"
-        return "\(trimmedPrefix)\(snippet)\(trimmedSuffix)"
+        // Keep this occurrence distinct when the same word appears repeatedly in the snippet.
+        let before = pageText[prefixStart..<range.lowerBound]
+        let after = pageText[range.upperBound..<suffixEnd]
+        var prefix = normalize(String(before))
+        var suffix = normalize(String(after))
+        if !prefix.isEmpty, before.last?.isWhitespace == true { prefix += " " }
+        if !suffix.isEmpty, after.first?.isWhitespace == true { suffix = " " + suffix }
+        if prefixStart != pageText.startIndex { prefix = "…" + prefix }
+        if suffixEnd != pageText.endIndex { suffix += "…" }
+        return (prefix + matchedText + suffix, NSRange(location: prefix.utf16.count, length: length))
     }
 
     private static func normalize(_ text: String) -> String {

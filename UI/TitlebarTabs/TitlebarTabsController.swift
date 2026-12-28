@@ -69,7 +69,7 @@ private final class TitlebarTabsContainerView: NSView {
     }
 }
 
-final class TitlebarTabsController: NSViewController {
+final class TitlebarTabsController: NSViewController, NSWindowDelegate {
     static let defaultStripSize = NSSize(width: 760, height: TabChrome.titlebarHeight)
     private static let hiddenStripSize = NSSize(width: 1, height: 1)
 
@@ -105,12 +105,14 @@ final class TitlebarTabsController: NSViewController {
     private let scrollView = TitlebarTabsScrollView()
     private let overflowButton = NSButton()
     private var overflowWidth: NSLayoutConstraint!
-    private let overflow = NSPopover()
+    private var overflow: CompactPalettePanel?
+    private var overflowPicker: TabOverflowPickerController?
     private let stackView = NSStackView()
     var usesGlassSelection = false {
         didSet {
             guard oldValue != usesGlassSelection else { return }
             coordinator.tabItems(in: stackView).forEach { $0.usesGlassSelection = usesGlassSelection }
+            overflow?.usesGlass = usesGlassSelection
         }
     }
     private let documentContainerView = NSView()
@@ -197,7 +199,6 @@ final class TitlebarTabsController: NSViewController {
         overflowButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(overflowButton)
         overflowWidth = overflowButton.widthAnchor.constraint(equalToConstant: 0)
-        overflow.behavior = .transient
 
         let stripWidthConstraint = container.widthAnchor.constraint(equalToConstant: Self.defaultStripSize.width)
         self.stripWidthConstraint = stripWidthConstraint
@@ -258,29 +259,64 @@ final class TitlebarTabsController: NSViewController {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             overflowButton.contentTintColor = NightModeStyle.secondaryTextColor
         }
-        if overflow.isShown {
-            overflow.appearance = view.effectiveAppearance
-            (overflow.contentViewController as? TabOverflowPickerController)?.refreshChromeColors()
-        }
+        overflow?.appearance = view.effectiveAppearance
+        overflow?.refreshSurface()
+        overflowPicker?.refreshChromeColors()
     }
 
     @objc private func showOverflow() {
-        guard let fingerprint = displayedTabsFingerprint else { return }
+        guard let fingerprint = displayedTabsFingerprint, let owner = view.window else { return }
+        if let overflow {
+            overflow.close()
+            return
+        }
         let picker = TabOverflowPickerController()
-        picker.onDismiss = { [weak self] in self?.overflow.close() }
+        picker.onDismiss = { [weak self] in self?.overflow?.close() }
+        picker.onMerge = { [weak self] in
+            self?.overflow?.close()
+            self?.coordinator.mergeSelection()
+        }
         picker.onChoose = { [weak self] id, flags in
             guard let self else { return }
-            self.overflow.close()
+            if flags.contains(.option) || flags.intersection([.command, .shift]).isEmpty {
+                self.overflow?.close()
+            }
             if flags.contains(.option) {
                 self.onAlternateSessionActivationRequested?(id)
             } else {
                 self.coordinator.handleSessionSelection(id, modifierFlags: flags)
             }
         }
-        picker.update(fingerprint)
-        overflow.appearance = view.effectiveAppearance
-        overflow.contentViewController = picker
-        overflow.show(relativeTo: overflowButton.bounds, of: overflowButton, preferredEdge: .minY)
+        picker.update(fingerprint, mergeCount: documentStore.selectedPDFSessionIDs(in: windowID).count)
+        let panel = CompactPalettePanel(size: picker.preferredContentSize, title: overflowButton.toolTip ?? "",
+                                        surface: picker.panel)
+        overflow = panel
+        overflowPicker = picker
+        panel.level = owner.level
+        panel.delegate = self
+        panel.isMovableByWindowBackground = false
+        panel.usesGlass = usesGlassSelection
+        panel.appearance = view.effectiveAppearance
+        picker.refreshChromeColors()
+        let anchor = owner.convertToScreen(overflowButton.convert(overflowButton.bounds, to: nil))
+        let frame = NSRect(x: anchor.maxX - panel.frame.width, y: anchor.minY - 7 - panel.frame.height,
+                           width: panel.frame.width, height: panel.frame.height)
+        panel.setFrame(panel.constrainFrameRect(frame, to: owner.screen), display: false)
+        owner.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        picker.focusSearch()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        overflow?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let panel = overflow else { return }
+        panel.delegate = nil
+        panel.parent?.removeChildWindow(panel)
+        overflow = nil
+        overflowPicker = nil
     }
 
     override func viewDidLayout() {
@@ -321,9 +357,7 @@ final class TitlebarTabsController: NSViewController {
         needsRevealActiveTab = fingerprint.activeSessionID != displayedTabsFingerprint?.activeSessionID
             || fingerprint.items.map(\.id) != displayedTabsFingerprint?.items.map(\.id)
         displayedTabsFingerprint = fingerprint
-        if overflow.isShown {
-            (overflow.contentViewController as? TabOverflowPickerController)?.update(fingerprint)
-        }
+        overflowPicker?.update(fingerprint, mergeCount: documentStore.selectedPDFSessionIDs(in: windowID).count)
 
         coordinator.rebuildTabItems(
             in: stackView,
@@ -370,7 +404,7 @@ final class TitlebarTabsController: NSViewController {
         let overflows = isTabsStripVisible && CGFloat(count) * DocumentTabItemView.minimumTitlebarWidth > availableSize.width
         overflowButton.isHidden = !overflows
         overflowWidth.constant = overflows ? min(TabChrome.toolbarButtonSize, availableSize.width) : 0
-        if !overflows, overflow.isShown { overflow.close() }
+        if !overflows { overflow?.close() }
         let size: NSSize
         if isTabsStripVisible {
             fitTabs(to: availableSize.width - overflowWidth.constant)

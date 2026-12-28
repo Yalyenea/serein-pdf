@@ -6,6 +6,11 @@ final class OverviewPageItemView: NSView {
     private var isSelected = false
     private var isHovered = false
     var onSelect: ((Int) -> Void)?
+    var onPress: ((Int, NSEvent) -> Bool)?
+    var onDrag: ((Int, NSEvent) -> Void)?
+    var onMenu: ((Int) -> NSMenu?)?
+    private var dragOrigin: NSPoint?
+    private var selectsOnRelease = false
 
     private let paper = NSView()
     private let imageView = NSImageView()
@@ -13,6 +18,7 @@ final class OverviewPageItemView: NSView {
     private let dot = NSView()
     private let ring = NSView()
     var thumbnailImage: NSImage? { imageView.image }
+    var paperFrameInWindow: NSRect { convert(paperRect, to: nil) }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -23,7 +29,7 @@ final class OverviewPageItemView: NSView {
         ring.layer?.cornerRadius = 4
         ring.layer?.borderWidth = 1.5
         dot.layer?.cornerRadius = 2
-        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.imageScaling = .scaleAxesIndependently
         addSubview(paper)
         paper.addSubview(imageView)
         addSubview(ring)
@@ -42,14 +48,17 @@ final class OverviewPageItemView: NSView {
 
     func configure(index: Int, current: Bool, selected: Bool) {
         pageIndex = index
-        isCurrent = current
         isHovered = false
-        dot.isHidden = !current
         pageLabel.stringValue = "\(index + 1)"
-        pageLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: current ? .semibold : .regular)
-        setAccessibilityLabel(L10n.text("Page \(index + 1)", "第 \(index + 1) 页"))
+        setCurrent(current)
         setSelected(selected)
         refreshTheme()
+    }
+
+    func setCurrent(_ current: Bool) {
+        isCurrent = current
+        dot.isHidden = !current
+        pageLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: current ? .semibold : .regular)
         needsLayout = true
     }
 
@@ -61,6 +70,7 @@ final class OverviewPageItemView: NSView {
     }
 
     func refreshTheme() {
+        setAccessibilityLabel(L10n.text("Page \(pageIndex + 1)", "第 \(pageIndex + 1) 页"))
         imageView.contentFilters = NightModeStyle.makePDFContentFilters(for: effectiveAppearance)
         let theme = ThemeManager.shared.snapshot.descriptor(for: effectiveAppearance)
         let ink = theme.color(for: .primaryText, appearance: effectiveAppearance)
@@ -78,10 +88,22 @@ final class OverviewPageItemView: NSView {
         pageLabel.textColor = theme.color(for: role, appearance: effectiveAppearance)
     }
 
+    private var paperRect: NSRect {
+        var area = NSRect(x: 0, y: OverviewGridLayout.captionHeight, width: bounds.width,
+                          height: bounds.height - OverviewGridLayout.captionHeight)
+        // The image's point size tracks the render request; its bitmap keeps
+        // the actual orientation and aspect of each page in a mixed document.
+        if let rep = thumbnailImage?.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+            let scale = min(area.width / CGFloat(rep.pixelsWide), area.height / CGFloat(rep.pixelsHigh))
+            let w = (CGFloat(rep.pixelsWide) * scale).rounded(), h = (CGFloat(rep.pixelsHigh) * scale).rounded()
+            area = NSRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+        }
+        return area
+    }
+
     override func layout() {
         super.layout()
-        paper.frame = NSRect(x: 0, y: OverviewGridLayout.captionHeight, width: bounds.width,
-                             height: bounds.height - OverviewGridLayout.captionHeight)
+        paper.frame = paperRect
         imageView.frame = paper.bounds
         ring.frame = paper.frame.insetBy(dx: -2.5, dy: -2.5)
         pageLabel.sizeToFit()
@@ -90,8 +112,8 @@ final class OverviewPageItemView: NSView {
         dot.frame = NSRect(x: x - 7, y: pageLabel.frame.midY - 2, width: 4, height: 4)
     }
 
-    func setThumbnail(_ image: NSImage?) { imageView.image = image }
-    func clearThumbnail() { imageView.image = nil }
+    func setThumbnail(_ image: NSImage?) { imageView.image = image; needsLayout = true }
+    func clearThumbnail() { setThumbnail(nil) }
 
     override func mouseEntered(with event: NSEvent) { isHovered = true; updateEmphasis() }
     override func mouseExited(with event: NSEvent) { isHovered = false; updateEmphasis() }
@@ -100,7 +122,30 @@ final class OverviewPageItemView: NSView {
         super.hitTest(point) == nil ? nil : self
     }
 
-    override func mouseDown(with event: NSEvent) { onSelect?(pageIndex) }
+    override func mouseDown(with event: NSEvent) {
+        if let onPress {
+            dragOrigin = event.locationInWindow
+            selectsOnRelease = onPress(pageIndex, event)
+        } else {
+            onSelect?(pageIndex)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let origin = dragOrigin,
+              hypot(event.locationInWindow.x - origin.x, event.locationInWindow.y - origin.y) >= 4 else { return }
+        dragOrigin = nil
+        selectsOnRelease = false
+        onDrag?(pageIndex, event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        dragOrigin = nil
+        if selectsOnRelease { onSelect?(pageIndex) }
+        selectsOnRelease = false
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? { onMenu?(pageIndex) }
     override func accessibilityPerformPress() -> Bool {
         onSelect?(pageIndex)
         return true

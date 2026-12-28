@@ -23,13 +23,17 @@ final class PresentationAnnotationOverlayView: NSView {
     private(set) var laserSamples: [LaserSample] = []
     private(set) var laserLocation: NSPoint?
     private(set) var isToolbarPinned = true
-    var isToolbarVisible: Bool { !toolbar.isHidden && !isHiddenOrHasHiddenAncestor }
+    var isToolbarVisible: Bool { !toolbar.isHidden && toolbarRevealButton.isHidden && !isHiddenOrHasHiddenAncestor }
     var isLaserTimerRunning: Bool { laserTimer?.isValid == true }
 
     static let laserLifetime: TimeInterval = 0.45
-    private let toolbar = NSView()
+    private let toolbar = GlassSurfaceView()
+    private var usesGlass = false
+    private var toolbarSize = NSSize.zero
     private let toolbarPinButton = PresentationToolButton()
     private let toolbarRevealButton = NSButton()
+    private let toolIndicator = NSImageView()
+    private let revealArrow = NSImageView()
     private var isToolbarRevealed = false
     private var buttons: [PresentationToolButton] = []
     private var dividers: [NSView] = []
@@ -60,14 +64,20 @@ final class PresentationAnnotationOverlayView: NSView {
 
     override func layout() {
         super.layout()
-        toolbar.setFrameOrigin(NSPoint(x: (bounds.midX - toolbar.frame.width / 2).rounded(), y: 12))
-        toolbarRevealButton.frame = NSRect(x: bounds.midX - 18, y: 8, width: 36, height: 16)
+        positionToolbar()
         refreshGeometry()
+    }
+
+    private func positionToolbar() {
+        let expanded = toolbarRevealButton.isHidden
+        let size = expanded ? toolbarSize : toolbarRevealButton.frame.size
+        toolbar.frame = NSRect(x: (bounds.midX - size.width / 2).rounded(), y: expanded ? 12 : 8,
+                               width: size.width, height: size.height)
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        refreshThemeAppearance()
+        refreshThemeAppearance(usesGlass: usesGlass)
     }
 
     override func viewDidMoveToWindow() {
@@ -107,10 +117,7 @@ final class PresentationAnnotationOverlayView: NSView {
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
         if !toolbar.isHidden, toolbar.frame.contains(local) {
-            return super.hitTest(point)
-        }
-        if !toolbarRevealButton.isHidden, toolbarRevealButton.frame.contains(local) {
-            return toolbarRevealButton
+            return toolbarRevealButton.isHidden ? super.hitTest(point) : toolbarRevealButton
         }
         return tool != .pointer && pageLocation(at: local) != nil ? self : nil
     }
@@ -118,8 +125,7 @@ final class PresentationAnnotationOverlayView: NSView {
     override func resetCursorRects() {
         guard isPresentationEnabled, tool != .pointer, let pageFrame else { return }
         let page = pageFrame.intersection(bounds)
-        let controls = toolbar.isHidden ? toolbarRevealButton : toolbar
-        let excluded = controls.isHidden ? NSRect.null : controls.frame.intersection(page)
+        let excluded = toolbar.isHidden ? NSRect.null : toolbar.frame.intersection(page)
         if excluded.isNull {
             addCursorRect(page, cursor: .crosshair)
         } else {
@@ -196,7 +202,6 @@ final class PresentationAnnotationOverlayView: NSView {
     func refreshGeometry() {
         guard isPresentationEnabled else {
             toolbar.isHidden = true
-            toolbarRevealButton.isHidden = true
             return
         }
         let page = pdfView?.currentPage
@@ -212,20 +217,19 @@ final class PresentationAnnotationOverlayView: NSView {
         geometryPage = page
         pageFrame = nextFrame
         applyToolbarVisibility()
-        refreshThemeAppearance()
+        updateButtons()
         needsDisplay = true
     }
 
-    func refreshThemeAppearance() {
+    func refreshThemeAppearance(usesGlass: Bool) {
+        self.usesGlass = usesGlass
+        guard isPresentationEnabled else { return }
+        toolbar.applyGlass(usesGlass, radius: toolbar.bounds.height / 2)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let surface = NightModeStyle.readerBackdropColor.withAlphaComponent(0.96).cgColor
             let edge = NightModeStyle.primaryTextColor.withAlphaComponent(0.14).cgColor
-            toolbar.layer?.backgroundColor = surface
-            toolbar.layer?.borderColor = edge
             for divider in dividers { divider.layer?.backgroundColor = edge }
-            toolbarRevealButton.layer?.backgroundColor = surface
-            toolbarRevealButton.layer?.borderColor = edge
-            toolbarRevealButton.contentTintColor = NightModeStyle.secondaryTextColor
+            toolIndicator.contentTintColor = NightModeStyle.primaryTextColor
+            revealArrow.contentTintColor = NightModeStyle.secondaryTextColor
         }
         updateButtons()
     }
@@ -249,11 +253,19 @@ final class PresentationAnnotationOverlayView: NSView {
     }
 
     private func applyToolbarVisibility() {
-        let available = isPresentationEnabled && pdfView?.currentPage != nil
-        let wasHidden = toolbar.isHidden
-        toolbar.isHidden = !available || (!isToolbarPinned && !isToolbarRevealed)
-        toolbarRevealButton.isHidden = !available || !toolbar.isHidden
-        if wasHidden != toolbar.isHidden { window?.invalidateCursorRects(for: self) }
+        let hidden = !isPresentationEnabled || pdfView?.currentPage == nil
+        let expanded = isToolbarPinned || isToolbarRevealed
+        guard toolbar.isHidden != hidden || toolbarRevealButton.isHidden != expanded else { return }
+        toolbar.isHidden = hidden
+        toolbarRevealButton.isHidden = expanded
+        revealArrow.isHidden = expanded
+        toolIndicator.isHidden = expanded
+        toolbarPinButton.isHidden = !expanded
+        for button in buttons { button.isHidden = !expanded }
+        for divider in dividers { divider.isHidden = !expanded }
+        positionToolbar()
+        refreshThemeAppearance(usesGlass: usesGlass)
+        window?.invalidateCursorRects(for: self)
     }
 
     @discardableResult
@@ -309,8 +321,7 @@ final class PresentationAnnotationOverlayView: NSView {
 
     func pageLocation(at point: NSPoint) -> (page: PDFPage, point: NSPoint)? {
         guard bounds.contains(point), let pdfView,
-              (toolbar.isHidden || !toolbar.frame.contains(point)),
-              (toolbarRevealButton.isHidden || !toolbarRevealButton.frame.contains(point)) else { return nil }
+              toolbar.isHidden || !toolbar.frame.contains(point) else { return nil }
         let pdfPoint = pdfView.convert(point, from: self)
         guard let page = pdfView.page(for: pdfPoint, nearest: false) else { return nil }
         let pagePoint = pdfView.convert(pdfPoint, to: page)
@@ -463,14 +474,13 @@ final class PresentationAnnotationOverlayView: NSView {
         }
         toolbarRevealButton.toolTip = L10n.text("Show presentation tools", "显示演示工具")
         toolbarRevealButton.setAccessibilityLabel(toolbarRevealButton.toolTip)
+        toolbarRevealButton.setAccessibilityValue(items[tool.rawValue].label)
         refreshPin()
     }
 
     private func configureToolbar() {
-        toolbar.wantsLayer = true
-        toolbar.layer?.cornerCurve = .continuous
-        toolbar.layer?.cornerRadius = 11
-        toolbar.layer?.borderWidth = 0.5
+        toolbar.identifier = .init("presentation-toolbar")
+        toolbar.isHidden = true
         addSubview(toolbar)
 
         for (index, item) in items.enumerated() {
@@ -488,7 +498,7 @@ final class PresentationAnnotationOverlayView: NSView {
         toolbarPinButton.symbolConfiguration = .init(pointSize: 12, weight: .regular)
         toolbarPinButton.action = #selector(toggleToolbarPin(_:))
         let size = TabChrome.toolbarButtonSize
-        let padding: CGFloat = 3
+        let padding: CGFloat = 4
         var x = padding
         for (index, button) in (buttons + [toolbarPinButton]).enumerated() {
             if index == 3 || button === toolbarPinButton {
@@ -509,26 +519,34 @@ final class PresentationAnnotationOverlayView: NSView {
             toolbar.addSubview(button)
             x += size
         }
-        toolbar.setFrameSize(NSSize(width: x + padding, height: size + padding * 2))
+        toolbarSize = NSSize(width: x + padding, height: size + padding * 2)
 
-        toolbarRevealButton.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: nil)
-        toolbarRevealButton.symbolConfiguration = .init(pointSize: 9, weight: .medium)
-        toolbarRevealButton.imagePosition = .imageOnly
+        toolIndicator.frame = NSRect(x: 8, y: 3, width: 16, height: 16)
+        toolIndicator.symbolConfiguration = .init(pointSize: 11, weight: .medium)
+        revealArrow.frame = NSRect(x: 28, y: 5, width: 12, height: 12)
+        revealArrow.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: nil)
+        revealArrow.symbolConfiguration = .init(pointSize: 9, weight: .medium)
+        for icon in [toolIndicator, revealArrow] {
+            icon.setAccessibilityElement(false)
+            toolbar.addSubview(icon)
+        }
+        toolbarRevealButton.frame = NSRect(x: 0, y: 0, width: 48, height: 22)
+        toolbarRevealButton.title = ""
         toolbarRevealButton.isBordered = false
-        toolbarRevealButton.wantsLayer = true
-        toolbarRevealButton.layer?.cornerRadius = 8
-        toolbarRevealButton.layer?.borderWidth = 0.5
         toolbarRevealButton.identifier = .init("presentation-toolbar-reveal")
         toolbarRevealButton.target = self
         toolbarRevealButton.action = #selector(revealToolbar(_:))
         toolbarRevealButton.isHidden = true
-        addSubview(toolbarRevealButton)
+        toolbar.addSubview(toolbarRevealButton)
         refreshLanguage()
     }
 
     private func updateButtons() {
         let page = pdfView?.currentPage
         let hasMarks = page.map { current in strokes.contains { $0.page === current } } == true
+        let selected = buttons[tool.rawValue]
+        toolIndicator.image = selected.image
+        toolbarRevealButton.setAccessibilityValue(selected.toolTip)
         for (index, button) in buttons.enumerated() {
             button.state = index == tool.rawValue ? .on : .off
             button.isEnabled = isPresentationEnabled && page != nil && (index < 3 || hasMarks)
@@ -595,7 +613,7 @@ private final class PresentationToolButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         if state == .on || (hovered && isEnabled) {
             NightModeStyle.primaryTextColor.withAlphaComponent(state == .on ? 0.13 : 0.06).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+            NSBezierPath(ovalIn: bounds).fill()
         }
         super.draw(dirtyRect)
     }

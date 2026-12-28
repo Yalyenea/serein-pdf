@@ -165,8 +165,7 @@ final class FloatingOutlineViewController: NSViewController {
     private var hasFloatingState = false
     private let hoverView = FloatingOutlineHoverView()
     private let markerView = FloatingOutlineMarkerView()
-    private let panelView = NSView()
-    private var glassBackground: NSView?
+    private let panelView = GlassSurfaceView()
     private let topResizeHandle = FloatingOutlineResizeHandleView()
     private let bottomResizeHandle = FloatingOutlineResizeHandleView()
     private var locationResolver = OutlineLocationResolver(nodes: [])
@@ -392,29 +391,7 @@ final class FloatingOutlineViewController: NSViewController {
     }
 
     private func refreshSurface() {
-        let usesGlass = documentStore.appConfiguration.layout.usesGlass
-        if #available(macOS 26, *), usesGlass {
-            if glassBackground == nil {
-                let glass = NSGlassEffectView(frame: panelView.bounds)
-                glass.autoresizingMask = [.width, .height]
-                glass.style = .regular
-                glass.cornerRadius = Self.cornerRadius
-                glass.setAccessibilityElement(false)
-                panelView.addSubview(glass, positioned: .below, relativeTo: nil)
-                glassBackground = glass
-            }
-            (glassBackground as? NSGlassEffectView)?.refreshSelectionTint()
-        } else {
-            glassBackground?.removeFromSuperview()
-            glassBackground = nil
-        }
-        hoverView.effectiveAppearance.performAsCurrentDrawingAppearance {
-            panelView.layer?.masksToBounds = !usesGlass
-            panelView.layer?.backgroundColor = usesGlass ? nil
-                : NightModeStyle.readerBackdropColor.withAlphaComponent(0.96).cgColor
-            panelView.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.14).cgColor
-            panelView.layer?.borderWidth = usesGlass ? 0 : 0.5
-        }
+        panelView.applyGlass(documentStore.appConfiguration.layout.usesGlass, radius: Self.cornerRadius)
     }
 
     func setSuppressed(_ suppressed: Bool) {

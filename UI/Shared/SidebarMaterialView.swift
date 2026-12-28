@@ -84,6 +84,11 @@ class SidebarMaterialView: NSView {
         applySurface()
     }
 
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        applySurface()
+    }
+
     var usesWindowMaterial = false {
         didSet {
             if usesWindowMaterial != oldValue { applySurface() }
@@ -92,7 +97,9 @@ class SidebarMaterialView: NSView {
 
     func applySurface() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let surface = usesWindowMaterial ? NSColor.clear : NightModeStyle.readerBackdropColor
+            // The floating host supplies its own background while it borrows a sidebar.
+            let surface = usesWindowMaterial || superview is GlassSurfaceView
+                ? NSColor.clear : NightModeStyle.readerBackdropColor
             layer?.backgroundColor = surface.cgColor
             tintView.layer?.backgroundColor = surface.cgColor
         }

@@ -11,29 +11,22 @@ private struct SearchSelectionKey: Equatable {
 }
 
 private final class SearchResultCellView: NSTableCellView {
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(labelWithString: "")
+    private let snippet = NSTextField(wrappingLabelWithString: "")
+    private let page = NSTextField(labelWithString: "")
+    private let font = NSFont.systemFont(ofSize: 12)
+    private var match: SearchSidebarMatch?
+    private var renderedWidth: CGFloat = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        titleLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        titleLabel.textColor = NightModeStyle.primaryTextColor
-        titleLabel.lineBreakMode = .byTruncatingTail
-        subtitleLabel.font = .systemFont(ofSize: 11, weight: .regular)
-        subtitleLabel.textColor = NightModeStyle.secondaryTextColor
-        subtitleLabel.lineBreakMode = .byTruncatingTail
-
-        let stack = NSStackView(views: [titleLabel, subtitleLabel])
-        stack.orientation = .vertical
-        stack.spacing = 2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        snippet.font = font
+        snippet.maximumNumberOfLines = 2
+        snippet.lineBreakMode = .byWordWrapping
+        snippet.cell?.truncatesLastVisibleLine = true
+        page.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        addSubview(snippet)
+        addSubview(page)
+        textField = snippet
     }
 
     @available(*, unavailable)
@@ -41,18 +34,48 @@ private final class SearchResultCellView: NSTableCellView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(pageIndex: Int, previewText: String, sessionTitle: String?, showsSessionTitle: Bool) {
-        if showsSessionTitle, let sessionTitle {
-            titleLabel.stringValue = L10n.text("\(sessionTitle) · Page \(pageIndex + 1)", "\(sessionTitle) · 第 \(pageIndex + 1) 页")
-        } else {
-            titleLabel.stringValue = L10n.text("Page \(pageIndex + 1)", "第 \(pageIndex + 1) 页")
-        }
-        subtitleLabel.stringValue = previewText
+    func configure(_ match: SearchSidebarMatch, showsPage: Bool) {
+        self.match = match
+        page.isHidden = !showsPage
+        page.stringValue = String(match.pageIndex + 1)
+        page.setAccessibilityLabel(L10n.pageTitle(match.pageIndex))
+        page.textColor = NightModeStyle.secondaryTextColor
+        toolTip = match.previewText
+        renderedWidth = 0
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        guard let match, bounds.width > 0, renderedWidth != bounds.width else { return }
+        renderedWidth = bounds.width
+        page.sizeToFit()
+        page.setFrameOrigin(NSPoint(x: bounds.maxX - page.frame.width - 8, y: bounds.maxY - page.frame.height - 6))
+        let width = max(1, bounds.width - 16 - (page.isHidden ? 0 : page.frame.width + 5))
+        // Cap the context before the match so even a narrow sidebar shows the hit on line one.
+        let text = match.previewText as NSString
+        let leading = text.substring(to: match.previewMatchRange.location)
+        let reversed = NSAttributedString(string: String(leading.reversed()), attributes: [.font: font])
+        let length = CTTypesetterSuggestLineBreak(CTTypesetterCreateWithAttributedString(reversed), 0, width * 0.56)
+        let start = reversed.length - length
+        let visible = (start > 0 ? "…" : "") + text.substring(from: start)
+        let result = NSMutableAttributedString(string: visible, attributes: [
+            .font: font, .foregroundColor: NightModeStyle.primaryTextColor,
+        ])
+        let range = NSRange(location: length + (start > 0 ? 1 : 0), length: match.previewMatchRange.length)
+        result.addAttributes([
+            .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+            .backgroundColor: NightModeStyle.highlightColor(for: .pink, appearance: effectiveAppearance)
+                .withAlphaComponent(0.28),
+        ], range: range)
+        snippet.attributedStringValue = result
+        let size = snippet.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: bounds.height))
+        snippet.frame = NSRect(x: 8, y: floor((bounds.height - size.height) / 2), width: width, height: ceil(size.height))
     }
 }
 
 final class SearchResultsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
-    private static let contentInset: CGFloat = 8
+    private static let contentInset: CGFloat = 5
 
     let documentStore: DocumentStore
     let windowID: UUID
@@ -106,12 +129,14 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
 
         column.isEditable = false
         column.resizingMask = .autoresizingMask
+        tableView.style = .plain
+        tableView.autoresizingMask = [.width]
         tableView.addTableColumn(column)
         tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.headerView = nil
         tableView.rowSizeStyle = .small
         tableView.rowHeight = 42
-        tableView.intercellSpacing = NSSize(width: 0, height: 2)
+        tableView.intercellSpacing = .zero
         tableView.backgroundColor = .clear
         tableView.focusRingType = .none
         tableView.selectionHighlightStyle = .regular
@@ -148,6 +173,9 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
             tableView.backgroundColor = .clear
         }
         tableView.reloadData()
+        if let selectedMatchKey, let index = rowIndex(for: selectedMatchKey) {
+            tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        }
     }
 
     func selectNextMatch() -> SearchSidebarMatch? {
@@ -303,6 +331,15 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
         return false
     }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard rows.indices.contains(row), case .match = rows[row] else { return nil }
+        let view = ThemedTableRowView()
+        view.selectionCornerRadius = 7
+        view.selectionInsets = NSSize(width: 0, height: 1)
+        view.enableHover()
+        return view
+    }
+
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard rows.indices.contains(row) else { return 24 }
         switch rows[row] {
@@ -335,17 +372,14 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView
                 ?? makeSectionCell(identifier: identifier)
             cell.textField?.stringValue = heading.title
+            cell.textField?.textColor = NightModeStyle.secondaryTextColor
+            cell.toolTip = heading.title
             return cell
         case let .match(match):
             let identifier = NSUserInterfaceItemIdentifier("SearchMatchCell")
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? SearchResultCellView
                 ?? makeMatchCell(identifier: identifier)
-            cell.configure(
-                pageIndex: match.pageIndex,
-                previewText: match.previewText,
-                sessionTitle: match.sessionTitle,
-                showsSessionTitle: documentStore.searchScope(in: windowID) == .allOpen
-            )
+            cell.configure(match, showsPage: displayedSearchSource?.scope == .allOpen)
             return cell
         }
     }
@@ -355,13 +389,14 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
         cell.identifier = identifier
         let label = NSTextField(labelWithString: "")
         label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = NightModeStyle.secondaryTextColor
+        label.lineBreakMode = .byTruncatingMiddle
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(label)
         cell.textField = label
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -10),
+            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
             label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
@@ -378,7 +413,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
     }
 
     private func syncTableColumnWidth() {
-        let targetWidth = max(scrollView.contentSize.width, scrollView.bounds.width)
+        let targetWidth = scrollView.contentSize.width
         guard targetWidth > 0,
               abs(column.width - targetWidth) > 0.5 else { return }
         column.width = targetWidth

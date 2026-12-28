@@ -110,6 +110,18 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case openLibrarySettings = "open_library_settings"
     case openShortcutSettings = "open_shortcut_settings"
     case saveAnnotations = "save_annotations"
+    case mergePDFs = "merge_pdfs"
+    case organizePages = "organize_pages"
+    case editPDF = "edit_pdf"
+    case addPDFText = "add_pdf_text"
+    case insertPDFImage = "insert_pdf_image"
+    case signPDF = "sign_pdf"
+    case drawPDFRectangle = "draw_pdf_rectangle"
+    case drawPDFEllipse = "draw_pdf_ellipse"
+    case drawPDFArrow = "draw_pdf_arrow"
+    case drawPDFInk = "draw_pdf_ink"
+    case exportFixedCopy = "export_fixed_copy"
+    case exportEditableCopy = "export_editable_copy"
     case shareDocument = "share_document"
     case printDocument = "print_document"
     case exportCleanCopy = "export_clean_copy"
@@ -230,7 +242,24 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .openShortcutSettings:
             L10n.text("Open Shortcuts Settings", "打开快捷键设置")
         case .saveAnnotations:
-            L10n.text("Save Annotations", "保存批注")
+            L10n.text("Save PDF", "保存 PDF")
+        case .mergePDFs:
+            L10n.text("Merge PDFs…", "合并 PDF…")
+        case .organizePages:
+            L10n.text("Organize Pages", "整理页面")
+        case .editPDF:
+            L10n.text("Edit PDF", "编辑 PDF")
+        case .addPDFText: PDFMarkupTool.text.label
+        case .insertPDFImage: PDFMarkupTool.image.label
+        case .signPDF: PDFMarkupTool.signature.label
+        case .drawPDFRectangle: PDFMarkupTool.rectangle.label
+        case .drawPDFEllipse: PDFMarkupTool.ellipse.label
+        case .drawPDFArrow: PDFMarkupTool.arrow.label
+        case .drawPDFInk: PDFMarkupTool.ink.label
+        case .exportFixedCopy:
+            L10n.text("Export Flattened Copy…", "导出固定批注副本…")
+        case .exportEditableCopy:
+            L10n.text("Export Editable Copy…", "导出可编辑副本…")
         case .shareDocument:
             L10n.text("Share…", "共享…")
         case .printDocument:
@@ -376,9 +405,22 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .toggleRightSidebarMode:
             L10n.text("Toggle Outline / Pages", "切换目录／页面")
         case .undoLastHighlight:
-            L10n.text("Undo Highlight", "撤销高亮")
+            L10n.text("Undo", "撤销")
         case .redoLastHighlight:
-            L10n.text("Redo Highlight", "重做高亮")
+            L10n.text("Redo", "重做")
+        }
+    }
+
+    var pdfTool: PDFMarkupTool? {
+        switch self {
+        case .addPDFText: .text
+        case .insertPDFImage: .image
+        case .signPDF: .signature
+        case .drawPDFRectangle: .rectangle
+        case .drawPDFEllipse: .ellipse
+        case .drawPDFArrow: .arrow
+        case .drawPDFInk: .ink
+        default: nil
         }
     }
 
@@ -422,7 +464,8 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
 
     var shortcutSection: ShortcutSection {
         switch self {
-        case .highlightSelection, .underlineSelection, .strikethroughSelection,
+        case .editPDF, .addPDFText, .insertPDFImage, .signPDF, .drawPDFRectangle, .drawPDFEllipse, .drawPDFArrow,
+             .drawPDFInk, .highlightSelection, .underlineSelection, .strikethroughSelection,
              .addComment, .translateSelection, .exitHighlightMode, .saveAnnotations, .removeHighlight,
              .highlightColorPink, .highlightColorYellow, .highlightColorGreen,
              .undoLastHighlight, .redoLastHighlight, .copyHighlightsMarkdown:
@@ -438,7 +481,8 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
              .findNextMatch, .findPreviousMatch, .gotoPage, .quickOutline:
             .navigation
         case .openLibraryPDF, .refreshLibraryIndex, .openLibrarySettings,
-             .openShortcutSettings, .shareDocument, .printDocument, .exportCleanCopy,
+             .openShortcutSettings, .shareDocument, .printDocument, .mergePDFs, .organizePages,
+             .exportEditableCopy, .exportFixedCopy, .exportCleanCopy,
              .copyCurrentPDFPath, .copyCurrentPageAsImage, .sendContextToCodex,
              .sendCurrentPDFToCodex, .showRecentFilesPalette, .openContainingFolder,
              .reopenLastClosed, .newBlankTab:

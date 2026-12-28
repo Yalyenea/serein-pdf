@@ -5,70 +5,11 @@ enum RecentFilesPaletteInteractionMode {
     case navigatingResults
 }
 
-private final class RecentFilesPaletteRowView: NSTableCellView {
-    private let iconView = NSImageView()
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(labelWithString: "")
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        titleLabel.lineBreakMode = .byTruncatingTail
-
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        subtitleLabel.font = .systemFont(ofSize: 12)
-        subtitleLabel.textColor = .secondaryLabelColor
-        subtitleLabel.lineBreakMode = .byTruncatingMiddle
-
-        titleLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        addSubview(iconView)
-        addSubview(titleLabel)
-        addSubview(subtitleLabel)
-
-        NSLayoutConstraint.activate([
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 16),
-            iconView.heightAnchor.constraint(equalToConstant: 16),
-
-            titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 7),
-            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-
-            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 8),
-            subtitleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
-            subtitleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func configure(item: RecentFilesPaletteItem, isMarked: Bool, showsFolder: Bool) {
-        iconView.image = NSImage(systemSymbolName: isMarked ? "checkmark.circle.fill" : "doc", accessibilityDescription: isMarked ? L10n.text("Selected PDF", "已选 PDF") : "PDF")
-        iconView.contentTintColor = isMarked
-            ? NightModeStyle.highlightColor(for: .pink, appearance: effectiveAppearance)
-            : NightModeStyle.tertiaryTextColor
-        titleLabel.textColor = NightModeStyle.primaryTextColor
-        subtitleLabel.textColor = NightModeStyle.secondaryTextColor
-        titleLabel.stringValue = item.title
-        subtitleLabel.stringValue = showsFolder ? item.url.deletingLastPathComponent().lastPathComponent : ""
-        toolTip = item.url.path
-    }
-}
-
 @MainActor
-final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
-    private static let panelWidth: CGFloat = 680
-    private static let rowHeight: CGFloat = 36
-    private static let maximumVisibleRows = 14
+final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+    private static let panelWidth: CGFloat = 536
+    private static let rowHeight: CGFloat = 32
+    private static let maximumVisibleRows = 12
 
     private let queryPlaceholder: String
     private let emptyItemsMessage: String
@@ -84,7 +25,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
     private weak var parentWindow: NSWindow?
     private var escapeEventMonitor: Any?
 
-    private let queryField = NSTextField(frame: .zero)
+    private let queryField = PaletteSearchField()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let footerLabel = NSTextField(labelWithString: "")
     private let scrollView = NSScrollView()
@@ -105,7 +46,6 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         self.onSplitURL = onSplitURL
 
         let panel = CompactPalettePanel(size: NSSize(width: Self.panelWidth, height: 120), title: title)
-        panel.backgroundColor = SplitViewController.splitBackgroundColor
 
         super.init(window: panel)
         panel.delegate = self
@@ -131,7 +71,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         queryField.stringValue = ""
         reloadUI()
         refreshChromeColors()
-        (window as? CompactPalettePanel)?.center(relativeTo: parentWindow)
+        (window as? CompactPalettePanel)?.position(relativeTo: parentWindow)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         focusQueryField()
@@ -174,47 +114,24 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
     }
 
     func refreshChromeColors() {
-        guard let window else { return }
+        guard let window = window as? CompactPalettePanel else { return }
+        window.refreshSurface()
         window.effectiveAppearance.performAsCurrentDrawingAppearance {
-            window.backgroundColor = NightModeStyle.splitBackgroundColor
-            window.contentView?.layer?.backgroundColor = NightModeStyle.splitBackgroundColor.cgColor
-            queryField.textColor = NightModeStyle.primaryTextColor
-            queryField.placeholderAttributedString = NSAttributedString(
-                string: queryPlaceholder,
-                attributes: [.foregroundColor: NightModeStyle.tertiaryTextColor]
-            )
+            queryField.refreshTheme(placeholder: queryPlaceholder)
             emptyLabel.textColor = NightModeStyle.secondaryTextColor
-            footerLabel.textColor = NightModeStyle.tertiaryTextColor
-            if let editor = queryField.currentEditor() as? NSTextView {
-                editor.textColor = NightModeStyle.primaryTextColor
-                editor.insertionPointColor = NightModeStyle.primaryTextColor
-            }
+            updateFooter()
             for row in 0..<tableView.numberOfRows {
-                if let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? RecentFilesPaletteRowView {
-                    let item = state.filteredItems[row]
-                    cell.configure(item: item, isMarked: state.isSelected(item.url), showsFolder: duplicateTitles.contains(item.title))
+                if let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PaletteListRow {
+                    configure(cell, with: state.filteredItems[row])
                 }
                 tableView.rowView(atRow: row, makeIfNecessary: false)?.needsDisplay = true
             }
         }
     }
 
-    private func buildInterface(in panel: NSPanel) {
-        let contentView = NSView()
-        contentView.wantsLayer = true
-        contentView.layer?.backgroundColor = SplitViewController.splitBackgroundColor.cgColor
-        panel.contentView = contentView
-
-        queryField.translatesAutoresizingMaskIntoConstraints = false
+    private func buildInterface(in panel: CompactPalettePanel) {
+        let contentView = panel.surface
         queryField.delegate = self
-        queryField.isBordered = false
-        queryField.drawsBackground = false
-        queryField.focusRingType = .none
-        queryField.font = .systemFont(ofSize: 17)
-        queryField.placeholderString = queryPlaceholder
-        queryField.textColor = .labelColor
-        queryField.lineBreakMode = .byTruncatingTail
-        queryField.maximumNumberOfLines = 1
 
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
         emptyLabel.font = .systemFont(ofSize: 12)
@@ -226,6 +143,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         column.resizingMask = .autoresizingMask
         tableView.addTableColumn(column)
         tableView.headerView = nil
+        tableView.style = .plain
         tableView.rowHeight = Self.rowHeight
         tableView.intercellSpacing = .zero
         tableView.backgroundColor = .clear
@@ -246,27 +164,29 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
         scrollView.documentView = tableView
 
         contentView.addSubview(queryField)
         contentView.addSubview(scrollView)
         contentView.addSubview(emptyLabel)
         footerLabel.translatesAutoresizingMaskIntoConstraints = false
-        footerLabel.font = .systemFont(ofSize: 10)
+        footerLabel.font = .systemFont(ofSize: 11)
+        footerLabel.lineBreakMode = .byTruncatingTail
         contentView.addSubview(footerLabel)
 
         NSLayoutConstraint.activate([
-            queryField.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
-            queryField.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
-            queryField.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 14),
-            queryField.heightAnchor.constraint(equalToConstant: 28),
+            queryField.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
+            queryField.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
+            queryField.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 7),
 
-            scrollView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
-            scrollView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
-            scrollView.topAnchor.constraint(equalTo: queryField.bottomAnchor, constant: 10),
+            scrollView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 7),
+            scrollView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -7),
+            scrollView.topAnchor.constraint(equalTo: queryField.bottomAnchor, constant: 5),
             scrollView.bottomAnchor.constraint(equalTo: footerLabel.topAnchor, constant: -8),
-            footerLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
-            footerLabel.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -20),
+            footerLabel.heightAnchor.constraint(equalToConstant: 16),
+            footerLabel.leadingAnchor.constraint(greaterThanOrEqualTo: queryField.leadingAnchor),
+            footerLabel.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
             footerLabel.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10),
 
             emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
@@ -300,7 +220,7 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
         let visibleRows = min(state.filteredItems.count, Self.maximumVisibleRows)
         let listHeight = visibleRows == 0 ? 44 : CGFloat(visibleRows) * Self.rowHeight
         let availableHeight = (parentWindow?.screen ?? NSScreen.main)?.visibleFrame.height ?? 600
-        let height = min(86 + listHeight, availableHeight - 40)
+        let height = min(78 + listHeight, availableHeight - 40)
         guard window.contentView?.frame.height != height else { return }
         let top = window.frame.maxY
         window.setContentSize(NSSize(width: Self.panelWidth, height: height))
@@ -341,17 +261,20 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
     }
 
     private func updateFooter() {
-        guard onSplitURL != nil else {
-            footerLabel.stringValue = L10n.text("↩  Open    Space  Select files    Esc  Cancel", "↩  打开    空格  选择文件    Esc  取消")
+        let count = state.openTargets().count
+        if onSplitURL != nil, count > 1 {
+            footerLabel.stringValue = L10n.text("\(count) files selected · Select one file to open in a split", "已选择 \(count) 个文件 · 选择单个文件以分屏打开")
+            footerLabel.textColor = NightModeStyle.secondaryTextColor
             return
         }
-        guard state.openTargets().count == 1 else {
-            footerLabel.stringValue = state.openTargets().count > 1
-                ? L10n.text("\(state.openTargets().count) files selected · Select one file to open in a split", "已选择 \(state.openTargets().count) 个文件 · 选择单个文件以分屏打开")
-                : L10n.text("Select one file to open in a split", "选择单个文件以分屏打开")
-            return
+        var hints = [("↩", L10n.text("Open", "打开")), (L10n.text("Space", "空格"), L10n.text("Select", "多选"))]
+        if onSplitURL != nil, count == 1 {
+            if let key = rightSplitShortcut { hints.append((key.displayString, L10n.text("Split right", "向右分屏"))) }
+            if let key = downSplitShortcut { hints.append((key.displayString, L10n.text("Split below", "向下分屏"))) }
+        } else {
+            hints.append(("Esc", L10n.text("Cancel", "取消")))
         }
-        footerLabel.stringValue = L10n.text("↩  Open    \(rightSplitShortcut?.displayString ?? "—")  Split right    \(downSplitShortcut?.displayString ?? "—")  Split below", "↩  打开    \(rightSplitShortcut?.displayString ?? "—")  向右分屏    \(downSplitShortcut?.displayString ?? "—")  向下分屏")
+        footerLabel.setPaletteHints(hints)
     }
 
     private func handleSplitShortcut(_ event: NSEvent) -> Bool {
@@ -488,22 +411,21 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let identifier = NSUserInterfaceItemIdentifier("RecentFilesPaletteRowView")
-        let item = state.filteredItems[row]
-        let rowView = (tableView.makeView(withIdentifier: identifier, owner: self) as? RecentFilesPaletteRowView)
-            ?? {
-                let view = RecentFilesPaletteRowView()
-                view.identifier = identifier
-                return view
-            }()
-        rowView.configure(item: item, isMarked: state.isSelected(item.url), showsFolder: duplicateTitles.contains(item.title))
-        return rowView
+        let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? PaletteListRow) ?? PaletteListRow()
+        cell.identifier = identifier
+        configure(cell, with: state.filteredItems[row])
+        return cell
+    }
+
+    private func configure(_ cell: PaletteListRow, with item: RecentFilesPaletteItem) {
+        let marked = state.isSelected(item.url)
+        let folder = duplicateTitles.contains(item.title) ? item.url.deletingLastPathComponent().lastPathComponent : ""
+        cell.configure(title: item.title, subtitle: folder, symbol: marked ? "checkmark.circle.fill" : "doc", marked: marked)
+        cell.toolTip = item.url.path
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let view = ThemedTableRowView()
-        view.selectionCornerRadius = 5
-        view.selectionInsets = NSSize(width: 4, height: 2)
-        return view
+        ThemedTableRowView.paletteRow()
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {

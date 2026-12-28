@@ -103,7 +103,7 @@ final class ReferencePreviewScrollingTests: XCTestCase {
 private final class ScrollingPreviewFixture {
     let document: PDFDocument
     let window: NSWindow
-    let controller = ReaderReferencePreviewController()
+    let controller = ReaderReferencePreviewController(documentStore: makeIsolatedDocumentStore())
     let content: ReferencePreviewViewController
     let preview: PDFView
 

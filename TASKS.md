@@ -25,6 +25,7 @@
 | REVIEW 5.2 中期重构 | ✅（S1 / S2 / S3 / C1 / P1 / H2 已收口） |
 | 阅读跳转 / CI 侧栏 layout | ✅（已合 main） |
 | 阅读功能 71–83 | 已确认范围 ✅；72 暂缓，81 沿用现有能力；见 [完成记录](docs/archive/reader-workspaces-71-83-20260922.md) |
+| PDF 编辑、页面管理与 Liquid Glass | ✅ [功能清单及审阅修正](docs/archive/pdf-tools-and-glass-20261228.md) |
 
 ## 3. 下一步勾选
 

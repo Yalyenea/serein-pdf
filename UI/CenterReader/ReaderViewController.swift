@@ -56,22 +56,22 @@ final class ReaderViewController: NSViewController {
     let emptyStateContainer = NSStackView()
     let emptyStateWordmark = SereinWordmarkView()
     let emptyStateErrorLabel = NSTextField(wrappingLabelWithString: "")
-    let highlightModeIndicator = NSStackView()
-    let highlightModeColorDot = NSView()
-    let highlightModeLabel = NSTextField(labelWithString: L10n.text("Highlight · Esc", "高亮 · Esc"))
-    let switchTitleToastView = NSView()
-    let switchTitleToastLabel = NSTextField(labelWithString: "")
+    private let highlightModeIndicator = ReaderNoticeView()
+    private let switchTitleToastView = ReaderNoticeView()
     lazy var annotationInteraction = ReaderAnnotationInteractionController(
         documentStore: documentStore,
         pdfView: pdfView
     )
     let overviewGridView = OverviewGridView()
+    var isFocusedReader = true
+    var readingTools: PDFToolStrip?
+    var pdfEditor: PDFEditorOverlay?
+    var toolbarOutlineRail = NSRect.zero
     var overviewOrigin: ReadingPosition?
     var overviewLayoutSize: CGSize = .zero
-    let referencePreview = ReaderReferencePreviewController()
+    lazy var referencePreview = ReaderReferencePreviewController(documentStore: documentStore)
     lazy var translationController = ReaderTranslationController(documentStore: documentStore)
     let findBarView = FindBarView()
-    var findBarWidthConstraint: NSLayoutConstraint?
     var pdfContainerTopConstraint: NSLayoutConstraint?
     var readerState = ReaderState()
     var displayedSessionID: UUID?
@@ -150,6 +150,7 @@ final class ReaderViewController: NSViewController {
     var isHorizontalPanLocked = false
     var readingFocusSettings: ReadingFocusSettings = .default
     var targetSessionID: UUID? {
+        willSet { if newValue != targetSessionID { endPDFEditing() } }
         didSet {
             guard oldValue != targetSessionID else { return }
             pendingFindNavigationAfterSearch = nil
@@ -181,6 +182,7 @@ final class ReaderViewController: NSViewController {
         pdfView.onLayoutCompleted = { [weak self] in
             self?.syncPDFMarginBackgroundAfterPDFKitLayout()
             self?.annotationInteraction.scheduleOverlayRefresh()
+            self?.pdfEditor?.refreshGeometry()
         }
         pdfView.onInternalLinkNavigationRequested = { [weak self] destination in
             self?.referencePreview.dismissUnlessPinned()
@@ -283,6 +285,9 @@ final class ReaderViewController: NSViewController {
             selector: #selector(handleDocumentStoreDidChange),
             name: .documentStoreDidChange,
             object: documentStore
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(prepareForPageChanges(_:)), name: .pdfPagesWillChange, object: nil
         )
         NotificationCenter.default.addObserver(
             self,
@@ -391,8 +396,24 @@ final class ReaderViewController: NSViewController {
         }
     }
 
+    private func updateNoticeLayout() {
+        let inset = (view.window?.windowController as? MainWindowController)?.topControlsInset(for: view) ?? 0
+        findBarView.setTopInset(inset)
+        let page = pdfContainerView.frame
+        var top = page.maxY - (findBarView.isHidden ? inset : 0) - 8
+        // Never let a long filename contribute to the reader's minimum width.
+        for notice in [highlightModeIndicator, switchTitleToastView] where !notice.isHidden {
+            let width = min(notice.preferredWidth, floor(page.width * 0.72))
+            top -= TabChrome.glassHeight
+            notice.frame = NSRect(x: floor(page.midX - width / 2), y: top, width: width, height: TabChrome.glassHeight)
+            top -= 5
+        }
+    }
+
     override func viewDidLayout() {
         super.viewDidLayout()
+        updateNoticeLayout()
+        layoutPDFTools()
         guard !isAnimatingChromeSizeChange else { return }
         defer {
             syncPageCounter()
@@ -514,49 +535,8 @@ final class ReaderViewController: NSViewController {
         emptyStateContainer.translatesAutoresizingMaskIntoConstraints = false
         emptyStateContainer.addArrangedSubview(emptyStateErrorLabel)
 
-        highlightModeIndicator.translatesAutoresizingMaskIntoConstraints = false
-        highlightModeIndicator.orientation = .horizontal
-        highlightModeIndicator.alignment = .centerY
-        highlightModeIndicator.spacing = 6
-        highlightModeIndicator.edgeInsets = NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
-        highlightModeIndicator.isHidden = true
-
-        highlightModeColorDot.translatesAutoresizingMaskIntoConstraints = false
-        highlightModeColorDot.wantsLayer = true
-        highlightModeColorDot.layer?.cornerRadius = 3.5
-
-        highlightModeLabel.translatesAutoresizingMaskIntoConstraints = false
-        highlightModeLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        highlightModeLabel.textColor = NightModeStyle.secondaryTextColor
-        highlightModeLabel.alignment = .left
-        highlightModeLabel.isEditable = false
-        highlightModeLabel.isBordered = false
-        highlightModeLabel.drawsBackground = false
-
-        highlightModeIndicator.addArrangedSubview(highlightModeColorDot)
-        highlightModeIndicator.addArrangedSubview(highlightModeLabel)
-
-        switchTitleToastView.translatesAutoresizingMaskIntoConstraints = false
-        switchTitleToastView.wantsLayer = true
-        switchTitleToastView.layer?.cornerRadius = 8
-        switchTitleToastView.layer?.masksToBounds = true
-        switchTitleToastView.alphaValue = 0
-        switchTitleToastView.isHidden = true
-
-        switchTitleToastLabel.translatesAutoresizingMaskIntoConstraints = false
-        switchTitleToastLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        switchTitleToastLabel.alignment = .center
-        switchTitleToastLabel.lineBreakMode = .byTruncatingMiddle
-        // Below the center split item's holding priority, so a long file name
-        // truncates instead of widening the reader and the window on narrow screens.
-        switchTitleToastLabel.setContentCompressionResistancePriority(
-            NSLayoutConstraint.Priority(rawValue: NSLayoutConstraint.Priority.defaultLow.rawValue - 1),
-            for: .horizontal
-        )
-        switchTitleToastLabel.isEditable = false
-        switchTitleToastLabel.isBordered = false
-        switchTitleToastLabel.drawsBackground = false
-        switchTitleToastView.addSubview(switchTitleToastLabel)
+        highlightModeIndicator.identifier = .init("annotationModeNotice")
+        switchTitleToastView.identifier = .init("documentTitleNotice")
 
         overviewGridView.translatesAutoresizingMaskIntoConstraints = false
         overviewGridView.isHidden = true
@@ -566,6 +546,8 @@ final class ReaderViewController: NSViewController {
 
         overviewGridView.onCancel = { [weak self] in self?.setAllPagesOverviewActive(false) }
         overviewGridView.onMagnify = { [weak self] scale in self?.adjustOverviewZoom(scale: scale) }
+        overviewGridView.onOrganize = { [weak self] in self?.organizePages() }
+        overviewGridView.onToolbarEdgeChanged = { [weak self] in self?.reflowOverviewGrid(force: true) }
 
         findBarView.translatesAutoresizingMaskIntoConstraints = false
         findBarView.delegate = self
@@ -585,8 +567,6 @@ final class ReaderViewController: NSViewController {
 
         let pdfTop = pdfContainerView.topAnchor.constraint(equalTo: container.topAnchor)
         pdfContainerTopConstraint = pdfTop
-        // Hidden search controls must not impose their minimum width on the reader.
-        findBarWidthConstraint = findBarView.widthAnchor.constraint(equalTo: container.widthAnchor)
 
         NSLayoutConstraint.activate([
             emptyStateWordmark.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -605,24 +585,13 @@ final class ReaderViewController: NSViewController {
             emptyStateContainer.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             emptyStateContainer.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 24),
             emptyStateContainer.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24),
-            highlightModeIndicator.topAnchor.constraint(equalTo: pdfContainerView.topAnchor, constant: 8),
-            highlightModeIndicator.leadingAnchor.constraint(equalTo: pdfContainerView.leadingAnchor, constant: 12),
-            highlightModeColorDot.widthAnchor.constraint(equalToConstant: 7),
-            highlightModeColorDot.heightAnchor.constraint(equalToConstant: 7),
-            switchTitleToastView.topAnchor.constraint(equalTo: pdfContainerView.topAnchor, constant: 10),
-            switchTitleToastView.centerXAnchor.constraint(equalTo: pdfContainerView.centerXAnchor),
-            switchTitleToastView.widthAnchor.constraint(lessThanOrEqualTo: pdfContainerView.widthAnchor, multiplier: 0.62),
-            switchTitleToastLabel.leadingAnchor.constraint(equalTo: switchTitleToastView.leadingAnchor, constant: 12),
-            switchTitleToastLabel.trailingAnchor.constraint(equalTo: switchTitleToastView.trailingAnchor, constant: -12),
-            switchTitleToastLabel.topAnchor.constraint(equalTo: switchTitleToastView.topAnchor, constant: 5),
-            switchTitleToastLabel.bottomAnchor.constraint(equalTo: switchTitleToastView.bottomAnchor, constant: -5),
             overviewGridView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             overviewGridView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             overviewGridView.topAnchor.constraint(equalTo: container.topAnchor),
             overviewGridView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             findBarView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             findBarView.topAnchor.constraint(equalTo: container.topAnchor),
-            findBarView.heightAnchor.constraint(equalToConstant: 36),
+            findBarView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
         ])
 
         view = container
@@ -631,6 +600,7 @@ final class ReaderViewController: NSViewController {
     @discardableResult
     func triggerAnnotationShortcut(_ type: AnnotationMarkupType) -> Bool {
         guard presentationOverlay.isPresentationEnabled == false else { return false }
+        endPDFEditing()
         if highlightCurrentSelection(type: type) {
             return true
         }
@@ -648,12 +618,14 @@ final class ReaderViewController: NSViewController {
     func setPresentationEnabled(_ enabled: Bool) {
         loadViewIfNeeded()
         if enabled {
+            endPDFEditing()
             exitHighlightMode()
             annotationInteraction.clearPreview()
             annotationInteraction.dismissCommentEditor()
             referencePreview.close()
         }
         presentationOverlay.setPresentationEnabled(enabled)
+        syncPDFTools()
         syncPageCounter()
         syncReadingFocusAvailability()
     }
@@ -759,6 +731,7 @@ final class ReaderViewController: NSViewController {
     func refreshLanguage() {
         title = L10n.text("Reader", "阅读器")
         findBarView.refreshLanguage()
+        updateHighlightModeIndicator()
         pdfContainerView.refreshStatusLanguage()
         presentationOverlay.refreshLanguage()
         referencePreview.content?.refreshLanguage()
@@ -768,9 +741,11 @@ final class ReaderViewController: NSViewController {
         syncNightModeFromAppearance()
         lastThemeFilterSignature = nil
         applyReaderAppearance()
+        syncPDFTools()
     }
 
     func saveAnnotations() throws {
+        guard pdfEditor?.finishText() != false else { throw PDFToolError.staleDocument }
         guard let sessionID = targetSessionID else { return }
         try documentStore.saveAnnotations(for: sessionID)
     }
@@ -809,7 +784,7 @@ final class ReaderViewController: NSViewController {
         onFocusRequested?()
         if findBarView.isHidden {
             findBarView.isHidden = false
-            findBarWidthConstraint?.isActive = true
+            updateNoticeLayout()
             pdfContainerTopConstraint?.isActive = false
             pdfContainerTopConstraint = pdfContainerView.topAnchor.constraint(equalTo: findBarView.bottomAnchor)
             pdfContainerTopConstraint?.isActive = true
@@ -836,7 +811,6 @@ final class ReaderViewController: NSViewController {
         guard let container = view as NSView? else { return }
         guard findBarView.isHidden == false else { return }
         findBarView.isHidden = true
-        findBarWidthConstraint?.isActive = false
         pdfContainerTopConstraint?.isActive = false
         pdfContainerTopConstraint = pdfContainerView.topAnchor.constraint(equalTo: container.topAnchor)
         pdfContainerTopConstraint?.isActive = true
@@ -863,11 +837,36 @@ final class ReaderViewController: NSViewController {
         )
     }
 
+    @objc private func prepareForPageChanges(_ notification: Notification) {
+        guard let mapping = notification.userInfo?["mapping"] as? PDFPageMapping else { return }
+        func updated(_ entry: NavigationHistoryEntry) -> NavigationHistoryEntry? {
+            guard notification.affects(sessionID: entry.sessionID) else { return entry }
+            let old = entry.position.pageIndex
+            guard mapping.newIndex.indices.contains(old), let index = mapping.newIndex[old] else { return nil }
+            return NavigationHistoryEntry(sessionID: entry.sessionID, position: .init(pageIndex: index, point: entry.position.point))
+        }
+        navigationBackStack = navigationBackStack.compactMap(updated)
+        navigationForwardStack = navigationForwardStack.compactMap(updated)
+        guard let document = notification.object as? PDFDocument, document === pdfView.document else { return }
+        endPDFEditing()
+        // PDFView retains page views and selections indexed by the old page order.
+        // Detach all viewports before PDFKit mutates the shared document.
+        flushPendingReadingPositionWriteback()
+        historyNavigationEpoch = 0
+        referencePreview.close()
+        translationController.close()
+        annotationInteraction.sessionDidChange()
+        isApplyingStoreState = true
+        pdfView.setReaderDocument(nil)
+        isApplyingStoreState = false
+        markPDFPrivateViewTreeDirty(resetRoots: true)
+    }
+
     @objc
     func handleDocumentStoreDidChange(_ notification: Notification) {
         guard notification.affects(windowID: windowID) else { return }
-        if notification.isOnlyReadingPositionChange,
-           let sessionID = targetSessionID, !notification.affects(sessionID: sessionID) { return }
+        if notification.documentStoreChange.containsOnly([.readingPosition, .annotations]),
+           let sessionID = displayedSessionID ?? targetSessionID, !notification.affects(sessionID: sessionID) { return }
         if notification.documentStoreChange.containsOnly(.search) {
             syncFindBarStatus()
             completePendingFindNavigationIfNeeded()
@@ -892,10 +891,22 @@ final class ReaderViewController: NSViewController {
             refreshDisplayedDocument()
         }
         if notification.documentStoreChange.contains(.appearance) {
+            syncPDFTools()
             syncPageCounter()
         }
-        if notification.documentStoreChange.contains(.annotations) {
+        if notification.documentStoreChange.contains(.annotations),
+           let sessionID = displayedSessionID, notification.affects(sessionID: sessionID),
+           notification.annotationPages?.isEmpty != true {
+            let pages = notification.annotationPages
+            pdfEditor?.refresh()
+            if isAllPagesOverviewActive {
+                overviewGridView.organizer?.refresh()
+                if notification.documentStoreChange.containsOnly(.annotations) {
+                    overviewGridView.reloadPageImages(pages)
+                }
+            }
             for page in pdfView.visiblePages {
+                if let pages, let document = page.document, !pages.contains(document.index(for: page)) { continue }
                 pdfView.annotationsChanged(on: page)
             }
             annotationInteraction.scheduleOverlayRefresh()
@@ -923,6 +934,7 @@ final class ReaderViewController: NSViewController {
 
     @objc
     func handlePDFViewPageChanged(_ notification: Notification) {
+        pdfEditor?.refreshGeometry()
         syncPageCounter()
         annotationInteraction.scheduleOverlayRefresh()
         presentationOverlay.refreshGeometry()
@@ -1101,6 +1113,7 @@ final class ReaderViewController: NSViewController {
     func refreshDisplayedDocument() {
         guard isViewLoaded else { return }
         defer {
+            syncPDFTools()
             annotationInteraction.activeSessionID = displayedSessionID
             presentationOverlay.refreshGeometry()
             annotationInteraction.scheduleOverlayRefresh()
@@ -1171,6 +1184,7 @@ final class ReaderViewController: NSViewController {
         }
 
         if documentChanged {
+            endPDFEditing()
             applyHorizontalPanLock(false)
             presentationOverlay.resetDocument()
             referencePreview.close()
@@ -1459,7 +1473,10 @@ final class ReaderViewController: NSViewController {
 
     func applyReaderAppearance() {
         annotationInteraction.refreshThemeAppearance()
-        presentationOverlay.refreshThemeAppearance()
+        pdfEditor?.refreshGeometry()
+        pdfEditor?.refresh()
+        readingTools?.refresh()
+        presentationOverlay.refreshThemeAppearance(usesGlass: documentStore.appConfiguration.layout.usesGlass)
         let isNightModeEnabled = readerState.isNightModeEnabled
         let appearance = view.effectiveAppearance
         appearance.performAsCurrentDrawingAppearance {
@@ -1473,7 +1490,6 @@ final class ReaderViewController: NSViewController {
             view.layer?.backgroundColor = pageBackground.cgColor
             pdfView.backgroundColor = .clear
             pdfView.layer?.backgroundColor = NSColor.clear.cgColor
-            highlightModeLabel.textColor = NightModeStyle.secondaryTextColor
             emptyStateErrorLabel.textColor = NightModeStyle.secondaryTextColor
             emptyStateWordmark.textColor = NightModeStyle.secondaryTextColor.withAlphaComponent(0.14)
         }
@@ -1483,7 +1499,7 @@ final class ReaderViewController: NSViewController {
         }
         pdfContainerView.usesGlass = documentStore.appConfiguration.layout.usesGlass
         pdfContainerView.setNightModeEnabled(isNightModeEnabled)
-        findBarView.refreshChromeColors()
+        findBarView.refreshChromeColors(usesGlass: documentStore.appConfiguration.layout.usesGlass)
         updateSwitchTitleToastAppearance()
         applyThemeFilter()
         syncPDFMarginBackgroundAfterPDFKitLayout()
@@ -1495,6 +1511,7 @@ final class ReaderViewController: NSViewController {
         presentationOverlay.refreshGeometry()
         let isAvailable = isAllPagesOverviewActive == false
             && presentationOverlay.isPresentationEnabled == false
+            && pdfEditor == nil
             && isReadingFocusModeEnabled
             && pdfContainerView.isHidden == false
             && pdfView.isHidden == false
@@ -1530,9 +1547,11 @@ final class ReaderViewController: NSViewController {
 
     func showSwitchTitleToast(_ title: String) {
         switchTitleToastHideWorkItem?.cancel()
-        switchTitleToastLabel.stringValue = title
+        switchTitleToastView.label.stringValue = title
         updateSwitchTitleToastAppearance()
+        switchTitleToastView.layer?.removeAllAnimations()
         switchTitleToastView.isHidden = false
+        updateNoticeLayout()
         switchTitleToastView.alphaValue = 1
 
         let workItem = DispatchWorkItem { [weak self] in
@@ -1548,7 +1567,7 @@ final class ReaderViewController: NSViewController {
         switchTitleToastHideWorkItem?.cancel()
         switchTitleToastHideWorkItem = nil
 
-        guard immediately == false else {
+        guard !immediately, ReaderPaneMotion.isEnabled(in: view) else {
             switchTitleToastView.alphaValue = 0
             switchTitleToastView.isHidden = true
             return
@@ -1559,30 +1578,25 @@ final class ReaderViewController: NSViewController {
             switchTitleToastView.animator().alphaValue = 0
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                self?.switchTitleToastView.isHidden = true
+                guard let self, self.switchTitleToastView.alphaValue == 0 else { return }
+                self.switchTitleToastView.isHidden = true
             }
         }
     }
 
     func updateSwitchTitleToastAppearance() {
-        let appearance = switchTitleToastView.effectiveAppearance
-        appearance.performAsCurrentDrawingAppearance {
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            switchTitleToastView.layer?.backgroundColor = NightModeStyle.paneBackgroundColor
-                .withAlphaComponent(isDark ? 0.86 : 0.92).cgColor
-            switchTitleToastLabel.textColor = NightModeStyle.primaryTextColor
-        }
+        switchTitleToastView.refresh(usesGlass: documentStore.appConfiguration.layout.usesGlass)
     }
 
     func updateHighlightModeIndicator() {
-        let isEnabled = readerState.isAnnotationModeEnabled
-        highlightModeIndicator.isHidden = !isEnabled
-        let color = readerState.highlightColor
-        highlightModeLabel.stringValue = "\(readerState.annotationMode?.modeTitle ?? L10n.text("Highlight", "高亮")) · Esc"
-        highlightModeColorDot.layer?.backgroundColor = NightModeStyle.highlightColor(
-            for: color,
-            appearance: view.effectiveAppearance
-        ).withAlphaComponent(0.85).cgColor
+        defer { updateNoticeLayout() }
+        highlightModeIndicator.isHidden = !readerState.isAnnotationModeEnabled
+        guard let mode = readerState.annotationMode else { return }
+        highlightModeIndicator.label.stringValue = mode.modeTitle
+        highlightModeIndicator.refresh(
+            usesGlass: documentStore.appConfiguration.layout.usesGlass,
+            color: NightModeStyle.highlightColor(for: readerState.highlightColor, appearance: view.effectiveAppearance)
+        )
     }
 
     func updatePanLockIndicator() {
@@ -1619,7 +1633,7 @@ extension ReaderViewController {
 
 extension ReaderViewController {
     var testingSwitchTitleToastTitle: String {
-        switchTitleToastLabel.stringValue
+        switchTitleToastView.label.stringValue
     }
 
     var testingSwitchTitleToastIsVisible: Bool {

@@ -1,8 +1,10 @@
 import AppKit
+import PDFKit
 import UniformTypeIdentifiers
 
 private enum SharePayloadKind: Int, CaseIterable {
     case originalPDF
+    case fixedPDFCopy
     case cleanPDFCopy
     case highlightsMarkdown
 
@@ -10,6 +12,8 @@ private enum SharePayloadKind: Int, CaseIterable {
         switch self {
         case .originalPDF:
             L10n.text("Original PDF", "原始 PDF")
+        case .fixedPDFCopy:
+            L10n.text("Flattened PDF Copy", "固定批注 PDF 副本")
         case .cleanPDFCopy:
             L10n.text("Clean PDF Copy", "纯净 PDF 副本")
         case .highlightsMarkdown:
@@ -33,9 +37,15 @@ private enum ShareDocumentError: Error, LocalizedError {
 }
 
 extension AppDelegate {
+    @objc func mergePDFs(_ sender: Any?) {
+        guard let controller = mainWindowController, let parent = controller.window else { return }
+        PDFMergeController.present(in: parent, store: documentStore, windowID: controller.windowID)
+    }
+
     @objc
     func printDocument(_ sender: Any?) {
         guard let controller = mainWindowController,
+              controller.finishPDFText(),
               let window = controller.window,
               window.attachedSheet == nil,
               let session = documentStore.activeSession(in: controller.windowID),
@@ -64,16 +74,16 @@ extension AppDelegate {
 
     @objc
     func shareDocument(_ sender: Any?) {
-        guard let context = currentPDFShareContext() else { return }
-        guard saveBeforeSharingIfNeeded(context.session) else { return }
-        guard let refreshedContext = currentPDFShareContext() else { return }
+        guard let context = currentPDFShareContext(), let document = documentStore.loadedPDFDocument(for: context.session.id) else { return }
         guard let payload = promptForSharePayload(
-            hasHighlights: documentStore.hasHighlights(for: refreshedContext.session.id)
+            hasHighlights: documentStore.hasHighlights(for: context.session.id), document: document
         ) else { return }
+        if payload == .originalPDF, !saveBeforeSharingIfNeeded(context.session) { return }
+        if payload == .fixedPDFCopy, document.hasFormFields, !PDFFormCopy.confirm() { return }
 
         do {
-            let items = try shareItems(for: payload, session: refreshedContext.session)
-            try presentSharingPicker(items: items, from: refreshedContext.controller)
+            let items = try shareItems(for: payload, session: context.session)
+            try presentSharingPicker(items: items, from: context.controller)
         } catch {
             presentShareError(error)
         }
@@ -81,19 +91,58 @@ extension AppDelegate {
 
     @objc
     func exportCleanCopy(_ sender: Any?) {
+        exportPDFCopy(.clean)
+    }
+
+    @objc func exportFixedCopy(_ sender: Any?) {
+        exportPDFCopy(.fixed)
+    }
+
+    @objc func exportEditableCopy(_ sender: Any?) {
+        exportPDFCopy(.editable)
+    }
+
+    private enum CopyKind { case editable, fixed, clean }
+
+    private func exportPDFCopy(_ kind: CopyKind) {
         guard let context = currentPDFShareContext() else { return }
-        guard saveBeforeSharingIfNeeded(context.session) else { return }
-        guard let refreshedContext = currentPDFShareContext() else { return }
+        let session = context.session
+        guard let document = documentStore.loadedPDFDocument(for: session.id), !document.isLocked,
+              document.allowsCopying, kind != .fixed || document.allowsPrinting else {
+            presentShareError(PDFToolError.restricted(session.title))
+            return
+        }
 
         let panel = NSSavePanel()
         panel.canCreateDirectories = true
-        panel.nameFieldStringValue = cleanCopyFilename(for: refreshedContext.session)
+        switch kind {
+        case .editable:
+            panel.nameFieldStringValue = session.url.deletingPathExtension().lastPathComponent + "-edited.pdf"
+        case .fixed:
+            panel.nameFieldStringValue = fixedCopyFilename(for: session)
+            if document.hasFormFields {
+                PDFFormCopy.configure(panel)
+            } else {
+                panel.message = L10n.text("Visible annotations become part of the page in this copy.",
+                                          "副本中的可见批注将固定到页面上。")
+            }
+        case .clean:
+            panel.nameFieldStringValue = cleanCopyFilename(for: session)
+        }
         panel.allowedContentTypes = [.pdf]
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         do {
-            try documentStore.writeCleanCopy(for: refreshedContext.session.id, to: url)
+            try documentStore.checkPDFOutput(url, sources: [session.url])
+            switch kind {
+            case .editable:
+                try documentStore.editableCopyData(for: session.id).write(to: url, options: .atomic)
+            case .fixed:
+                try writeFixedCopy(for: session, to: url)
+            case .clean:
+                try documentStore.writeCleanCopy(for: session.id, to: url)
+            }
         } catch {
             presentShareError(error)
         }
@@ -356,16 +405,23 @@ extension AppDelegate {
 
     func currentPDFShareContext() -> (controller: MainWindowController, session: DocumentSession)? {
         guard let controller = mainWindowController,
-              let session = documentStore.activeSession(in: controller.windowID),
+              let id = documentStore.activeSessionID(in: controller.windowID),
+              let session = sessionAfterFinishingText(for: id),
               session.isBlank == false else { return nil }
         return (controller, session)
+    }
+
+    func sessionAfterFinishingText(for id: UUID) -> DocumentSession? {
+        let owner = documentStore.documentSessionID(for: id)
+        guard mainWindowControllers.values.allSatisfy({ $0.finishPDFText(for: owner) }) else { return nil }
+        return documentStore.session(for: id)
     }
 
     func saveBeforeSharingIfNeeded(_ session: DocumentSession) -> Bool {
         saveAnnotationsIfNeeded(
             session,
             title: L10n.text("Save Before Sharing", "分享前保存"),
-            message: L10n.text("This PDF has unsaved annotations. Save them before sharing or exporting a clean copy.", "此 PDF 有未保存的批注，请先保存再分享或导出纯净副本。")
+            message: L10n.text("Save changes to this PDF before sharing the original.", "分享原始 PDF 前，请先保存更改。")
         )
     }
 
@@ -373,7 +429,7 @@ extension AppDelegate {
         saveAnnotationsIfNeeded(
             session,
             title: L10n.text("Save Before Opening", "打开前保存"),
-            message: L10n.text("This PDF has unsaved annotations. Save them before opening it in another application.", "此 PDF 有未保存的批注，请先保存再用其他应用打开。")
+            message: L10n.text("Save changes to this PDF before opening it in another application.", "用其他应用打开这份 PDF 前，请先保存更改。")
         )
     }
 
@@ -382,6 +438,7 @@ extension AppDelegate {
         title: String,
         message: String
     ) -> Bool {
+        guard let session = sessionAfterFinishingText(for: session.id) else { return false }
         guard session.isDirty else { return true }
 
         let alert = NSAlert()
@@ -402,7 +459,7 @@ extension AppDelegate {
         }
     }
 
-    private func promptForSharePayload(hasHighlights: Bool) -> SharePayloadKind? {
+    private func promptForSharePayload(hasHighlights: Bool, document: PDFDocument) -> SharePayloadKind? {
         let alert = NSAlert()
         alert.messageText = L10n.text("Share", "分享")
         alert.informativeText = L10n.text("Choose what to share.", "选择分享内容。")
@@ -410,12 +467,16 @@ extension AppDelegate {
         alert.addButton(withTitle: L10n.text("Cancel", "取消"))
 
         let popUp = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 240, height: 26), pullsDown: false)
+        popUp.autoenablesItems = false
         for payload in SharePayloadKind.allCases {
             popUp.addItem(withTitle: payload.title)
             guard let item = popUp.itemArray.last else { continue }
             item.tag = payload.rawValue
-            if payload == .highlightsMarkdown && hasHighlights == false {
-                item.isEnabled = false
+            item.isEnabled = switch payload {
+            case .highlightsMarkdown: hasHighlights
+            case .originalPDF: true
+            case .fixedPDFCopy: !document.isLocked && document.allowsCopying && document.allowsPrinting
+            case .cleanPDFCopy: !document.isLocked && document.allowsCopying
             }
         }
         popUp.selectItem(at: 0)
@@ -430,6 +491,10 @@ extension AppDelegate {
         switch payload {
         case .originalPDF:
             return [session.url]
+        case .fixedPDFCopy:
+            let url = try temporaryShareURL(filename: fixedCopyFilename(for: session))
+            try writeFixedCopy(for: session, to: url)
+            return [url]
         case .cleanPDFCopy:
             let url = try temporaryCleanCopyURL(for: session)
             try documentStore.writeCleanCopy(for: session.id, to: url)
@@ -446,11 +511,24 @@ extension AppDelegate {
     }
 
     func temporaryCleanCopyURL(for session: DocumentSession) throws -> URL {
+        try temporaryShareURL(filename: cleanCopyFilename(for: session))
+    }
+
+    private func fixedCopyFilename(for session: DocumentSession) -> String {
+        session.url.deletingPathExtension().lastPathComponent + "-shared.pdf"
+    }
+
+    private func writeFixedCopy(for session: DocumentSession, to url: URL) throws {
+        let doc = try documentStore.pdfDocument(for: session.id)
+        try FixedPDFService.data(from: doc, flattenForm: true).write(to: url, options: .atomic)
+    }
+
+    private func temporaryShareURL(filename: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SereinShare-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         temporaryShareDirectories.append(directory)
-        return directory.appendingPathComponent(cleanCopyFilename(for: session))
+        return directory.appendingPathComponent(filename)
     }
 
     func cleanCopyFilename(for session: DocumentSession) -> String {

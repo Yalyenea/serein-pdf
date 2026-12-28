@@ -4,10 +4,21 @@ import PDFKit
 extension ReaderViewController {
     private static let overviewDuration: TimeInterval = 0.36
 
+    func organizePages() {
+        guard let session = targetSession(), session.id == displayedSessionID,
+              !session.isBlank, !presentationOverlay.isPresentationEnabled else { return }
+        setAllPagesOverviewActive(true)
+        guard isAllPagesOverviewActive, overviewGridView.organizer == nil else { return }
+        overviewGridView.beginOrganizing(PDFPageOrganizer(reader: self, sessionID: session.id))
+        reflowOverviewGrid(force: true)
+        view.window?.makeFirstResponder(overviewGridView)
+    }
+
     func setAllPagesOverviewActive(_ active: Bool) {
         guard active != isAllPagesOverviewActive else { return }
         if active {
             guard let document = pdfView.document, document.pageCount > 0 else { return }
+            endPDFEditing()
             referencePreview.close()
             pdfContainerView.pageCounterView.cancelEditing(restoreFocus: true)
             flushPendingReadingPositionWriteback()
@@ -27,6 +38,7 @@ extension ReaderViewController {
         } else {
             leaveOverview(selecting: nil)
         }
+        syncPDFTools()
         syncReadingFocusAvailability()
         syncPageCounter()
     }
@@ -87,8 +99,8 @@ extension ReaderViewController {
         overviewLayoutSize = size
 
         let inset = OverviewGridLayout.defaultEdgeInset
-        let available = CGSize(width: max(1, size.width - inset * 2),
-                               height: max(1, size.height - inset * 2 - overviewGridView.topClearance))
+        let available = CGSize(width: max(1, size.width - inset * 2 - overviewGridView.toolbarWidth),
+                               height: max(1, size.height - inset * 2 - overviewGridView.topClearance - overviewGridView.toolbarHeight))
         let aspect = overviewPageAspect()
         let columns: Int
         let cellSize: CGSize
@@ -110,7 +122,7 @@ extension ReaderViewController {
 
     private func overviewPageAspect() -> CGFloat {
         guard let page = pdfView.document?.page(at: 0) else { return OverviewGridLayout.defaultPageAspect }
-        let bounds = page.bounds(for: .cropBox)
+        let bounds = page.displayedCropBox
         guard bounds.width > 1 else { return OverviewGridLayout.defaultPageAspect }
         return max(bounds.height / bounds.width, 0.1)
     }
@@ -118,6 +130,7 @@ extension ReaderViewController {
     func handleOverviewPageSelected(_ pageIndex: Int) {
         guard isAllPagesOverviewActive, pdfView.document?.page(at: pageIndex) != nil else { return }
         leaveOverview(selecting: pageIndex)
+        syncPDFTools()
         syncReadingFocusAvailability()
         syncPageCounter()
     }
@@ -500,7 +513,7 @@ extension ReaderViewController {
         guard shouldLockHorizontalPan == false else { return nil }
         if event.type == .magnify {
             guard let hitView = event.window?.contentView?.hitTest(event.locationInWindow),
-                  hitView === pdfView || hitView.isDescendant(of: pdfView) else { return event }
+                  isPDFCanvas(hitView) else { return event }
             // Consume the event before PDFKit's document view handles it again.
             pdfView.magnify(with: event)
             return nil
@@ -519,10 +532,13 @@ extension ReaderViewController {
         let point = contentView.superview?.convert(event.locationInWindow, from: nil)
             ?? event.locationInWindow
         guard let hitView = contentView.hitTest(point) else { return false }
-        // The presentation canvas forwards scrolling to the PDF. Its toolbar
-        // and other controls above the reader keep their own events.
-        return hitView === pdfView || hitView.isDescendant(of: pdfView)
-            || hitView === presentationOverlay
+        return isPDFCanvas(hitView) || hitView === presentationOverlay
+    }
+
+    private func isPDFCanvas(_ hitView: NSView) -> Bool {
+        // The editor canvas forwards gestures, but its text view and the
+        // floating toolbar handle their own events.
+        hitView === pdfView || hitView.isDescendant(of: pdfView) || hitView === pdfEditor
     }
 
 }

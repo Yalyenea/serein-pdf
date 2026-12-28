@@ -40,6 +40,7 @@ struct DocumentStoreChange: OptionSet, Sendable {
     static let notificationUserInfoKey = "DocumentStore.change"
     static let windowIDsUserInfoKey = "DocumentStore.windowIDs"
     static let sessionIDsUserInfoKey = "DocumentStore.sessionIDs"
+    static let annotationPagesUserInfoKey = "DocumentStore.annotationPages"
 
     init(rawValue: Int) {
         self.rawValue = rawValue
@@ -80,6 +81,11 @@ extension Notification {
     /// Chrome or reading-position only: tabs / search lists can skip full rebuild.
     var isLightweightStoreChange: Bool {
         documentStoreChange.containsOnly([.sidebarVisibility, .rightSidebarMode, .readingPosition, .search])
+    }
+
+    /// An empty set is a save/status change. A missing set invalidates all pages.
+    var annotationPages: IndexSet? {
+        userInfo?[DocumentStoreChange.annotationPagesUserInfoKey] as? IndexSet
     }
 
     func affects(windowID: UUID) -> Bool {
@@ -127,6 +133,7 @@ final class DocumentStore {
     static let highlightedSearchSelectionLimit = 1_000
     static let undoStackLimit = 50
     var noteRecentDocumentURL: ((URL) -> Void)?
+    var onPDFToolbarChange: ((PDFToolbarOptions) -> Void)?
 
     init(
         persistence: DocumentStorePersistence = UserDefaultsDocumentStorePersistence(),
@@ -359,9 +366,9 @@ final class DocumentStore {
         guard var session = sessions.first(where: { $0.id == id }) else { return nil }
         if let sourceID = sharedDocumentSources[id],
            let source = sessions.first(where: { $0.id == sourceID }) {
-            session.isDirty = source.isDirty
-            session.dirtySince = source.dirtySince
+            session.edits = source.edits
             session.annotationGeneration = source.annotationGeneration
+            session.needsFullTextWrite = source.needsFullTextWrite
             session.annotationSavePolicy = source.annotationSavePolicy
             session.annotationCache = source.annotationCache
             session.isAnnotationCacheLoaded = source.isAnnotationCacheLoaded
@@ -840,6 +847,7 @@ final class DocumentStore {
         sessions[index].annotationCache.clear()
         sessions[index].isAnnotationCacheLoaded = false
         // Undo records refer to annotations in this exact PDFDocument instance.
+        sessions[index].needsFullTextWrite = false
         sessions[index].undoStack.removeAll()
         sessions[index].redoStack.removeAll()
     }
@@ -906,7 +914,15 @@ final class DocumentStore {
 
         let operation = DocumentSearchOperation(
             source: source,
-            cachedMatchesBySessionID: cachedMatches
+            cachedMatchesBySessionID: cachedMatches,
+            loadDocument: { [weak self] target in
+                guard let self, self.session(for: target.sessionID)?.hasPageChanges == true else {
+                    return PDFDocument(url: target.url)
+                }
+                // The on-disk order is stale until Save. Search a private snapshot
+                // so PDFKit can cancel the query independently of the reader.
+                return self.loadedPDFDocument(for: target.sessionID)?.dataRepresentation().flatMap(PDFDocument.init(data:))
+            }
         )
         operation.onUpdate = { [weak self, weak operation] matchesBySessionID, isSearching in
             guard let self,
@@ -974,6 +990,7 @@ final class DocumentStore {
         _ change: DocumentStoreChange = .all,
         windowIDs: Set<UUID>? = nil,
         sessionIDs: Set<UUID>? = nil,
+        annotationPages: IndexSet? = nil,
         persistState: Bool? = nil
     ) {
         if change.contains(.content) || change.contains(.tabs) {
@@ -994,6 +1011,9 @@ final class DocumentStore {
         var userInfo: [String: Any] = [DocumentStoreChange.notificationUserInfoKey: change.rawValue]
         if let windowIDs {
             userInfo[DocumentStoreChange.windowIDsUserInfoKey] = windowIDs
+        }
+        if let annotationPages {
+            userInfo[DocumentStoreChange.annotationPagesUserInfoKey] = annotationPages
         }
         if let sessionIDs {
             let comparisonIDs = change.contains(.annotations) ? sharedDocumentSources.compactMap { comparisonID, sourceID in

@@ -74,36 +74,33 @@ extension DocumentStore {
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         guard sessions[sessionIndex].isDirty != isDirty else { return }
 
-        sessions[sessionIndex].isDirty = isDirty
-        sessions[sessionIndex].dirtySince = isDirty ? (sessions[sessionIndex].dirtySince ?? now) : nil
-        if isDirty == false {
+        if isDirty {
+            markAnnotationsDirty(for: sessionIndex, now: now)
+        } else {
+            sessions[sessionIndex].edits.markSaved()
             prunePDFDocumentCache()
         }
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: isDirty ? nil : [])
     }
 
     func noteHighlightsAdded(_ records: [HighlightAnnotationRecord], for sessionID: UUID, now: Date = Date()) {
         let sessionID = documentSessionID(for: sessionID)
         guard records.isEmpty == false,
               let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
-        sessions[sessionIndex].undoStack.append(.added(records))
-        sessions[sessionIndex].redoStack.removeAll()
-        trimUndoStack(for: sessionIndex)
+        recordHighlightUndo(.added(records), for: sessionID)
         markAnnotationsDirty(for: sessionIndex, now: now)
         upsertCachedAnnotationGroups(from: records, for: sessionIndex)
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: IndexSet(records.map(\.pageIndex)))
     }
 
     func noteHighlightsRemoved(_ records: [HighlightAnnotationRecord], for sessionID: UUID, now: Date = Date()) {
         let sessionID = documentSessionID(for: sessionID)
         guard records.isEmpty == false,
               let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
-        sessions[sessionIndex].undoStack.append(.removed(records))
-        sessions[sessionIndex].redoStack.removeAll()
-        trimUndoStack(for: sessionIndex)
+        recordHighlightUndo(.removed(records), for: sessionID)
         markAnnotationsDirty(for: sessionIndex, now: now)
         removeCachedAnnotationGroups(for: records, from: sessionIndex)
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: IndexSet(records.map(\.pageIndex)))
     }
 
     @discardableResult
@@ -117,7 +114,7 @@ extension DocumentStore {
 
         markAnnotationsDirty(for: sessionIndex, now: now)
         upsertCachedAnnotationGroups(from: group.records, for: sessionIndex)
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: IndexSet(group.records.map(\.pageIndex)))
         return true
     }
 
@@ -140,11 +137,11 @@ extension DocumentStore {
 
         markAnnotationsDirty(for: sessionIndex, now: now)
         upsertCachedAnnotationGroups(from: group.records, for: sessionIndex)
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: IndexSet(group.records.map(\.pageIndex)))
         return true
     }
 
-    func recordHighlightUndo(_ operation: HighlightUndoOperation, for sessionID: UUID) {
+    func recordHighlightUndo(_ operation: DocumentEdit, for sessionID: UUID) {
         let sessionID = documentSessionID(for: sessionID)
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[sessionIndex].undoStack.append(operation)
@@ -166,56 +163,64 @@ extension DocumentStore {
 
     @discardableResult
     func undoLastHighlight(for sessionID: UUID) -> Bool {
-        let sessionID = documentSessionID(for: sessionID)
-        guard let document = try? pdfDocument(for: sessionID),
-              let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }),
-              let operation = sessions[sessionIndex].undoStack.popLast() else { return false }
-
-        switch operation {
-        case let .added(records):
-            HighlightService.removeHighlights(records, in: document)
-        case let .removed(records):
-            HighlightService.reinsertHighlights(records, in: document)
-        }
-
-        sessions[sessionIndex].redoStack.append(operation)
-        markAnnotationsDirty(for: sessionIndex, now: Date())
-        switch operation {
-        case let .added(records):
-            removeCachedAnnotationGroups(for: records, from: sessionIndex)
-        case let .removed(records):
-            upsertCachedAnnotationGroups(from: records, for: sessionIndex)
-        }
-        notifyChange(.annotations, sessionIDs: [sessionID])
-        return true
+        replayEdit(for: sessionID, undo: true)
     }
 
     @discardableResult
     func redoLastHighlight(for sessionID: UUID) -> Bool {
-        let sessionID = documentSessionID(for: sessionID)
-        guard let document = try? pdfDocument(for: sessionID),
-              let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }),
-              let operation = sessions[sessionIndex].redoStack.popLast() else { return false }
+        replayEdit(for: sessionID, undo: false)
+    }
 
-        switch operation {
-        case let .added(records):
-            HighlightService.reinsertHighlights(records, in: document)
-        case let .removed(records):
-            HighlightService.removeHighlights(records, in: document)
+    private func replayEdit(for sessionID: UUID, undo: Bool) -> Bool {
+        let owner = documentSessionID(for: sessionID)
+        guard let document = loadedPDFDocument(for: owner),
+              let index = sessions.firstIndex(where: { $0.id == owner }) else { return false }
+        let edit: DocumentEdit
+        if undo {
+            guard let last = sessions[index].undoStack.popLast() else { return false }
+            edit = last
+            sessions[index].redoStack.append(last)
+        } else {
+            guard let last = sessions[index].redoStack.popLast() else { return false }
+            edit = last
+            sessions[index].undoStack.append(last)
         }
-
-        sessions[sessionIndex].undoStack.append(operation)
-        markAnnotationsDirty(for: sessionIndex, now: Date())
-        switch operation {
-        case let .added(records):
-            upsertCachedAnnotationGroups(from: records, for: sessionIndex)
-        case let .removed(records):
-            removeCachedAnnotationGroups(for: records, from: sessionIndex)
-        }
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        applyEdit(edit, to: document, at: index, undo: undo)
         return true
     }
 
+    func applyEdit(_ edit: DocumentEdit, to document: PDFDocument, at index: Int, undo: Bool) {
+        let pages: IndexSet?
+        switch edit {
+        case .pages(let change):
+            applyPageEdit(change, to: document, at: index, undo: undo)
+            return
+        case .markup(let page, let before, let after):
+            pages = [document.index(for: page)]
+            if let old = undo ? after : before { page.removeAnnotation(old) }
+            if let new = undo ? before : after {
+                page.addAnnotation(new)
+                if new.markupTool == .text { sessions[index].needsFullTextWrite = true }
+            }
+        case .moveMarkup(let mark, let before, let after):
+            pages = mark.page.map { [document.index(for: $0)] }
+            mark.bounds = undo ? before : after
+            if mark.markupTool == .text { sessions[index].needsFullTextWrite = true }
+        case .added(let records), .removed(let records):
+            pages = IndexSet(records.map(\.pageIndex))
+            let adding: Bool
+            if case .added = edit { adding = !undo } else { adding = undo }
+            if adding {
+                HighlightService.reinsertHighlights(records, in: document)
+                upsertCachedAnnotationGroups(from: records, for: index)
+            } else {
+                HighlightService.removeHighlights(records, in: document)
+                removeCachedAnnotationGroups(for: records, from: index)
+            }
+        }
+        markAnnotationsDirty(for: index, now: Date())
+        notifyChange(.annotations, sessionIDs: [sessions[index].id], annotationPages: pages)
+    }
 
     func saveAnnotations(for sessionID: UUID) throws {
         let sessionID = documentSessionID(for: sessionID)
@@ -223,16 +228,17 @@ extension DocumentStore {
         guard sessions[sessionIndex].isBlank == false else { return }
         guard sessions[sessionIndex].isDirty else { return }
         let document = try pdfDocument(for: sessionID)
-        guard document.write(to: sessions[sessionIndex].url) else {
-            throw DocumentStoreError.failedToSaveDocument(sessions[sessionIndex].url)
+        let url = sessions[sessionIndex].url
+        if sessions[sessionIndex].hasPageChanges || sessions[sessionIndex].needsFullTextWrite {
+            try editableCopyData(for: sessionID).write(to: url, options: .atomic)
+        } else if !document.write(to: url) {
+            throw DocumentStoreError.failedToSaveDocument(url)
         }
-
         sessions[sessionIndex].annotationGeneration &+= 1
-        sessions[sessionIndex].isDirty = false
-        sessions[sessionIndex].dirtySince = nil
+        sessions[sessionIndex].edits.markSaved()
         sessions[sessionIndex].fileSnapshot = PDFFileSnapshot(url: sessions[sessionIndex].url)
         prunePDFDocumentCache()
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: [])
     }
 
     func currentPageImage(for sessionID: UUID) throws -> NSImage {
@@ -259,13 +265,21 @@ extension DocumentStore {
     func prepareAutoSaveJobs(now: Date = Date()) -> (jobs: [AnnotationAutoSaveJob], errors: [URL: Error]) {
         var jobs: [AnnotationAutoSaveJob] = []
         var errors: [URL: Error] = [:]
-        for session in sessions where session.isDirty && session.isBlank == false {
+        // The annotation autosave preference does not authorize page deletion
+        // or reordering on disk. Keep structural edits pending until Save.
+        for session in sessions where session.isDirty && !session.isBlank && !session.hasPageChanges {
             guard let interval = session.annotationSavePolicy.autoSaveInterval,
                   let dirtySince = session.dirtySince,
                   now.timeIntervalSince(dirtySince) >= interval else { continue }
-            guard let document = loadedPDFDocument(for: session.id),
-                  let data = document.dataRepresentation() else {
+            guard let document = loadedPDFDocument(for: session.id) else {
                 errors[session.url] = DocumentStoreError.failedToSaveDocument(session.url)
+                continue
+            }
+            let data: Data
+            do {
+                data = try PDFPageAssembly.data(for: document, rewriteText: session.needsFullTextWrite)
+            } catch {
+                errors[session.url] = error
                 continue
             }
             jobs.append(
@@ -330,8 +344,7 @@ extension DocumentStore {
             }
             do {
                 _ = try FileManager.default.replaceItemAt(result.job.url, withItemAt: stagedURL)
-                sessions[index].isDirty = false
-                sessions[index].dirtySince = nil
+                sessions[index].edits.markSaved()
                 sessions[index].fileSnapshot = PDFFileSnapshot(url: result.job.url)
                 savedSessionIDs.insert(result.job.sessionID)
             } catch {
@@ -341,7 +354,7 @@ extension DocumentStore {
         }
         if savedSessionIDs.isEmpty == false {
             prunePDFDocumentCache()
-            notifyChange(.annotations, sessionIDs: savedSessionIDs)
+            notifyChange(.annotations, sessionIDs: savedSessionIDs, annotationPages: [])
         }
         return errors
     }
@@ -355,8 +368,8 @@ extension DocumentStore {
     }
 
     func markAnnotationsDirty(for sessionIndex: Int, now: Date) {
-        sessions[sessionIndex].isDirty = true
-        sessions[sessionIndex].dirtySince = sessions[sessionIndex].dirtySince ?? now
+        sessions[sessionIndex].edits.hasAnnotationChanges = true
+        sessions[sessionIndex].edits.dirtySince = sessions[sessionIndex].dirtySince ?? now
         sessions[sessionIndex].annotationGeneration &+= 1
     }
 
@@ -396,8 +409,8 @@ extension DocumentStore {
         HighlightService.consolidateComments(in: cleanDocument)
         let affectedIDs = Set(sessions.filter { documentSessionID(for: $0.id) == sourceID }.map(\.id))
         for index in sessions.indices where affectedIDs.contains(sessions[index].id) {
-            sessions[index].isDirty = false
-            sessions[index].dirtySince = nil
+            sessions[index].edits = DocumentEditState()
+            sessions[index].needsFullTextWrite = false
             sessions[index].annotationGeneration &+= 1
             sessions[index].undoStack.removeAll()
             sessions[index].redoStack.removeAll()
@@ -408,6 +421,10 @@ extension DocumentStore {
             sessions[index].isOutlineLoaded = false
             sessions[index].fileSnapshot = PDFFileSnapshot(url: url)
             sessions[index].pageCount = cleanDocument.pageCount
+            sessions[index].firstPagePosition = cleanDocument.page(at: 0).map {
+                ReadingPosition.pageTop(pageIndex: 0, pageBounds: $0.bounds(for: .cropBox))
+            }
+            clampReadingPositionIfNeeded(for: index, in: cleanDocument)
         }
         pdfDocumentCache[sourceID] = cleanDocument
         touchPDFDocument(sourceID)

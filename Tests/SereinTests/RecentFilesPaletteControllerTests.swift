@@ -4,6 +4,30 @@ import XCTest
 
 @MainActor
 final class RecentFilesPaletteControllerTests: XCTestCase {
+    func testBorderlessPaletteRetainsEditingAcrossGlassChangesAndClosesFromMenu() throws {
+        _ = NSApplication.shared
+        let controller = RecentFilesPaletteController { _ in XCTFail("Closing the panel must not open a PDF") }
+        defer { controller.close() }
+        controller.show(with: [URL(fileURLWithPath: "/tmp/alpha.pdf")], relativeTo: nil)
+        let panel = try XCTUnwrap(controller.window as? CompactPalettePanel)
+        XCTAssertFalse(panel.styleMask.contains(.titled))
+        let editor = try XCTUnwrap(panel.firstResponder as? NSTextView)
+        editor.insertText("alpha", replacementRange: NSRange(location: 0, length: 0))
+        editor.setSelectedRange(NSRange(location: 1, length: 2))
+        for enabled in [true, false] {
+            panel.usesGlass = enabled
+            controller.refreshChromeColors()
+            XCTAssertTrue(panel.firstResponder === editor)
+            XCTAssertEqual(editor.string, "alpha")
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: 1, length: 2))
+            if #available(macOS 26, *) {
+                XCTAssertEqual(panel.surface.subviews.compactMap { $0 as? NSGlassEffectView }.count, enabled ? 1 : 0)
+            }
+        }
+        panel.performClose(nil)
+        XCTAssertFalse(panel.isVisible)
+    }
+
     func testSplitShortcutsPassSingleURLAndRequestedDirectionFromQuery() {
         _ = NSApplication.shared
         let url = URL(fileURLWithPath: "/tmp/split.pdf")

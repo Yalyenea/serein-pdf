@@ -253,12 +253,13 @@ final class PresentationAnnotationOverlayViewTests: XCTestCase {
         overlay.setToolbarPinned(false)
         overlay.updateToolbarVisibility(at: nil)
         let toolbar = try XCTUnwrap(overlay.subviews.first)
-        let reveal = try XCTUnwrap(overlay.subviews.first { $0.identifier?.rawValue == "presentation-toolbar-reveal" })
-        let revealPoint = NSPoint(x: reveal.frame.midX, y: reveal.frame.midY)
-        let toolbarPoint = NSPoint(x: toolbar.frame.midX, y: toolbar.frame.midY)
+        let revealPoint = NSPoint(x: toolbar.frame.midX, y: toolbar.frame.midY)
+        let collapsedWidth = toolbar.frame.width
 
         overlay.mouseMoved(with: fixture.mouseEvent(.mouseMoved, at: revealPoint))
         XCTAssertTrue(overlay.isToolbarVisible)
+        XCTAssertGreaterThan(toolbar.frame.width, collapsedWidth)
+        let toolbarPoint = NSPoint(x: toolbar.frame.minX + 15, y: toolbar.frame.midY)
         overlay.mouseMoved(with: fixture.mouseEvent(.mouseMoved, at: toolbarPoint))
         XCTAssertTrue(overlay.isToolbarVisible)
         overlay.refreshGeometry()
@@ -310,14 +311,14 @@ final class PresentationAnnotationOverlayViewTests: XCTestCase {
         let pin = try XCTUnwrap(toolbar.subviews.first {
             $0.identifier?.rawValue == "presentation-toolbar-pin"
         } as? NSButton)
-        let reveal = try XCTUnwrap(overlay.subviews.first {
+        let reveal = try XCTUnwrap(toolbar.subviews.first {
             $0.identifier?.rawValue == "presentation-toolbar-reveal"
         } as? NSButton)
         let pen = try XCTUnwrap(toolbar.subviews.first {
             $0.identifier?.rawValue == "presentation-1"
         } as? NSButton)
         let shortcutButtons = toolbar.subviews.compactMap { $0 as? NSButton }.filter {
-            $0.identifier?.rawValue != "presentation-toolbar-pin"
+            $0 !== pin && $0 !== reveal
         }
         XCTAssertEqual(shortcutButtons.count, 5)
         XCTAssertLessThanOrEqual(toolbar.frame.height, 36)
@@ -351,6 +352,10 @@ final class PresentationAnnotationOverlayViewTests: XCTestCase {
         XCTAssertTrue(overlay.isToolbarPinned)
         XCTAssertTrue(overlay.isToolbarVisible)
         XCTAssertEqual(overlay.tool, .pen)
+        pin.performClick(nil)
+        XCTAssertEqual(reveal.accessibilityValue() as? String, pen.toolTip)
+        XCTAssertTrue(pen.isHidden)
+        XCTAssertEqual(toolbar.bounds, reveal.frame)
     }
 
     @MainActor

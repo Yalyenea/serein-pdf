@@ -8,6 +8,11 @@ final class ReaderReferencePreviewController: NSObject, NSWindowDelegate {
     var onSplit: ((PDFDestination, ReaderSplitLayout) -> Bool)?
     private(set) var content: ReferencePreviewViewController?
     private var panel: ReferencePreviewPanel?
+    private let documentStore: DocumentStore
+
+    init(documentStore: DocumentStore) {
+        self.documentStore = documentStore
+    }
 
     @discardableResult
     func show(destination: PDFDestination, anchor: NSRect, in source: PDFView) -> Bool {
@@ -16,6 +21,7 @@ final class ReaderReferencePreviewController: NSObject, NSWindowDelegate {
               !anchor.intersection(source.visibleRect).isEmpty else { return false }
         guard let content = ReferencePreviewViewController(destination: destination, document: document) else { return false }
         close()
+        content.usesGlass = documentStore.appConfiguration.layout.usesGlass
         content.onClose = { [weak self] in self?.close() }
         content.onNavigate = { [weak self, weak source] destination in
             guard let self else { return }
@@ -93,6 +99,7 @@ final class ReaderReferencePreviewController: NSObject, NSWindowDelegate {
 
     func applyTheme() {
         panel?.appearance = panel?.parent?.effectiveAppearance
+        content?.usesGlass = documentStore.appConfiguration.layout.usesGlass
         content?.applyTheme()
     }
 }
@@ -103,6 +110,7 @@ private final class ReferencePreviewPanel: NSPanel {
 }
 
 private final class ReferencePreviewDragView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
     override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
 }
@@ -164,18 +172,21 @@ final class ReferencePreviewViewController: NSViewController {
     var onNavigate: ((PDFDestination) -> Void)?
     var onSplit: ((PDFDestination, ReaderSplitLayout) -> Void)?
     var onClose: (() -> Void)?
+    var usesGlass = false
     private(set) var isPinned = false
     private(set) var destination: PDFDestination
     private let sourceDocument: PDFDocument
     private var pages: ReferencePreviewPageWindow
     private let preview = ReferencePDFView()
-    private let jump = NSButton()
+    private let surface = GlassSurfaceView()
+    private let jump = ReaderCardButton()
     private let drag = ReferencePreviewDragView()
-    private let back = NSButton()
-    private let forward = NSButton()
-    private let pin = NSButton()
-    private let split = NSButton()
-    private let closeButton = NSButton()
+    private let pageLabel = NSTextField(labelWithString: "")
+    private let back = ReaderCardButton()
+    private let forward = ReaderCardButton()
+    private let pin = ReaderCardButton()
+    private let split = ReaderCardButton()
+    private let closeButton = ReaderCardButton()
     private var hasPositioned = false
     private var isUpdatingPages = false
     private weak var observedClipView: NSClipView?
@@ -206,24 +217,18 @@ final class ReferencePreviewViewController: NSViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
-        view = NSView(frame: NSRect(origin: .zero, size: preferredContentSize))
-        view.wantsLayer = true
-        view.layer?.cornerRadius = 6
-        view.layer?.masksToBounds = true
-        view.setAccessibilityLabel(L10n.text("Reference · Page \(pageTitle)", "引用 · 第 \(pageTitle) 页"))
-        jump.title = ""
-        jump.identifier = NSUserInterfaceItemIdentifier("referencePreviewJump")
-        jump.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: L10n.text("Jump to reference", "跳转到引用"))
-        jump.setAccessibilityLabel(L10n.text("Jump to reference · Page \(pageTitle)", "跳转到引用 · 第 \(pageTitle) 页"))
-        jump.imagePosition = .imageOnly
-        jump.isBordered = false
-        jump.target = self
-        jump.action = #selector(jumpToReference)
-        jump.toolTip = L10n.text("Jump to reference · Page \(pageTitle) (Command-click a link to jump directly)", "跳转到引用 · 第 \(pageTitle) 页（按住 Command 点击链接可直接跳转）")
-        jump.wantsLayer = true
-        jump.layer?.cornerRadius = 4
-        jump.focusRingType = .none
+        surface.frame = NSRect(origin: .zero, size: preferredContentSize)
+        view = surface
+        pageLabel.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
+        pageLabel.lineBreakMode = .byTruncatingTail
+        pageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        pageLabel.translatesAutoresizingMaskIntoConstraints = false
+        drag.addSubview(pageLabel)
         refreshLanguage()
+        preview.wantsLayer = true
+        preview.layer?.cornerCurve = .continuous
+        preview.layer?.cornerRadius = 9
+        preview.layer?.masksToBounds = true
         preview.displayMode = .singlePageContinuous
         preview.displayBox = .cropBox
         preview.displaysPageBreaks = false
@@ -237,43 +242,28 @@ final class ReferencePreviewViewController: NSViewController {
         preview.onCancel = { [weak self] in self?.onClose?() }
         preview.onInternalLink = { [weak self] destination in self?.navigate(to: destination) }
         preview.onSplit = { [weak self] layout in self?.openSplit(layout: layout) }
-        for child in [preview, drag, back, forward, pin, split, jump, closeButton] {
+        let tools: [NSView] = [back, forward, drag, pin, split, jump, closeButton]
+        for child in tools + [preview] {
             child.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(child)
         }
+        for (item, next) in zip(tools, tools.dropFirst()) {
+            let gap: CGFloat = item === drag || next === drag ? 8 : 2
+            next.leadingAnchor.constraint(equalTo: item.trailingAnchor, constant: gap).isActive = true
+            next.centerYAnchor.constraint(equalTo: back.centerYAnchor).isActive = true
+        }
         NSLayoutConstraint.activate([
-            back.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            back.topAnchor.constraint(equalTo: view.topAnchor, constant: 5),
             back.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
-            back.widthAnchor.constraint(equalToConstant: 24),
-            back.heightAnchor.constraint(equalToConstant: 24),
-            forward.topAnchor.constraint(equalTo: back.topAnchor),
-            forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
-            forward.widthAnchor.constraint(equalToConstant: 24),
-            forward.heightAnchor.constraint(equalToConstant: 24),
-            jump.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
-            jump.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -2),
-            jump.widthAnchor.constraint(equalToConstant: 24),
-            jump.heightAnchor.constraint(equalToConstant: 24),
-            closeButton.topAnchor.constraint(equalTo: back.topAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
-            closeButton.widthAnchor.constraint(equalToConstant: 24),
-            closeButton.heightAnchor.constraint(equalToConstant: 24),
-            split.topAnchor.constraint(equalTo: back.topAnchor),
-            split.trailingAnchor.constraint(equalTo: jump.leadingAnchor, constant: -2),
-            split.widthAnchor.constraint(equalToConstant: 24),
-            split.heightAnchor.constraint(equalToConstant: 24),
-            pin.topAnchor.constraint(equalTo: back.topAnchor),
-            pin.trailingAnchor.constraint(equalTo: split.leadingAnchor, constant: -2),
-            pin.widthAnchor.constraint(equalToConstant: 24),
-            pin.heightAnchor.constraint(equalToConstant: 24),
             drag.topAnchor.constraint(equalTo: view.topAnchor),
-            drag.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 2),
-            drag.trailingAnchor.constraint(equalTo: pin.leadingAnchor, constant: -2),
-            drag.heightAnchor.constraint(equalToConstant: 30),
-            preview.topAnchor.constraint(equalTo: view.topAnchor),
-            preview.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            preview.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            preview.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            pageLabel.centerYAnchor.constraint(equalTo: drag.centerYAnchor),
+            pageLabel.leadingAnchor.constraint(equalTo: drag.leadingAnchor),
+            pageLabel.trailingAnchor.constraint(equalTo: drag.trailingAnchor),
+            closeButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
+            preview.topAnchor.constraint(equalTo: back.bottomAnchor, constant: 5),
+            preview.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+            preview.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
+            preview.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -5),
         ])
         applyTheme()
     }
@@ -287,6 +277,8 @@ final class ReferencePreviewViewController: NSViewController {
                                label: L10n.text("Keep preview open", "保持预览打开"), action: #selector(togglePin))
         configureHistoryButton(split, identifier: "referencePreviewSplit", symbol: "rectangle.split.2x1",
                                label: L10n.text("Open in new split (B; Shift+B below)", "在新分栏中打开（B；Shift+B 在下方打开）"), action: #selector(splitReference))
+        configureHistoryButton(jump, identifier: "referencePreviewJump", symbol: "arrow.up.right",
+                               label: L10n.text("Jump to reference", "跳转到引用"), action: #selector(jumpToReference))
         configureHistoryButton(closeButton, identifier: "referencePreviewClose", symbol: "xmark",
                                label: L10n.text("Close preview (Esc)", "关闭预览（Esc）"), action: #selector(closePreview))
         drag.toolTip = L10n.text("Drag to move preview; drag an edge to resize", "拖动以移动预览；拖动边缘以调整大小")
@@ -299,14 +291,11 @@ final class ReferencePreviewViewController: NSViewController {
         button.identifier = NSUserInterfaceItemIdentifier(identifier)
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
         button.imagePosition = .imageOnly
-        button.isBordered = false
+        button.setContentHuggingPriority(.required, for: .horizontal)
         button.target = self
         button.action = action
         button.toolTip = label
         button.setAccessibilityLabel(label)
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 4
-        button.focusRingType = .none
     }
 
     @discardableResult
@@ -368,6 +357,7 @@ final class ReferencePreviewViewController: NSViewController {
     }
 
     private func refreshNavigationControls() {
+        pageLabel.stringValue = L10n.text("Page \(pageTitle)", "第 \(pageTitle) 页")
         view.setAccessibilityLabel(L10n.text("Reference · Page \(pageTitle)", "引用 · 第 \(pageTitle) 页"))
         jump.setAccessibilityLabel(L10n.text("Jump to reference · Page \(pageTitle)", "跳转到引用 · 第 \(pageTitle) 页"))
         jump.toolTip = L10n.text("Jump to reference · Page \(pageTitle)", "跳转到引用 · 第 \(pageTitle) 页")
@@ -576,6 +566,7 @@ final class ReferencePreviewViewController: NSViewController {
     }
 
     private func refreshPin() {
+        pin.emphasized = isPinned
         pin.image = NSImage(systemSymbolName: isPinned ? "pin.fill" : "pin", accessibilityDescription: nil)
         pin.toolTip = isPinned ? L10n.text("Unpin preview", "取消固定预览") : L10n.text("Keep preview open", "保持预览打开")
         pin.setAccessibilityLabel(pin.toolTip)
@@ -592,10 +583,10 @@ final class ReferencePreviewViewController: NSViewController {
     func applyTheme() {
         guard isViewLoaded else { return }
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            view.layer?.backgroundColor = NightModeStyle.readerBackdropColor.cgColor
+            surface.applyGlass(usesGlass, radius: 14)
+            pageLabel.textColor = NightModeStyle.secondaryTextColor
             for button in [back, forward, pin, split, jump, closeButton] {
-                button.contentTintColor = NightModeStyle.secondaryTextColor
-                button.layer?.backgroundColor = NightModeStyle.paneBackgroundColor.withAlphaComponent(0.92).cgColor
+                button.contentTintColor = NightModeStyle.primaryTextColor
             }
             preview.backgroundColor = NightModeStyle.readerBackdropColor
             preview.contentFilters = NightModeStyle.makePDFContentFilters(for: view.effectiveAppearance)

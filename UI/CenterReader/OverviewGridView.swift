@@ -2,16 +2,27 @@ import AppKit
 import os
 import PDFKit
 
-/// Seamless all-pages overview: pages sit on the reader surface with no chrome panel.
+/// Shared page grid for the all-pages overview and the navigator.
 ///
 /// Thumbnails rasterize lazily: only cells inside (or one screen near) the
 /// viewport render, off the main thread, at a pixel size capped for memory.
 /// A cost-bounded cache recycles recently visited pages, far-offscreen cells
 /// drop their bitmaps, and leaving overview releases everything immediately.
-final class OverviewGridView: NSView {
+final class OverviewGridView: NSView, NSDraggingSource {
+    enum Placement { case overview, sidebar }
+    private let placement: Placement
     var onPageSelected: ((Int) -> Void)?
     var onCancel: (() -> Void)?
     var onMagnify: ((CGFloat) -> Void)?
+    var onOrganize: (() -> Void)?
+    private(set) var organizer: PDFPageOrganizer?
+    private var browsingTools: PDFToolStrip?
+    private(set) var toolbarEdge: PDFToolbarOptions.Edge?
+    var toolbarWidth: CGFloat { toolbarEdge?.isVertical == true ? 54 : 0 }
+    var toolbarHeight: CGFloat { toolbarEdge?.isVertical == false ? 54 : 0 }
+    var onToolbarEdgeChanged: (() -> Void)?
+    private static let pageDragType = NSPasteboard.PasteboardType("local.yfff.Serein.overview-pages")
+    private var insertionLine: NSView?
     private(set) var currentPage = 0
     private(set) var selectedPage = 0
     private var typedPage = 0
@@ -31,12 +42,12 @@ final class OverviewGridView: NSView {
     private var reusableItemViews: [OverviewPageItemView] = []
     private var document: PDFDocument?
     private var pageCount: Int = 0
-    private var columns: Int = 1
-    private var cellSize: CGSize = .zero
+    private(set) var columns: Int = 1
+    private(set) var cellSize: CGSize = .zero
     var pageWidth: CGFloat { cellSize.width }
-    override var acceptsFirstResponder: Bool { true }
+    override var acceptsFirstResponder: Bool { placement == .overview }
     var topClearance: CGFloat {
-        guard let window, !window.styleMask.contains(.fullScreen),
+        guard placement == .overview, let window, !window.styleMask.contains(.fullScreen),
               let button = window.standardWindowButton(.closeButton), !button.isHiddenOrHasHiddenAncestor else { return 0 }
         let frame = convert(button.bounds, from: button)
         return frame.intersects(bounds) ? max(0, bounds.maxY - frame.minY - 4) : 0
@@ -50,6 +61,8 @@ final class OverviewGridView: NSView {
     private var thumbnailGeneration = 0
     private var lastRenderedPixelSize: CGSize = .zero
     private var pendingRenderTickets: [Int: OverviewRenderTicket] = [:]
+    private var pendingImageChanges = IndexSet()
+    private var imageRefresh: DispatchWorkItem?
 
     /// Long-side pixel cap so fit-all cells on huge displays cannot allocate giant bitmaps.
     private static let maxThumbnailPixelLongSide: CGFloat = 1200
@@ -70,7 +83,8 @@ final class OverviewGridView: NSView {
         return queue
     }()
 
-    override init(frame frameRect: NSRect) {
+    init(frame frameRect: NSRect = .zero, placement: Placement = .overview) {
+        self.placement = placement
         super.init(frame: frameRect)
         configureHierarchy()
         // Scroll-wheel / momentum scrolling changes the clip view bounds;
@@ -106,6 +120,13 @@ final class OverviewGridView: NSView {
         let previousID = self.document.map { ObjectIdentifier($0) }
         let nextID = document.map { ObjectIdentifier($0) }
         guard previousID != nextID else { return }
+        if let previous = self.document {
+            NotificationCenter.default.removeObserver(self, name: .pdfPagesWillChange, object: previous)
+        }
+        if let document {
+            NotificationCenter.default.addObserver(self, selector: #selector(prepareForPageChanges(_:)),
+                                                   name: .pdfPagesWillChange, object: document)
+        }
         dismissPreview()
         self.document = document
         self.currentPage = min(max(currentPage, 0), max((document?.pageCount ?? 0) - 1, 0))
@@ -115,7 +136,16 @@ final class OverviewGridView: NSView {
         needsInitialScroll = document != nil
         invalidateThumbnails(clearDisplayedImages: false)
         rebuildItems()
+        if let document { organizer?.reload(document: document) }
         refreshVisibleThumbnails()
+    }
+
+    @objc private func prepareForPageChanges(_ note: Notification) {
+        if let mapping = note.userInfo?["mapping"] as? PDFPageMapping { organizer?.prepareForChange(mapping) }
+        dismissPreview()
+        invalidateThumbnails(clearDisplayedImages: true)
+        renderQueue.waitUntilAllOperationsAreFinished()
+        configure(document: nil)
     }
 
     func applyLayout(
@@ -143,12 +173,15 @@ final class OverviewGridView: NSView {
     func refreshTheme() {
         let appearance = effectiveAppearance
         let theme = ThemeManager.shared.snapshot.descriptor(for: appearance)
-        let surface = theme.color(for: .splitBackground, appearance: appearance)
+        let surface = placement == .sidebar ? NSColor.clear : theme.color(for: .splitBackground, appearance: appearance)
         layer?.backgroundColor = surface.cgColor
         scrollView.backgroundColor = surface
         preview.layer?.backgroundColor = surface.withAlphaComponent(0.91).cgColor
         previewImage.contentFilters = NightModeStyle.makePDFContentFilters(for: appearance)
+        updateInsertionColor()
         visibleItemViews.values.forEach { $0.refreshTheme() }
+        browsingTools?.refresh()
+        organizer?.refresh()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -160,6 +193,8 @@ final class OverviewGridView: NSView {
         didSet {
             guard isHidden != oldValue else { return }
             if isHidden {
+                removeBrowsingTools()
+                endOrganizing()
                 dismissPreview()
                 invalidateThumbnails(clearDisplayedImages: true)
             } else {
@@ -175,9 +210,9 @@ final class OverviewGridView: NSView {
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
-        scrollView.drawsBackground = true
+        scrollView.drawsBackground = placement == .overview
         scrollView.backgroundColor = .clear
-        scrollView.contentView.drawsBackground = true
+        scrollView.contentView.drawsBackground = placement == .overview
         scrollView.contentView.backgroundColor = .clear
         scrollView.documentView = pagesContainer
 
@@ -226,7 +261,7 @@ final class OverviewGridView: NSView {
         let gridHeight =
             CGFloat(rows) * cellSize.height + CGFloat(max(rows - 1, 0)) * spacing
         let originX = max((width - gridWidth) / 2, edgeInset)
-        let originY = max((height - gridHeight) / 2, edgeInset)
+        let originY = placement == .sidebar ? edgeInset : max((height - gridHeight) / 2, edgeInset)
         gridOrigin = CGPoint(x: originX, y: originY)
 
         for (index, item) in visibleItemViews {
@@ -240,6 +275,58 @@ final class OverviewGridView: NSView {
 
     // MARK: - Navigation
 
+    var scrollOrigin: NSPoint {
+        get { scrollView.contentView.bounds.origin }
+        set {
+            scrollView.contentView.scroll(to: newValue)
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+    }
+
+    func followPage(_ index: Int) {
+        guard currentPage != index, (0..<pageCount).contains(index) else { return }
+        visibleItemViews[currentPage]?.setCurrent(false)
+        currentPage = index
+        visibleItemViews[currentPage]?.setCurrent(true)
+        select(index)
+    }
+
+    func reloadPageImages(_ pages: IndexSet?) {
+        guard let pages else {
+            invalidateThumbnails(clearDisplayedImages: false)
+            refreshVisibleThumbnails(replacingImages: IndexSet(visibleItemViews.keys))
+            if !preview.isHidden { showPreview() }
+            return
+        }
+        for index in pages {
+            pendingRenderTickets.removeValue(forKey: index)?.cancel()
+            thumbnailCache.removeObject(forKey: NSNumber(value: index))
+            if visibleItemViews[index] != nil || (!preview.isHidden && index == selectedPage) {
+                pendingImageChanges.insert(index)
+            }
+        }
+        guard !pendingImageChanges.isEmpty else { return }
+        // Coalesce key repeats without blanking the previous image.
+        imageRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flushImageChanges() }
+        imageRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09, execute: work)
+    }
+
+    private func flushImageChanges() {
+        imageRefresh?.cancel()
+        imageRefresh = nil
+        guard !pendingImageChanges.isEmpty else { return }
+        let changed = pendingImageChanges
+        pendingImageChanges.removeAll()
+        if isHidden {
+            for index in changed { visibleItemViews[index]?.clearThumbnail() }
+        } else {
+            refreshVisibleThumbnails(replacingImages: changed)
+            if !preview.isHidden, changed.contains(selectedPage) { showPreview() }
+        }
+    }
+
     func centerSelection() {
         scroll(to: selectedPage, offset: scrollView.contentView.bounds.height / 2)
     }
@@ -248,21 +335,21 @@ final class OverviewGridView: NSView {
         let clip = scrollView.contentView
         let maxY = max(0, pagesContainer.bounds.height - clip.bounds.height)
         let y = min(max(0, itemFrame(at: index).midY - offset), maxY)
-        clip.scroll(to: NSPoint(x: 0, y: y))
-        scrollView.reflectScrolledClipView(clip)
+        scrollOrigin = NSPoint(x: 0, y: y)
     }
 
     func pageFrameInWindow(at index: Int) -> NSRect {
+        if let item = visibleItemViews[index] { return item.paperFrameInWindow }
         var frame = itemFrame(at: index)
         frame.size = pageSize
         return pagesContainer.convert(frame, to: nil)
     }
 
-    private func select(_ index: Int, center: Bool = false) {
+    func select(_ index: Int, center: Bool = false) {
         guard (0..<pageCount).contains(index) else { return }
-        visibleItemViews[selectedPage]?.setSelected(false)
+        if organizer == nil { visibleItemViews[selectedPage]?.setSelected(false) }
         selectedPage = index
-        visibleItemViews[index]?.setSelected(true)
+        if organizer == nil { visibleItemViews[index]?.setSelected(true) }
         if center {
             centerSelection()
         } else {
@@ -276,9 +363,31 @@ final class OverviewGridView: NSView {
             dismissPreview()
             return true
         }
-        guard event.type == .keyDown, pageCount > 0,
-              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return false }
+        guard event.type == .keyDown, pageCount > 0 else { return false }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if flags == .command, key == "a", onOrganize != nil {
+            if organizer == nil { onOrganize?() }
+            organizer?.selectAll()
+            return true
+        }
+        if let organizer {
+            if flags.isEmpty, event.keyCode == 51 || event.keyCode == 117 {
+                if !event.isARepeat { organizer.perform(.delete) }
+                return true
+            }
+            if flags == .shift {
+                let steps: [UInt16: Int] = [123: -1, 124: 1, 125: columns, 126: -columns]
+                guard let step = steps[event.keyCode] else { return false }
+                organizer.select(min(max(0, selectedPage + step), pageCount - 1), modifiers: flags)
+                return true
+            }
+        }
+        guard flags.isEmpty else { return false }
+        let old = selectedPage
+        defer {
+            if let organizer, old != selectedPage { organizer.select(selectedPage, modifiers: []) }
+        }
         if let digit = Int(key), (0...9).contains(digit) {
             let prefix = event.timestamp - lastDigitTime < 1 ? typedPage : 0
             let number = prefix * 10 + digit
@@ -336,7 +445,7 @@ final class OverviewGridView: NSView {
 
     private func layoutPreview() {
         guard let page = document?.page(at: selectedPage) else { return }
-        let size = page.bounds(for: .cropBox).size
+        let size = page.displayedCropBox.size
         guard size.width > 0, size.height > 0 else { return }
         let scale = min(max(bounds.width - 32, 1) / size.width, max(bounds.height - 32, 1) / size.height)
         let w = size.width * scale, h = size.height * scale
@@ -368,7 +477,7 @@ final class OverviewGridView: NSView {
 
     // MARK: - Lazy thumbnail pipeline
 
-    private func refreshVisibleThumbnails() {
+    private func refreshVisibleThumbnails(replacingImages: IndexSet = []) {
         guard isHidden == false,
               document != nil,
               pageCount > 0,
@@ -416,7 +525,7 @@ final class OverviewGridView: NSView {
         for index in wantedIndices.sorted(by: { abs($0 - centerIndex) < abs($1 - centerIndex) }) {
             guard let item = visibleItemViews[index],
                   pendingRenderTickets[index] == nil,
-                  itemNeedsRender(item) else { continue }
+                  replacingImages.contains(index) || itemNeedsRender(item) else { continue }
             // Recently visited pages come back from the cache without rasterizing.
             if let cached = thumbnailCache.object(forKey: NSNumber(value: index)) {
                 item.setThumbnail(cached)
@@ -439,7 +548,7 @@ final class OverviewGridView: NSView {
             let item = reusableItemViews.popLast() ?? makeItemView()
             item.frame = itemFrame(at: index)
             pagesContainer.addSubview(item)
-            item.configure(index: index, current: index == currentPage, selected: index == selectedPage)
+            item.configure(index: index, current: index == currentPage, selected: isSelected(index))
             visibleItemViews[index] = item
         }
     }
@@ -447,9 +556,184 @@ final class OverviewGridView: NSView {
     private func makeItemView() -> OverviewPageItemView {
         let item = OverviewPageItemView()
         item.onSelect = { [weak self] pageIndex in
-            self?.onPageSelected?(pageIndex)
+            if let organizer = self?.organizer { organizer.select(pageIndex, modifiers: []) }
+            else { self?.onPageSelected?(pageIndex) }
+        }
+        if placement == .overview {
+            item.onPress = { [weak self] index, event in
+                guard let self else { return false }
+                if self.organizer != nil, event.clickCount == 2, event.modifierFlags.intersection([.command, .shift]).isEmpty {
+                    self.onPageSelected?(index)
+                    return false
+                }
+                return self.pressPage(index, flags: event.modifierFlags)
+            }
+            item.onMenu = { [weak self] index in
+                guard let self else { return nil }
+                if self.organizer == nil { self.onOrganize?() }
+                return self.organizer?.menu(at: index)
+            }
+            item.onDrag = { [weak self] index, event in self?.beginMoving(index, event: event) }
         }
         return item
+    }
+
+    private func isSelected(_ index: Int) -> Bool {
+        organizer?.selection.contains(index) ?? (index == selectedPage)
+    }
+
+    func updateSelectionRings() {
+        for (i, item) in visibleItemViews { item.setSelected(isSelected(i)) }
+    }
+
+    func beginOrganizing(_ organizer: PDFPageOrganizer) {
+        guard self.organizer == nil else { return }
+        removeBrowsingTools()
+        self.organizer = organizer
+        registerForDraggedTypes([Self.pageDragType, .fileURL])
+        addSubview(organizer.strip, positioned: .below, relativeTo: preview)
+        organizer.refresh()
+        needsLayout = true
+    }
+
+    func syncBrowsingTools(for reader: ReaderViewController) {
+        let options = reader.documentStore.appConfiguration.layout.pdfToolbar
+        guard !isHidden, organizer == nil, reader.isFocusedReader, options.visibility == .always else {
+            removeBrowsingTools()
+            return
+        }
+        if browsingTools == nil {
+            let strip = PDFToolStrip(identifier: "overviewTools", store: reader.documentStore)
+            strip.button("overview.zoomOut", "minus.magnifyingglass", ShortcutCommand.zoomOut.menuTitle) { [weak reader] _ in
+                reader?.zoomOut()
+            }
+            strip.button("overview.zoomIn", "plus.magnifyingglass", ShortcutCommand.zoomIn.menuTitle) { [weak reader] _ in
+                reader?.zoomIn()
+            }
+            strip.divider()
+            strip.button("overview.organize", "rectangle.stack.badge.plus", ShortcutCommand.organizePages.menuTitle) { [weak reader] _ in
+                reader?.organizePages()
+            }
+            strip.button("overview.done", "checkmark", L10n.text("Done", "完成"), pinned: true) { [weak reader] _ in
+                reader?.setAllPagesOverviewActive(false)
+            }
+            addSubview(strip, positioned: .below, relativeTo: preview)
+            browsingTools = strip
+        }
+        browsingTools?.refresh()
+        setToolbarEdge(options.edge)
+    }
+
+    private func removeBrowsingTools() {
+        guard let browsingTools else { return }
+        browsingTools.removeFromSuperview()
+        self.browsingTools = nil
+        setToolbarEdge(nil)
+    }
+
+    func setToolbarEdge(_ edge: PDFToolbarOptions.Edge?) {
+        guard edge != toolbarEdge else { return }
+        toolbarEdge = edge
+        needsLayout = true
+        onToolbarEdgeChanged?()
+    }
+
+    func endOrganizing() {
+        guard let organizer else { return }
+        unregisterDraggedTypes()
+        removeInsertionLine()
+        organizer.strip.removeFromSuperview()
+        self.organizer = nil
+        setToolbarEdge(nil)
+        updateSelectionRings()
+        needsLayout = true
+    }
+
+    @discardableResult
+    func pressPage(_ index: Int, flags: NSEvent.ModifierFlags) -> Bool {
+        let starting = organizer == nil
+        if starting && !flags.intersection([.command, .shift]).isEmpty { onOrganize?() }
+        guard let organizer else {
+            onPageSelected?(index)
+            return false
+        }
+        if flags.intersection([.command, .shift]).isEmpty, organizer.selection.contains(index) {
+            return true
+        }
+        organizer.select(index, modifiers: flags, initial: starting)
+        return false
+    }
+
+    private func beginMoving(_ index: Int, event: NSEvent) {
+        guard let organizer, organizer.selection.contains(index), document?.allowsDocumentAssembly == true,
+              let item = visibleItemViews[index] else { return }
+        let payload = NSPasteboardItem()
+        payload.setString(String(index), forType: Self.pageDragType)
+        let dragging = NSDraggingItem(pasteboardWriter: payload)
+        let frame = convert(item.paperFrameInWindow, from: nil)
+        dragging.setDraggingFrame(frame, contents: item.thumbnailImage)
+        beginDraggingSession(with: [dragging], event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? .move : []
+    }
+
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
+
+    private func insertion(at point: NSPoint) -> (index: Int, line: NSRect) {
+        let row = max(0, Int(floor((point.y - gridOrigin.y + spacing / 2) / (cellSize.height + spacing))))
+        let column = min(columns - 1, max(0, Int(floor((point.x - gridOrigin.x + spacing / 2) / (cellSize.width + spacing)))))
+        let index = min(pageCount - 1, row * columns + column)
+        let frame = itemFrame(at: index)
+        let after = point.x >= frame.midX || point.y > frame.maxY + spacing / 2
+        let x = after ? frame.maxX + spacing / 2 : frame.minX - spacing / 2
+        return (index + (after ? 1 : 0), NSRect(x: x - 1.5, y: frame.minY, width: 3, height: frame.height))
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard organizer != nil, pageCount > 0, document?.allowsDocumentAssembly == true else { return [] }
+        let moving = sender.draggingSource as? OverviewGridView === self
+        guard moving || !PDFMergeController.pdfURLs(from: sender.draggingPasteboard).isEmpty else { return [] }
+        if let event = NSApp.currentEvent { _ = pagesContainer.autoscroll(with: event) }
+        let marker = insertionLine ?? NSView()
+        if insertionLine == nil {
+            marker.wantsLayer = true
+            marker.layer?.cornerRadius = 1.5
+            pagesContainer.addSubview(marker)
+            insertionLine = marker
+            updateInsertionColor()
+        }
+        marker.frame = insertion(at: pagesContainer.convert(sender.draggingLocation, from: nil)).line
+        return moving ? .move : .copy
+    }
+
+    private func updateInsertionColor() {
+        guard let marker = insertionLine else { return }
+        marker.effectiveAppearance.performAsCurrentDrawingAppearance {
+            marker.layer?.backgroundColor = NightModeStyle.primaryTextColor.cgColor
+        }
+    }
+
+    private func removeInsertionLine() {
+        insertionLine?.removeFromSuperview()
+        insertionLine = nil
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { removeInsertionLine() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { removeInsertionLine() }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        removeInsertionLine()
+        guard let organizer, pageCount > 0 else { return false }
+        let target = insertion(at: pagesContainer.convert(sender.draggingLocation, from: nil)).index
+        if sender.draggingSource as? OverviewGridView === self {
+            organizer.move(before: target)
+            return true
+        }
+        return organizer.insert(PDFMergeController.pdfURLs(from: sender.draggingPasteboard), at: target)
     }
 
     private func recycleAllItems() {
@@ -558,6 +842,9 @@ final class OverviewGridView: NSView {
     }
 
     private func invalidateThumbnails(clearDisplayedImages: Bool) {
+        imageRefresh?.cancel()
+        imageRefresh = nil
+        pendingImageChanges.removeAll()
         cancelPendingRenders()
         thumbnailCache.removeAllObjects()
         if clearDisplayedImages {
@@ -574,7 +861,11 @@ final class OverviewGridView: NSView {
 
     override func layout() {
         super.layout()
-        scrollView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - topClearance))
+        let height = max(0, bounds.height - topClearance)
+        scrollView.frame = NSRect(x: toolbarEdge == .left ? toolbarWidth : 0,
+                                  y: toolbarEdge == .bottom ? toolbarHeight : 0,
+                                  width: max(0, bounds.width - toolbarWidth), height: max(0, height - toolbarHeight))
+        (organizer?.strip ?? browsingTools)?.dock(in: NSRect(x: 0, y: 0, width: bounds.width, height: height))
         preview.frame = bounds
         if !preview.isHidden { layoutPreview() }
         layoutItems()
@@ -592,7 +883,7 @@ extension OverviewGridView {
     }
 
     var testingPendingRenderIndices: Set<Int> {
-        Set(pendingRenderTickets.keys)
+        Set(pendingRenderTickets.keys).union(pendingImageChanges)
     }
 
     func testingThumbnailPointSize(at index: Int) -> CGSize? {
@@ -628,6 +919,7 @@ extension OverviewGridView {
 
     /// Blocks until queued rasterizations have been applied on the main thread.
     func testingFlushRenders() {
+        flushImageChanges()
         renderQueue.waitUntilAllOperationsAreFinished()
         let deadline = Date().addingTimeInterval(5)
         while pendingRenderTickets.isEmpty == false && Date() < deadline {

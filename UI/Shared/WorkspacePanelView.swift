@@ -1,5 +1,41 @@
 import AppKit
 
+/// The material sits behind the controls so changing it never replaces a field editor.
+class GlassSurfaceView: NSView {
+    private var material: NSView?
+
+    func applyGlass(_ enabled: Bool, radius: CGFloat) {
+        wantsLayer = true
+        if #available(macOS 26, *), enabled {
+            let glass: NSGlassEffectView
+            if let existing = material as? NSGlassEffectView {
+                glass = existing
+            } else {
+                glass = NSGlassEffectView(frame: bounds)
+                glass.autoresizingMask = [.width, .height]
+                glass.style = .regular
+                glass.setAccessibilityElement(false)
+                addSubview(glass, positioned: .below, relativeTo: nil)
+                material = glass
+            }
+            glass.cornerRadius = radius
+            glass.refreshSelectionTint()
+        } else {
+            material?.removeFromSuperview()
+            material = nil
+        }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.cornerCurve = .continuous
+            layer?.cornerRadius = radius
+            layer?.masksToBounds = material == nil
+            layer?.backgroundColor = material == nil
+                ? NightModeStyle.readerBackdropColor.withAlphaComponent(0.96).cgColor : nil
+            layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.14).cgColor
+            layer?.borderWidth = material == nil ? 0.5 : 0
+        }
+    }
+}
+
 extension AppConfiguration.PaneStyle {
     var panelInset: CGFloat { self == .comfortable ? 4 : 0 }
 }
@@ -46,8 +82,16 @@ extension NSGlassEffectView {
     }
 
     func refreshSelectionTint() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            tintColor = NightModeStyle.readerBackdropColor.withAlphaComponent(0.16)
+        // A custom window color may invert the theme. Only override the material,
+        // keeping the surrounding view's appearance as the source of theme colors.
+        let host = superview?.effectiveAppearance ?? effectiveAppearance
+        host.performAsCurrentDrawingAppearance {
+            let background = ThemeHexColor(color: NightModeStyle.readerBackdropColor)!
+            let dark = background.components.luminance <= 0.179
+            let inverted = dark != (host.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+            let override = inverted ? NSAppearance(named: dark ? .darkAqua : .aqua) : nil
+            if appearance?.name != override?.name { appearance = override }
+            tintColor = NightModeStyle.readerBackdropColor.usingColorSpace(.sRGB)?.withAlphaComponent(inverted ? 0.55 : 0.16)
         }
     }
 }

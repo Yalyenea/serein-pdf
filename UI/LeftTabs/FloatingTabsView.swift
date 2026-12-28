@@ -1,18 +1,15 @@
 import AppKit
 
 /// Borrows the collapsed tab list, retaining its selection, drag actions and menus.
-final class FloatingTabsView: NSView {
+final class FloatingTabsView: GlassSurfaceView {
     private weak var originalHost: NSView?
     private weak var list: NSView?
+    private weak var split: SplitViewController?
     private var pending: DispatchWorkItem?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = .init("floatingDocumentTabs")
-        wantsLayer = true
-        layer?.cornerRadius = 9
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self, userInfo: nil))
     }
@@ -29,10 +26,8 @@ final class FloatingTabsView: NSView {
     }
 
     func refreshChromeColors() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NightModeStyle.readerBackdropColor.cgColor
-            layer?.borderColor = NightModeStyle.chromeStrokeColor.cgColor
-        }
+        guard let split else { return }
+        applyGlass(split.documentStore.appConfiguration.layout.usesGlass, radius: 14)
     }
 
     func scheduleDismissal() {
@@ -70,6 +65,7 @@ final class FloatingTabsView: NSView {
         let y = host.isFlipped ? 36 : host.bounds.height - height - 36
         frame = NSRect(x: onLeft ? 8 : host.bounds.width - width - 8, y: y, width: width, height: height)
         autoresizingMask = [onLeft ? .maxXMargin : .minXMargin, host.isFlipped ? .maxYMargin : .minYMargin]
+        self.split = split
         host.addSubview(self, positioned: .above, relativeTo: nil)
         originalHost = tabs.view.superview
         list = tabs.view
@@ -92,6 +88,7 @@ final class FloatingTabsView: NSView {
                 originalHost.addSubview(list)
             }
         }
+        split = nil
         originalHost = nil
         list = nil
         removeFromSuperview()

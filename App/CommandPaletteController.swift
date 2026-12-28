@@ -8,16 +8,17 @@ private final class CommandPaletteGridView: NSView {
 private final class CommandPaletteTile: NSControl {
     let titleLabel = NSTextField(labelWithString: "")
     let shortcutsView = ShortcutSequenceView()
-    var isSelected = false { didSet { refreshColors() } }
+    var isSelected = false { didSet { if oldValue != isSelected { refreshColors() } } }
     var onHover: ((Bool) -> Void)?
     var onInvoke: (() -> Void)?
 
     init(item: CommandPaletteItem) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 4
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
         titleLabel.stringValue = item.title
-        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        titleLabel.font = .systemFont(ofSize: 13)
         titleLabel.lineBreakMode = .byTruncatingTail
         shortcutsView.configure(sequences: item.shortcutSequences)
         addSubview(titleLabel)
@@ -56,11 +57,11 @@ private final class CommandPaletteTile: NSControl {
 
     override func accessibilityPerformPress() -> Bool { onInvoke?(); return true }
     func refreshColors() {
-        titleLabel.textColor = NightModeStyle.primaryTextColor
-        shortcutsView.refreshChromeColors()
-        let background = NightModeStyle.selectedChromeBackgroundColor
-        layer?.backgroundColor = isSelected ? background.cgColor : NSColor.clear.cgColor
-
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            titleLabel.textColor = NightModeStyle.primaryTextColor
+            shortcutsView.refreshChromeColors(isSelected ? NightModeStyle.primaryTextColor : NightModeStyle.secondaryTextColor)
+            layer?.backgroundColor = isSelected ? NightModeStyle.selectedChromeBackgroundColor.cgColor : nil
+        }
     }
 }
 
@@ -82,16 +83,12 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     init(onInvokeCommand: @escaping (ShortcutCommand, UUID?) -> Void, onVisibilityChange: ((Bool) -> Void)? = nil) {
         self.onInvokeCommand = onInvokeCommand
         self.onVisibilityChange = onVisibilityChange
-        let panel = CompactPalettePanel(size: NSSize(width: 760, height: 400),
-                                        title: L10n.text("Commands", "命令"),
-                                        styleMask: [.titled, .fullSizeContentView])
+        let panel = CompactPalettePanel(size: NSSize(width: 720, height: 400), title: L10n.text("Commands", "命令"))
         panel.isMovableByWindowBackground = false
         super.init(window: panel)
         panel.delegate = self
         panel.onKeyEvent = { [weak self] in self?.handlePanelKeyEvent($0) ?? false }
-        let content = NSView()
-        content.wantsLayer = true
-        panel.contentView = content
+        let content = panel.surface
         scrollView.frame = content.bounds.insetBy(dx: 10, dy: 8)
         scrollView.autoresizingMask = [.width, .height]
         scrollView.drawsBackground = false
@@ -113,7 +110,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         isPointerSelection = false
         state.replaceCommands(commands, bindings: bindings, titles: titles)
         rebuildGrid()
-        (window as? CompactPalettePanel)?.positionNearTop(relativeTo: parentWindow, topOffset: 88)
+        (window as? CompactPalettePanel)?.position(relativeTo: parentWindow, topOffset: 76)
         refreshChromeColors()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -149,26 +146,26 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         }
         let screen = parentWindow?.screen ?? NSScreen.main
         let availableWidth = (screen?.visibleFrame.width ?? 1000) - 32
-        let width = min(max(700, (tiles.map(\.preferredWidth).max() ?? 330) * 2 + 52), availableWidth)
+        let width = min(max(640, (tiles.map(\.preferredWidth).max() ?? 294) * 2 + 52), availableWidth)
         let columnWidth = (width - 52) / 2
         var y: CGFloat = 0
         var previousSection: ShortcutSection?
         for row in state.rows {
             let section = state.allItems[row[0]].section
             if section != previousSection {
-                if previousSection != nil { y += 8 }
+                if previousSection != nil { y += 6 }
                 let label = NSTextField(labelWithString: section.title)
-                label.font = .systemFont(ofSize: 10.5, weight: .semibold)
+                label.font = .systemFont(ofSize: 11, weight: .semibold)
                 label.frame = NSRect(x: 8, y: y + 3, width: width - 36, height: 16)
                 gridView.addSubview(label)
                 sectionLabels.append(label)
-                y += 23
+                y += 24
                 previousSection = section
             }
             for (column, index) in row.enumerated() {
-                tiles[index].frame = NSRect(x: CGFloat(column) * (columnWidth + 12), y: y, width: columnWidth, height: 32)
+                tiles[index].frame = NSRect(x: CGFloat(column) * (columnWidth + 12), y: y + 1, width: columnWidth, height: 28)
             }
-            y += 32
+            y += 30
         }
         if state.allItems.isEmpty {
             let label = NSTextField(labelWithString: L10n.text("No commands available.", "没有可用命令。"))
@@ -208,10 +205,9 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     }
 
     func refreshChromeColors() {
-        guard let window else { return }
+        guard let window = window as? CompactPalettePanel else { return }
+        window.refreshSurface()
         window.effectiveAppearance.performAsCurrentDrawingAppearance {
-            window.backgroundColor = SplitViewController.splitBackgroundColor
-            window.contentView?.layer?.backgroundColor = SplitViewController.splitBackgroundColor.cgColor
             tiles.forEach { $0.refreshColors() }
             sectionLabels.forEach { $0.textColor = NightModeStyle.secondaryTextColor }
         }

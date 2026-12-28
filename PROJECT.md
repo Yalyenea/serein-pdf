@@ -19,6 +19,8 @@
 
 多窗口与完整分屏恢复 / 有界多页链接预览 / Apple 选区翻译与译文注释 / 目录位置跟随与快速搜索 / 窗口内 MRU 切换 / 定向分屏 / 每区页码与就地跳页。Apple 翻译要求 macOS 15+，应用最低版本仍为 macOS 14；论文页内双栏阅读模式（需求 72）暂缓。
 
+支持在页面上添加和修改文字框、图片、手写签名、矢量形状和笔迹，整理、提取、插入页面，合并多份文件及导出可编辑、固定批注与纯净副本。原有正文保持不变。
+
 ### 2.2 V1 明确不做
 
 - 自研 PDF 渲染器(直接 `PDFKit`)
@@ -102,7 +104,7 @@ flowchart LR
 | 阅读聚焦 | `ReadingFocusOverlayView` 只绘制一个 even-odd 圆角镂空遮罩与轻量边缘阴影,不接管 PDF hit-test;默认宽高来自 config,`Option+F` 只覆盖当前窗口并同步所有 pane |
 | 选区翻译 | `T` 打开 Apple 翻译窗口,自动识别中英文并互译，支持反转方向；英文单词显示系统词典摘要，音标位于发音按钮左侧，支持带编号、前置词性与返回单词原形的词条；词性和释义共用基线且不单独滚动，长句译文可滚动;结果绑定原 PDF / 原选区,点击写入新建粉色高亮与译文评论,同一结果只写一次,保留已有批注并沿用撤销 / 保存 |
 | 目录跟随 | 侧栏与浮动目录共用 `OutlineLocationResolver`,按焦点阅读区顶部的页码与页内坐标确定章节;展开祖先并最小滚动保持可见,手动浏览 / 搜索时暂停 |
-| 页码显示 | 每个阅读区显示实际页序或双页范围,点击后就地输入跳页;`reader.show_page_counter` 默认开启,Settings 切换后立即更新全部页码控件,隐藏时结束编辑 |
+| 页码显示 | 每个阅读区显示实际页序或双页范围,在原有宽度内点击输入页码跳页;`reader.show_page_counter` 默认开启,Settings 切换后立即更新全部页码控件,隐藏时结束编辑 |
 | 文本点选 | 单击设置起点，`Shift` + 单击选择到终点，支持反向、跨页和行首尾空白；连续 `Shift` + 单击调整终点。起点按阅读区独立保存，切换文档或移出窗口时清除；通过本地鼠标事件监听处理，保留 PDFKit 原生拖选与双击选词。 |
 | 演示工具 | 演示模式提供指针、临时笔与激光;墨迹按 PDF 页坐标保存在当前阅读区,翻页保留并随页面定位,各窗口独立,退出演示或切换文档时清空,不写入 PDF;底部工具栏可固定或自动隐藏 |
 | 全览网格 | 进入时临时隐藏侧栏和标题栏标签，保留窗口偏好，将当前页定位到视野内。圆点标记原阅读页，细框标记选中页。缩略图和空格预览使用正文的主题滤镜，页码位于纸面下方。自动布局优先整份显示，页宽不足 105 pt 时改用纵向滚动，隐藏滚动条。手动页宽随阅读状态保存到 `overviewPageWidth`，未设置时自动排版。 |
@@ -175,6 +177,13 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 `Cmd+Shift+P` 打开命令面板。阅读窗口收到 `Cmd+K` 后等待第二段，超时 2 秒、按 Esc、点击鼠标或窗口失焦时取消。两组按键均保留。配置项只定义可选的单段入口，设为 `none` 不会移除内置两段式快捷键。
 
+**PDF 编辑与页面整理**
+- `⌘E` 进入或退出编辑。可在阅读区右键切换工具，双击新增的文字继续输入，方向键微调位置。手写签名按需在本机保存。
+- 文档栏和标题栏支持 `⌘` 点选、`⇧` 连选与 `⌘⇧` 追加范围。合并窗口按标签顺序载入所选 PDF，可调整顺序和页码范围，另存为新文件。
+- 全览里用 `⌘` 或 `⇧` 点按缩略图进入多选，拖动重排，也可旋转、删除、提取、插入空白页或 PDF。页面整理沿用共享的撤销与重做记录。
+- 在「显示」菜单或「设置 → 布局」调整 PDF 工具栏。`layout.toolbar_visibility` 默认 `automatic`，在编辑或整理时显示，也可选 `always`、`hidden`。`layout.toolbar_position` 默认 `bottom`，也支持 `top`、`left`、`right`。拖动手柄可停靠到任一边，所有窗口共用。
+- `⇧⌘S` 导出可编辑副本。固定批注副本把可见批注写入页面，适用于默认隐藏批注的阅读器。含表单的文档在固定或重新组装页面前提示，保留原件以便继续填写。
+
 **批注**
 - `A`:有选区 → 立即高亮;无选区 → 进入高亮模式
 - `U`:有选区 → 立即加下划线;无选区 → 进入下划线模式
@@ -187,10 +196,10 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `D`:删除鼠标所在批注(多行整组删除)
 - `Cmd+S`:写回源 PDF
 - `Cmd+P`:通过系统打印面板打印焦点阅读区的 PDF，包含未保存批注，保留 PDF 原色；空白、锁定或禁止打印时禁用。快捷键配置为 `print_document`。
-- `Cmd+K` → `Cmd+E`:系统 Share 当前 PDF,可选 Original / Clean Copy / Highlights
+- `Cmd+K` → `Cmd+E`:系统 Share 当前 PDF,可选 Original / Flattened Copy / Clean Copy / Highlights
 - `File > Export Clean Copy…`:导出移除可见用户批注、保留链接与表单控件的 PDF 副本
 - `File > Export Highlights…` / `Export All Open Highlights…`:导出当前 PDF 或当前窗口全部已打开 PDF 的批注;汇总格式按 Document → Page 分组
-- `Cmd+Z`:撤销最近一次批注编辑(上限 50,同一 PDF 的各阅读区共享)
+- `Cmd+Z`:撤销最近一次 PDF 编辑，`⇧⌘Z` 重做，上限 50 步，同一 PDF 的各阅读区共享
 
 **阅读**
 - `Cmd+Shift+P` 打开两列命令网格。用方向键选择，按 Enter 或点击执行，按 Esc 或再次按 `Cmd+Shift+P` 关闭。面板打开时可直接按内置组合的第二段。
@@ -273,7 +282,10 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+M`:最小化当前窗口
 - macOS 绿灯菜单:主窗口支持系统 Full Screen、Move & Resize、Fill、Center、Fill & Arrange;默认打开尺寸保持宽裕,最小尺寸保持可进入系统半屏与四分屏布局
 
-### 4.4 批注保存策略
+### 4.4 PDF 保存策略
+
+- 关闭分屏、切换文档、保存、分享或交给其他应用前，先将文字草稿提交到源文档。
+- 页面变更需手动保存。撤销或重做回最近保存的页面版本后，批注恢复原定时保存策略。
 
 - 高亮 / 下划线 / 删除线新增或删除后只更新 session 与 dirty 标记,**不立即落盘**
 - 多行批注视为一组,删除任一行时整组删除
@@ -300,10 +312,10 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 | `lastReadPosition` | 页码 + 页内位置 |
 | `needsInitialReadingPosition` | 无持久化阅读位时,首次布局落到真实页顶而非 PDF 坐标原点 |
 | `outlineTree: [OutlineNode]` | 目录树 |
-| `isDirty: Bool` | 是否有未保存批注 |
+| `isDirty: Bool` | 是否有未保存的批注或页面改动 |
 | `fileSnapshot` | 外部文件变化检测快照(mtime / size / inode) |
 | `annotationSavePolicy` | `after10Minutes` / `never` |
-| `undoStack` | 高亮撤销栈,上限 50 |
+| `undoStack` | 批注与页面操作共用的撤销栈，上限 50 |
 | `searchCache` | 内部搜索构建缓存(query + options + snippet + page + selection),不作为 UI 读取接口 |
 
 ### 5.2 `DocumentStore`
@@ -356,7 +368,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 | `OutlineLocationResolver` | 侧栏与浮动目录共用的页内章节定位 |
 | `AnnotationSavePolicy` | `after10Minutes` / `never` |
 | `HighlightPalette` | Normal / Rose Pine Dawn / Rose Pine Moon 的高亮色预设 |
-| `HighlightUndoOperation` | undo 栈元素 |
+| `DocumentEdit` | 批注与页面编辑历史 |
 | `SearchSnapshot` | 当前窗口不可变搜索结果与构建 source |
 | `ThemeRegistry` / `ThemeSnapshot` | curated 主题 descriptor 注册表与不可变颜色快照 |
 
@@ -403,6 +415,9 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   DocumentStore.swift                     # 多文档 + 多窗口中枢:状态、缓存、搜索、缩放与阅读位
   DocumentStore+WindowsAndTabs.swift      # 多窗口增删合并、标签管理、连续阅读与嵌套分屏
   DocumentStore+Annotations.swift         # 批注缓存、撤销/重做、dirty 跟踪与自动保存任务
+  DocumentStore+PDFEditing.swift          # 页面编辑、批注变更与多阅读区坐标同步
+  DocumentEdit.swift                      # 同一文档的撤销与重做操作
+  PDFToolbarOptions.swift                 # 全局工具栏显示方式和停靠位置
   DocumentStore+Persistence.swift         # 状态恢复、延迟合并快照落盘与错误定义
   DocumentStorePersistence.swift          # UserDefaults 编解码窗口、阅读状态与完整分屏布局
   DocumentSession.swift                   # 单文档会话:页码、缩放、显示模式、dirty、undo 栈等
@@ -484,11 +499,11 @@ Features/Translation/                     # 选区翻译与译文注释
   EnglishDictionary.swift                 # 内置英英词典查词
   TranslationPanelContent.swift           # 翻译小窗展示内容的模型
 
+Features/PDFTools/                        # 页内编辑、签名、表单、整理、合并和固定副本
 Features/Annotations/                     # 高亮批注功能域
   HighlightColor.swift                    # 高亮颜色枚举(pink / yellow / green)与相近色匹配
   HighlightService.swift                  # 应用 / 删除 / 重建 高亮的核心逻辑
   HighlightExporter.swift                 # 单文档 / 当前窗口汇总导出 Markdown / Plain / JSON
-  HighlightUndoOperation.swift            # 撤销栈元素:added / removed
   CommentIconPlacement.swift              # 评论小圆点相对高亮的落位策略
 
 Features/Codex/                           # Codex 集成

@@ -122,6 +122,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.presentationShortcutHandler = { [weak self] event in
             self?.handlePresentationShortcut(event) ?? false
         }
+        window.pdfEditingKeyHandler = { [weak self] event in
+            self?.pdfEditor?.handleKeyEvent(event) ?? false
+        }
         window.overviewKeyHandler = { [weak self] event in
             guard let self, self.isAllPagesOverviewActive,
                   ReaderShortcutsController.shouldHandlePlainShortcut(for: self.window?.firstResponder) else { return false }
@@ -284,6 +287,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func hideDocumentPreview() {
         splitViewController.documentPreview.dismiss()
+    }
+
+    func topControlsInset(for reader: NSView) -> CGFloat {
+        guard let window, !titlebar.isHidden, !window.styleMask.contains(.fullScreen) else { return 0 }
+        let pane = reader.convert(reader.bounds, to: nil)
+        let buttons = titlebar.sidebarButtons + [window.standardWindowButton(.closeButton)].compactMap { $0 }
+        var inset: CGFloat = 0
+        for button in buttons where !button.isHiddenOrHasHiddenAncestor && button.window === window {
+            let frame = button.convert(button.bounds, to: nil)
+            if frame.intersects(pane) { inset = max(inset, pane.maxY - frame.minY) }
+        }
+        return inset
     }
 
     @objc
@@ -627,6 +642,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func navigateBack() { readerWorkspace.navigateBack() }
     func navigateForward() { readerWorkspace.navigateForward() }
 
+    func beginPageJump() {
+        readerWorkspace.cancelSplitPicker()
+        let reader = readerWorkspace.activeReaderViewController()
+        reader.setAllPagesOverviewActive(false)
+        reader.pdfContainerView.pageCounterView.beginEditing()
+    }
+
     var canGoBack: Bool { splitViewController.readerViewController.canGoBack }
     var canGoForward: Bool { splitViewController.readerViewController.canGoForward }
 
@@ -644,6 +666,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func setAllPagesOverviewActive(_ active: Bool) {
         splitViewController.readerViewController.setAllPagesOverviewActive(active)
+    }
+
+    func organizePages() {
+        readerWorkspace.cancelSplitPicker()
+        readerWorkspace.activeReaderViewController().organizePages()
+    }
+
+    var pdfEditor: PDFEditorOverlay? { readerWorkspace.activeReaderViewController().pdfEditor }
+
+    func finishPDFText(for documentID: UUID? = nil) -> Bool {
+        readerWorkspace.finishPDFText(for: documentID)
+    }
+
+    func editPDF(with tool: PDFMarkupTool? = nil) {
+        readerWorkspace.cancelSplitPicker()
+        let reader = readerWorkspace.activeReaderViewController()
+        if tool == nil, reader.pdfEditor != nil { reader.endPDFEditing() }
+        else { reader.editPDF(with: tool) }
     }
 
     @discardableResult
@@ -879,6 +919,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        pdfEditor?.finishText()
         hideDocumentPreview()
         cancelTabTransfer()
     }
@@ -979,6 +1020,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @discardableResult
     func requestCloseSession(_ sessionID: UUID, collapseSplitKeeping survivorPane: ReaderPane? = nil) -> Bool {
+        guard finishPDFText() else { return false }
         guard let session = documentStore.session(for: sessionID) else { return true }
         guard session.isDirty else {
             closeSession(sessionID, collapseSplitKeeping: survivorPane)
@@ -987,7 +1029,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         switch presentUnsavedChangesAlert(
             title: L10n.text("Save changes to “\(session.title)” before closing?", "关闭“\(session.title)”前保存更改？"),
-            detail: L10n.text("Your highlights are only in memory until you save them.", "高亮尚未保存到文件。")
+            detail: L10n.text("Closing without saving will discard your changes.", "如果不保存，关闭后将丢失这些更改。")
         ) {
         case .save:
             do {
@@ -1021,6 +1063,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func prepareForApplicationTermination() -> Bool {
+        guard finishPDFText() else { return false }
         if allowsTerminationWithoutPrompt {
             allowsTerminationWithoutPrompt = false
             return true
@@ -1031,11 +1074,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         let detail: String
         if dirtySessions.count == 1, let session = dirtySessions.first {
-            detail = L10n.text("“\(session.title)” still has unsaved highlights.", "“\(session.title)”仍有未保存的高亮。")
+            detail = L10n.text("“\(session.title)” still has unsaved changes.", "“\(session.title)”仍有未保存的更改。")
         } else {
             let titles = dirtySessions.prefix(3).map(\.title).joined(separator: "\n")
             let suffix = dirtySessions.count > 3 ? "\n…" : ""
-            detail = L10n.text("These documents still have unsaved highlights:\n\(titles)\(suffix)", "以下文档仍有未保存的高亮：\n\(titles)\(suffix)")
+            detail = L10n.text("These documents still have unsaved changes:\n\(titles)\(suffix)", "以下文档仍有未保存的更改：\n\(titles)\(suffix)")
         }
 
         switch presentUnsavedChangesAlert(
@@ -1060,16 +1103,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func prepareForWindowClosure() -> Bool {
+        guard finishPDFText() else { return false }
         let dirtySessions = documentStore.exclusiveDirtySessions(in: windowID)
         guard dirtySessions.isEmpty == false else { return true }
 
         let detail: String
         if dirtySessions.count == 1, let session = dirtySessions.first {
-            detail = L10n.text("“\(session.title)” is only open in this window. Closing it will discard unsaved highlights.", "“\(session.title)” 只在当前窗口打开，关闭窗口会丢失未保存高亮。")
+            detail = L10n.text("“\(session.title)” is only open in this window. Closing it will discard unsaved changes.", "“\(session.title)” 只在当前窗口打开，关闭窗口会丢失未保存的更改。")
         } else {
             let titles = dirtySessions.prefix(3).map(\.title).joined(separator: "\n")
             let suffix = dirtySessions.count > 3 ? "\n…" : ""
-            detail = L10n.text("These documents are only open in this window. Closing it will discard unsaved highlights:\n\(titles)\(suffix)", "这些文档只在当前窗口打开，关闭窗口会丢失未保存高亮:\n\(titles)\(suffix)")
+            detail = L10n.text("These documents are only open in this window. Closing it will discard unsaved changes:\n\(titles)\(suffix)", "这些文档只在当前窗口打开，关闭窗口会丢失未保存的更改:\n\(titles)\(suffix)")
         }
 
         switch presentUnsavedChangesAlert(
@@ -1120,6 +1164,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @discardableResult
     func exitTransientReaderState() -> Bool {
+        if pdfEditor != nil {
+            readerWorkspace.activeReaderViewController().endPDFEditing()
+            return true
+        }
         if isFindBarVisible {
             hideFindBar()
             return true
@@ -1178,6 +1226,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func refreshThemeAppearance() {
         cancelTabTransfer()
+        let sheet = window?.attachedSheet?.contentViewController
+        (sheet as? PDFMergeController)?.refreshTheme()
+        (sheet as? PDFSignatureController)?.refreshTheme(usesGlass: documentStore.appConfiguration.layout.usesGlass)
         window?.backgroundColor = SplitViewController.splitBackgroundColor
         titlebar.refreshChromeColors()
         splitViewController.refreshChromeColors()

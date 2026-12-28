@@ -464,6 +464,7 @@ final class SplitViewController: NSSplitViewController {
 
     func updateOverviewLayout() {
         documentPreview.dismiss()
+        rightSidebarViewController.isShowingOverview = readerWorkspaceViewController.isOverviewPresentationActive
         applyChromeLayout(syncRightSidebarMode: false)
     }
 
@@ -724,11 +725,9 @@ final class SplitViewController: NSSplitViewController {
         rightSidebarViewController.outlineViewController.onQuickNavigationEnded = { [weak self] in
             self?.readerWorkspaceViewController.focusActiveReader()
         }
-        rightSidebarViewController.onWillNavigateFromPages = { [weak self] in
-            self?.readerWorkspaceViewController.activeReaderViewController().beginExternalNavigation()
-        }
-        rightSidebarViewController.onDidNavigateFromPages = { [weak self] in
-            self?.readerWorkspaceViewController.activeReaderViewController().commitExternalNavigation()
+        rightSidebarViewController.pagesGrid.onPageSelected = { [weak self] index in
+            guard let workspace = self?.readerWorkspaceViewController, workspace.goToPage(index) else { return }
+            workspace.focusActiveReader()
         }
         rightSidebarViewController.onActivateAnnotation = { [weak self] group in
             self?.activateAnnotation(group)

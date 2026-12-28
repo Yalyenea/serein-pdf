@@ -120,6 +120,7 @@ enum SettingsChrome {
         case let slider as NSSlider:
             applyNativeAppearance(to: slider, colors: colors)
             if slider.trackFillColor != colors.onTrack { slider.trackFillColor = colors.onTrack }
+            (slider as? ReaderSlider)?.tickColor = colors.primary
         case is NSStepper, is NSSegmentedControl, is NSColorWell:
             applyNativeAppearance(to: view, colors: colors)
         case let imageView as NSImageView:
@@ -162,7 +163,7 @@ enum SettingsChrome {
         }
     }
 
-    private static func applyButtonContentColor(_ color: NSColor, to button: NSButton) {
+    static func applyButtonContentColor(_ color: NSColor, to button: NSButton) {
         if button.contentTintColor != color { button.contentTintColor = color }
         let title = button.attributedTitle
         guard title.length > 0 else { return }

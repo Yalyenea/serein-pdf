@@ -152,6 +152,7 @@ final class TabListCoordinator {
                     guard let self else { return }
                     self.documentStore.stopContinuousReading(in: self.windowID)
                 },
+                onMergeSelected: { [weak self] in self?.mergeSelection() },
                 onMoveToWindowMenu: { [weak self] sessionID in
                     self?.windowMenu.moveWindowMenu(for: sessionID)
                 }
@@ -166,6 +167,7 @@ final class TabListCoordinator {
                 )
             }
             itemView.setPaneNumbers(fingerprint.paneNumbers[session.id] ?? [], focused: fingerprint.focusedNumber)
+            itemView.showsSelectionMark = selectedSessionIDs.count > 1 && selectedSessionIDs.contains(session.id)
             itemView.usesGlassSelection = usesGlassSelection
             itemView.translatesAutoresizingMaskIntoConstraints = false
             stackView.addArrangedSubview(itemView)
@@ -177,16 +179,21 @@ final class TabListCoordinator {
     }
 
     func handleSessionSelection(_ sessionID: UUID, modifierFlags: NSEvent.ModifierFlags) {
+        if modifierFlags.contains(.shift) {
+            documentStore.selectSessionRange(through: sessionID, in: windowID, extending: modifierFlags.contains(.command))
+            return
+        }
         if modifierFlags.contains(.command) {
             documentStore.toggleSessionSelection(sessionID, in: windowID)
             return
         }
-        if modifierFlags.contains(.shift) {
-            documentStore.selectSessionRange(through: sessionID, in: windowID)
-            return
-        }
         if onChooseSplitDocument?(sessionID) == true { return }
         documentStore.activateTab(sessionID: sessionID, in: windowID)
+    }
+
+    func mergeSelection() {
+        guard let window = ownerViewController?.view.window else { return }
+        PDFMergeController.present(in: window, store: documentStore, windowID: windowID)
     }
 
     func selectForContextMenuIfNeeded(_ sessionID: UUID) {

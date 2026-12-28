@@ -29,12 +29,14 @@ final class ReaderShortcutWindow: NSWindow {
     var plainShortcutHandler: ((NSEvent, NSWindow) -> Bool)?
     var presentationShortcutHandler: ((NSEvent) -> Bool)?
     var overviewKeyHandler: ((NSEvent) -> Bool)?
+    var pdfEditingKeyHandler: ((NSEvent) -> Bool)?
     var numberedTabShortcutHandler: ((Int) -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown || event.type == .rightMouseDown { prefixTimestamp = nil }
         if handleSequence(event) { return }
         if handleAreaSelectionKey(event) { return }
+        if event.type == .keyDown, pdfEditingKeyHandler?(event) == true { return }
         if (event.type == .keyDown || event.type == .keyUp), overviewKeyHandler?(event) == true { return }
         if event.type == .keyDown,
            presentationShortcutHandler?(event) == true {
@@ -60,6 +62,7 @@ final class ReaderShortcutWindow: NSWindow {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if handleSequence(event) { return true }
         if handleAreaSelectionKey(event) { return true }
+        if pdfEditingKeyHandler?(event) == true { return true }
         if overviewKeyHandler?(event) == true { return true }
         if presentationShortcutHandler?(event) == true {
             return true

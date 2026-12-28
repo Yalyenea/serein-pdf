@@ -2410,6 +2410,8 @@ struct WindowChromeTests {
         let content = try #require(controller.window?.contentView)
         let slider = try #require(findView(identifier: "scrollSpeedSlider", in: content) as? NSSlider)
         let label = try #require(findView(identifier: "scrollSpeedValueLabel", in: content) as? NSTextField)
+        #expect(slider.isContinuous && !slider.allowsTickMarkValuesOnly)
+        #expect((0..<slider.numberOfTickMarks).map { slider.tickMarkValue(at: $0) } == [0.5, 1, 1.5, 2, 2.5, 3])
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             controller.window?.appearance = NSAppearance(named: appearance)
             slider.doubleValue = 1.7
@@ -2794,6 +2796,9 @@ struct WindowChromeTests {
         )
         #expect(heightSlider.minValue == Double(AppConfiguration.Layout.minimumFloatingOutlineHeight))
         #expect(heightSlider.maxValue == Double(AppConfiguration.Layout.maximumFloatingOutlineHeight))
+        #expect(heightSlider.isContinuous && !heightSlider.allowsTickMarkValuesOnly)
+        #expect((0..<heightSlider.numberOfTickMarks).map { heightSlider.tickMarkValue(at: $0) }
+            == [180, 270, 360, 450, 540, 630, 720])
         heightSlider.doubleValue = 486
 
         let action = try #require(heightSlider.action)

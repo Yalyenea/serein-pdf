@@ -247,6 +247,7 @@ struct AppConfiguration: Equatable, Sendable {
         var rightSidebarMaxWidth: CGFloat
         var paneStyle: PaneStyle = .compact
         var glassEnabled = false
+        var pdfToolbar = PDFToolbarOptions()
         var floatingOutlineHeight: CGFloat = 360
 
         static let `default` = Layout(
@@ -311,6 +312,8 @@ struct AppConfiguration: Equatable, Sendable {
             .toggleGlobalHorizontalPanLock: KeyboardShortcut(key: "l", modifiers: [.shift]),
             .toggleSeamlessPages: KeyboardShortcut(key: "p", modifiers: [.command, .option]),
             .saveAnnotations: KeyboardShortcut(key: "s", modifiers: [.command]),
+            .editPDF: KeyboardShortcut(key: "e", modifiers: [.command]),
+            .exportEditableCopy: KeyboardShortcut(key: "s", modifiers: [.command, .shift]),
             .printDocument: KeyboardShortcut(key: "p", modifiers: [.command]),
             .copyHighlightsMarkdown: KeyboardShortcut(key: "e", modifiers: [.command, .shift]),
             .copyCurrentPDFPath: KeyboardShortcut(key: "c", modifiers: [.command, .shift]),
@@ -643,6 +646,7 @@ enum AppConfigurationError: LocalizedError {
     case invalidWidth(String)
     case invalidScrollSpeed(String)
     case invalidPaneStyle(String)
+    case invalidToolbarOption(String)
     case invalidFloatingOutlineHeight(String)
 
     var errorDescription: String? {
@@ -679,6 +683,8 @@ enum AppConfigurationError: LocalizedError {
             L10n.text("Invalid scroll speed '\(value)'. Expected a number from 0.5 to 3.", "滚动速度 \(value) 无效，应在 0.5 到 3 之间。")
         case let .invalidWidth(value):
             L10n.text("Invalid sidebar width in config: \(value)", "配置中的侧栏宽度无效：\(value)")
+        case let .invalidToolbarOption(value):
+            L10n.text("Invalid PDF toolbar option: \(value)", "无效的 PDF 工具栏选项：\(value)")
         case let .invalidPaneStyle(value):
             L10n.text("Invalid pane style: \(value). Choose comfortable or compact.", "阅读面板样式无效：\(value)。请选择 comfortable 或 compact。")
         case let .invalidFloatingOutlineHeight(value):
@@ -738,6 +744,8 @@ auto_save = "\(configuration.annotations.autoSavePolicy.rawValue)"
 [layout]
 pane_style = "\(configuration.layout.paneStyle.rawValue)"
 glass_enabled = \(configuration.layout.glassEnabled ? "true" : "false")
+toolbar_visibility = "\(configuration.layout.pdfToolbar.visibility.rawValue)"
+toolbar_position = "\(configuration.layout.pdfToolbar.edge.rawValue)"
 left_sidebar_width = \(Int(configuration.layout.leftSidebarWidth.rounded()))
 left_sidebar_min_width = \(Int(configuration.layout.leftSidebarMinWidth.rounded()))
 left_sidebar_max_width = \(Int(configuration.layout.leftSidebarMaxWidth.rounded()))
@@ -800,6 +808,8 @@ codex_enabled = \(configuration.integrations.codexEnabled ? "true" : "false")
         "[layout]",
         "pane_style",
         "glass_enabled",
+        "toolbar_visibility",
+        "toolbar_position",
         "left_sidebar_width",
         "left_sidebar_min_width",
         "left_sidebar_max_width",
@@ -980,6 +990,18 @@ struct AppConfigurationParser {
             configuration.layout.paneStyle = style
         case ("layout", "glass_enabled"):
             configuration.layout.glassEnabled = try parseBool(rawValue)
+        case ("layout", "toolbar_visibility"):
+            let value = parseString(rawValue)
+            guard let visibility = PDFToolbarOptions.Visibility(rawValue: value) else {
+                throw AppConfigurationError.invalidToolbarOption(value)
+            }
+            configuration.layout.pdfToolbar.visibility = visibility
+        case ("layout", "toolbar_position"):
+            let value = parseString(rawValue)
+            guard let edge = PDFToolbarOptions.Edge(rawValue: value) else {
+                throw AppConfigurationError.invalidToolbarOption(value)
+            }
+            configuration.layout.pdfToolbar.edge = edge
         case ("layout", "left_sidebar_width"):
             configuration.layout.leftSidebarWidth = try parseWidth(rawValue)
         case ("layout", "left_sidebar_min_width"):

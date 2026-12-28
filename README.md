@@ -29,6 +29,9 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 - **All Pages Overview.** Press `⇧⌘O` to browse thumbnails around your current page. Type a page number or use the arrow keys, hold Space to preview, then press Return to jump or Esc to go back. Pinch to resize thumbnails for each PDF.
 - **Navigation.** Pin the floating outline to keep it open. Search the current PDF or all open documents in the window, then close Find to return to the previous panel.
 - **Annotations.** Highlight, underline, strike through, and add comments. Export annotations as Markdown, plain text, or JSON.
+- **PDF editing.** Press `⌘E` to add text, images, signatures, shapes, and freehand marks. Drag the toolbar to any edge. Settings → Layout controls its position and visibility across windows.
+- **Pages and merging.** Command-click or Shift-click tabs to merge selected PDFs. In All Pages Overview, select pages to move, rotate, delete, extract, or insert. Save page changes manually.
+- **PDF copies.** Export an editable copy to keep working, a flattened copy to keep marks visible when annotations are hidden, or a clean copy to remove annotations. Flattening a form makes its displayed values permanent in the copy.
 - **Link previews.** Preview internal references in a resizable window, pin them, or open them in a split.
 - **Reading tools.** Fit to text width, lock horizontal panning, and follow the cursor with a reading focus band.
 - **Image copying.** Right-click an embedded image to copy it, or choose Copy Area and drag around a chart, text, or annotations. Release to copy; press Escape to cancel.
@@ -68,7 +71,9 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 | Reopen a closed tab | `⇧⌘T` |
 | Switch document in this window | `⌃Tab` |
 | Temporarily toggle light / dark | `I` |
-| Save annotations | `⌘S` |
+| Edit PDF | `⌘E` |
+| Undo / redo PDF edits | `⌘Z` / `⇧⌘Z` |
+| Save PDF / export editable copy | `⌘S` / `⇧⌘S` |
 
 In Settings → Shortcuts, press `⌘F` to search by name or click the keyboard icon and press a shortcut. In keyboard search, press `⌘K` to see all two-step commands. In a reader window, press the second key within two seconds of `⌘K`.
 

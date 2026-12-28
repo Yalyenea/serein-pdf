@@ -3,25 +3,39 @@ import AppKit
 final class CompactPalettePanel: NSPanel {
     var onKeyEvent: ((NSEvent) -> Bool)?
     var onFlagsChanged: ((NSEvent) -> Void)?
+    let surface: GlassSurfaceView
+    var usesGlass = false {
+        didSet { if oldValue != usesGlass { refreshSurface() } }
+    }
 
-    init(size: NSSize, title: String, styleMask: NSWindow.StyleMask = [.titled, .closable, .fullSizeContentView]) {
-        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: styleMask, backing: .buffered, defer: false)
+    init(size: NSSize, title: String, surface: GlassSurfaceView = GlassSurfaceView()) {
+        self.surface = surface
+        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         self.title = title
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
         isFloatingPanel = true
         level = .modalPanel
         isReleasedWhenClosed = false
         isRestorable = false
         hidesOnDeactivate = false
         isMovableByWindowBackground = true
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            standardWindowButton(button)?.isHidden = true
-        }
+        collectionBehavior = .fullScreenAuxiliary
+        contentView = surface
+        refreshSurface()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    func refreshSurface() {
+        surface.applyGlass(usesGlass, radius: 14)
+        invalidateShadow()
+    }
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .flagsChanged { onFlagsChanged?(event) }
@@ -34,23 +48,120 @@ final class CompactPalettePanel: NSPanel {
         return super.performKeyEquivalent(with: event)
     }
 
-    override func cancelOperation(_ sender: Any?) { close() }
-
-    func center(relativeTo parentWindow: NSWindow?) {
-        let target = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? frame
-        setFrameOrigin(NSPoint(
-            x: target.midX - frame.width / 2,
-            y: target.midY - frame.height / 2
-        ))
+    // Borderless windows have no close button for the File menu to invoke.
+    override func performClose(_ sender: Any?) {
+        if let windowController { windowController.close() }
+        else { close() }
     }
+    override func cancelOperation(_ sender: Any?) { performClose(sender) }
 
-    func positionNearTop(relativeTo parentWindow: NSWindow?, topOffset: CGFloat) {
+    func position(relativeTo parentWindow: NSWindow?, topOffset: CGFloat? = nil) {
         let target = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? frame
-        let visible = parentWindow?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? target
+        let visible = (parentWindow?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? target).insetBy(dx: 12, dy: 12)
+        let y = topOffset.map { target.maxY - frame.height - $0 } ?? (target.midY - frame.height / 2)
         setFrameOrigin(NSPoint(
             x: min(max(target.midX - frame.width / 2, visible.minX), visible.maxX - frame.width),
-            y: min(max(target.maxY - frame.height - topOffset, visible.minY), visible.maxY - frame.height)
+            y: min(max(y, visible.minY), visible.maxY - frame.height)
         ))
+    }
+}
+
+final class PaletteSearchField: NSSearchField {
+    private let searchCell = ThemedSearchFieldCell(textCell: "")
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        cell = searchCell
+        isEditable = true
+        isSelectable = true
+        isBezeled = true
+        bezelStyle = .squareBezel
+        focusRingType = .none
+        drawsBackground = false
+        font = .systemFont(ofSize: 14)
+        sendsSearchStringImmediately = true
+        translatesAutoresizingMaskIntoConstraints = false
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        heightAnchor.constraint(equalToConstant: 32).isActive = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func refreshTheme(placeholder: String) {
+        searchCell.applyTheme(to: self, placeholder: placeholder)
+        setAccessibilityLabel(placeholder)
+    }
+}
+
+extension ThemedTableRowView {
+    static func paletteRow(hover: Bool = true) -> ThemedTableRowView {
+        let row = ThemedTableRowView()
+        row.selectionCornerRadius = 8
+        row.selectionInsets = NSSize(width: 0, height: 1)
+        if hover { row.enableHover() }
+        return row
+    }
+}
+
+final class PaletteListRow: NSTableCellView {
+    private let icon = NSImageView()
+    private let name = NSTextField(labelWithString: "")
+    private let detail = NSTextField(labelWithString: "")
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        name.font = .systemFont(ofSize: 13)
+        name.lineBreakMode = .byTruncatingMiddle
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        detail.font = .systemFont(ofSize: 11)
+        detail.lineBreakMode = .byTruncatingMiddle
+        detail.alignment = .right
+        for child in [icon, name, detail] {
+            addSubview(child)
+            child.translatesAutoresizingMaskIntoConstraints = false
+            child.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            icon.widthAnchor.constraint(equalToConstant: 16),
+            icon.heightAnchor.constraint(equalToConstant: 16),
+            name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 7),
+            detail.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 8),
+            detail.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.34),
+            detail.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(title: String, subtitle: String, symbol: String, marked: Bool = false) {
+        name.stringValue = title
+        name.textColor = NightModeStyle.primaryTextColor
+        detail.stringValue = subtitle
+        detail.textColor = NightModeStyle.secondaryTextColor
+        icon.image = NSImage(systemSymbolName: symbol,
+            accessibilityDescription: marked ? L10n.text("Selected PDF", "已选 PDF") : nil)
+        icon.contentTintColor = marked ? NightModeStyle.primaryTextColor : NightModeStyle.secondaryTextColor
+    }
+}
+
+extension NSTextField {
+    func setPaletteHints(_ hints: [(String, String)]) {
+        let result = NSMutableAttributedString()
+        for (key, title) in hints {
+            let space = result.length == 0 ? "" : "      "
+            result.append(NSAttributedString(string: space + key, attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: NightModeStyle.primaryTextColor,
+            ]))
+            result.append(NSAttributedString(string: "  " + title, attributes: [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: NightModeStyle.secondaryTextColor,
+            ]))
+        }
+        attributedStringValue = result
     }
 }
 

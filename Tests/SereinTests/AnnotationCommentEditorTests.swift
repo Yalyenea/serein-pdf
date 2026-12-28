@@ -25,7 +25,7 @@ final class AnnotationCommentEditorTests: XCTestCase {
         XCTAssertLessThan(footer.frame.minX - save.frame.maxX, 10)
         XCTAssertEqual(scroll.frame.height, 20, accuracy: 0.5)
         XCTAssertEqual(window.frame.size, editor.view.bounds.size)
-        XCTAssertEqual(try XCTUnwrap(editor.view.layer).cornerRadius, 6, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(editor.view.layer).cornerRadius, 14, accuracy: 0.01)
         XCTAssertTrue(try XCTUnwrap(editor.view.layer).masksToBounds)
     }
 
@@ -77,7 +77,8 @@ final class AnnotationCommentEditorTests: XCTestCase {
             let theme = ThemeManager.shared.snapshot.descriptor(for: appearance)
             let background = try XCTUnwrap(editor.view.layer?.backgroundColor)
             XCTAssertNotEqual(background, originalBackground)
-            assertColor(try XCTUnwrap(NSColor(cgColor: background)), equals: theme.color(for: .paneBackground, appearance: appearance), appearance: appearance)
+            let surface = theme.color(for: .readerBackdrop, appearance: appearance).withAlphaComponent(0.96)
+            assertColor(try XCTUnwrap(NSColor(cgColor: background)), equals: surface, appearance: appearance)
             assertColor(try XCTUnwrap(text.textColor), equals: theme.color(for: .primaryText, appearance: appearance), appearance: appearance)
             assertColor(text.insertionPointColor, equals: theme.color(for: .primaryText, appearance: appearance), appearance: appearance)
 

@@ -521,9 +521,11 @@ final class PDFContainerView: NSView {
     }
 
     func setStatusBarAllowed(_ allowed: Bool, showsPageCounter: Bool) {
+        if isPageCounterVisible && !showsPageCounter {
+            pageCounterView.cancelEditing(restoreFocus: true)
+        }
         isStatusBarAllowed = allowed
         isPageCounterVisible = allowed && showsPageCounter
-        pageCounterView.isHidden = !isPageCounterVisible
         syncStatusBarItems()
     }
 
@@ -561,7 +563,7 @@ final class PDFContainerView: NSView {
 
     private func syncStatusBarItems(animated: Bool = false) {
         let showLock = isPanLocked
-        let showCounter = isPageCounterVisible
+        let showCounter = isPageCounterVisible || pageCounterView.isEditing
         let showZoom = isPaneZoomed && paneNumber != nil
         // Keep pane number and drag entry available in splits even when the page counter is hidden.
         let showPaneSlot = !showZoom && paneNumber != nil
@@ -586,7 +588,7 @@ final class PDFContainerView: NSView {
         paneLabel.alphaValue = showDragIcon ? 0 : 1
 
         dragCatcher.isHidden = !canDragPane
-        statusBar.isHidden = !isStatusBarAllowed || !hasAnyContent
+        statusBar.isHidden = !(isStatusBarAllowed || pageCounterView.isEditing) || !hasAnyContent
     }
 
     private func updateZoomButtonAppearance() {

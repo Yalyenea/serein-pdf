@@ -201,7 +201,7 @@ extension AppDelegate {
             action: #selector(closeCurrentWindow(_:))
         )
         let saveAnnotationsItem = makeConfiguredMenuItem(
-            title: L10n.text("Save Annotations", "保存批注"),
+            title: ShortcutCommand.saveAnnotations.menuTitle,
             command: .saveAnnotations,
             action: #selector(saveAnnotations(_:))
         )
@@ -255,6 +255,11 @@ extension AppDelegate {
             newBlankTabItem,
             newWindowItem,
             openItem,
+            makeConfiguredMenuItem(title: ShortcutCommand.mergePDFs.menuTitle, command: .mergePDFs,
+                                   action: #selector(mergePDFs(_:))),
+            makeConfiguredMenuItem(title: ShortcutCommand.organizePages.menuTitle, command: .organizePages,
+                                   action: #selector(organizePages(_:))),
+            makeConfiguredMenuItem(title: ShortcutCommand.editPDF.menuTitle, command: .editPDF, action: #selector(editPDF(_:))),
             quickOpenRecentItem,
             openLibraryItem,
             refreshLibraryItem,
@@ -268,8 +273,12 @@ extension AppDelegate {
             findNextItem,
             findPreviousItem,
             saveAnnotationsItem,
+            makeConfiguredMenuItem(title: ShortcutCommand.exportEditableCopy.menuTitle, command: .exportEditableCopy,
+                                   action: #selector(exportEditableCopy(_:))),
             shareDocumentItem,
             menus.sendToCodexItem,
+            makeConfiguredMenuItem(title: ShortcutCommand.exportFixedCopy.menuTitle, command: .exportFixedCopy,
+                                   action: #selector(exportFixedCopy(_:))),
             exportCleanCopyItem,
             exportHighlightsItem,
             exportAllOpenHighlightsItem,
@@ -355,7 +364,15 @@ extension AppDelegate {
             }
         }
 
-        annotateMenu.items = markupItems + [
+        let tools = NSMenuItem(title: L10n.text("PDF Tools", "PDF 工具"), action: nil, keyEquivalent: "")
+        tools.submenu = managedMenu(title: tools.title)
+        for command in ShortcutCommand.allCases {
+            guard let tool = command.pdfTool else { continue }
+            let item = makeConfiguredMenuItem(title: tool.label, command: command, action: #selector(editPDF(_:)))
+            item.image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)
+            tools.submenu?.addItem(item)
+        }
+        annotateMenu.items = [tools, .separator()] + markupItems + [
             makeConfiguredMenuItem(
                 title: ShortcutCommand.addComment.menuTitle,
                 command: .addComment,
@@ -409,6 +426,9 @@ extension AppDelegate {
     func buildViewMenuItem() -> NSMenuItem {
         let viewMenuItem = NSMenuItem(title: L10n.text("View", "显示"), action: nil, keyEquivalent: "")
         let viewMenu = managedMenu(title: L10n.text("View", "显示"))
+        let toolbar = NSMenuItem(title: L10n.text("PDF Toolbar", "PDF 工具栏"), action: nil, keyEquivalent: "")
+        toolbar.submenu = PDFToolbarMenu(options: { [weak self] in self?.appConfiguration.layout.pdfToolbar ?? .init() },
+                                         change: { [weak self] in self?.documentStore.onPDFToolbarChange?($0) })
         let sideBySideSplitItem = makeConfiguredMenuItem(
             title: ShortcutCommand.splitCurrentPDFRight.menuTitle,
             command: .splitCurrentPDFRight,
@@ -421,6 +441,7 @@ extension AppDelegate {
         )
 
         viewMenu.items = [
+            toolbar,
             makeConfiguredMenuItem(
                 title: ShortcutCommand.toggleSeamlessPages.menuTitle,
                 command: .toggleSeamlessPages,
@@ -622,7 +643,7 @@ extension AppDelegate {
             makeConfiguredMenuItem(
                 title: L10n.text("Go to Page…", "跳转页面…"),
                 command: .gotoPage,
-                action: #selector(showGotoPageDialog(_:))
+                action: #selector(beginPageJump(_:))
             ),
             .separator(),
             makeConfiguredMenuItem(
@@ -911,8 +932,32 @@ extension AppDelegate {
         case #selector(showReadingFocusControlsAction(_:)):
             return activePDFSession != nil
         case #selector(saveAnnotations(_:)):
-            return activePDFSession?.isDirty == true
-        case #selector(shareDocument(_:)), #selector(exportCleanCopy(_:)):
+            return activePDFSession?.isDirty == true || controller?.pdfEditor?.draft != nil
+        case #selector(editPDF(_:)):
+            let command = menuItem.representedObject as? ShortcutCommand
+            if command == .editPDF {
+                let name = controller?.pdfEditor == nil ? ShortcutCommand.editPDF.menuTitle : L10n.text("Finish Editing", "完成编辑")
+                menuItem.title = menuTitle(name, for: .editPDF)
+            } else {
+                menuItem.state = controller?.pdfEditor?.tool == command?.pdfTool ? .on : .off
+            }
+            guard controller?.isDemoModeEnabled == false, controller?.window?.attachedSheet == nil,
+                  let session = activePDFSession, let document = documentStore.loadedPDFDocument(for: session.id) else { return false }
+            return !document.isLocked && document.allowsCommenting
+        case #selector(mergePDFs(_:)):
+            let count = windowID.map { documentStore.selectedPDFSessionIDs(in: $0).count } ?? 0
+            let title = count > 1 ? L10n.text("Merge \(count) Selected PDFs…", "合并所选 \(count) 份 PDF…") : ShortcutCommand.mergePDFs.menuTitle
+            menuItem.title = menuTitle(title, for: .mergePDFs)
+            return controller?.window != nil && controller?.window?.attachedSheet == nil
+        case #selector(organizePages(_:)):
+            return activePDFSession != nil && controller?.isDemoModeEnabled == false
+        case #selector(exportFixedCopy(_:)):
+            guard let session = activePDFSession, let doc = documentStore.loadedPDFDocument(for: session.id) else { return false }
+            return !doc.isLocked && doc.allowsCopying && doc.allowsPrinting
+        case #selector(exportEditableCopy(_:)), #selector(exportCleanCopy(_:)):
+            guard let session = activePDFSession, let doc = documentStore.loadedPDFDocument(for: session.id) else { return false }
+            return !doc.isLocked && doc.allowsCopying
+        case #selector(shareDocument(_:)):
             return activePDFSession != nil
         case #selector(printDocument(_:)):
             guard controller?.window?.attachedSheet == nil,
@@ -1030,7 +1075,7 @@ extension AppDelegate {
             return controller?.canGoBack == true
         case #selector(navigateForwardAction(_:)):
             return controller?.canGoForward == true
-        case #selector(showGotoPageDialog(_:)):
+        case #selector(beginPageJump(_:)):
             return activePDFSession != nil && (controller?.currentPageCount ?? 0) > 0
         case #selector(reopenLastClosed(_:)):
             return windowID.map { documentStore.recentlyClosedURLs(in: $0).isEmpty == false } == true

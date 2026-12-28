@@ -17,59 +17,14 @@ private struct PDFLibraryFolderRow: Equatable {
     let subtitle: String
 }
 
-private final class PDFLibraryCellView: NSTableCellView {
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(labelWithString: "")
-
-    init(inset: CGFloat) {
-        super.init(frame: .zero)
-        wantsLayer = true
-
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        titleLabel.lineBreakMode = .byTruncatingTail
-
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        subtitleLabel.font = .systemFont(ofSize: 10)
-        subtitleLabel.textColor = NightModeStyle.secondaryTextColor
-        subtitleLabel.lineBreakMode = .byTruncatingMiddle
-
-        addSubview(titleLabel)
-        addSubview(subtitleLabel)
-
-        NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-
-            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
-            subtitleLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func configure(title: String, subtitle: String) {
-        titleLabel.textColor = NightModeStyle.primaryTextColor
-        subtitleLabel.textColor = NightModeStyle.secondaryTextColor
-        titleLabel.stringValue = title
-        subtitleLabel.stringValue = subtitle
-    }
-}
-
 @MainActor
-final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
-    private static let panelSize = NSSize(width: 860, height: 620)
+final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+    private static let panelSize = NSSize(width: 724, height: 462)
 
     private let onOpenURL: (URL) -> Void
     private let catalogCache = PDFLibraryCatalogCache()
     private var catalog = PDFLibraryCatalog(roots: [], items: [])
-    private var selectedSegmentIndex = 0
+    private var selectedLibraryIndex = 0
     private var selectedFolderScope: PDFLibraryFolderScope = .all
     private var folderRows: [PDFLibraryFolderRow] = []
     private var filteredItems: [PDFLibraryItem] = []
@@ -79,22 +34,21 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     private var catalogBuildTask: Task<Void, Never>?
     private var libraryFolderURLs: [URL] = []
 
-    private let titleLabel = NSTextField(labelWithString: L10n.text("PDF Library", "PDF 文档库"))
+    private let divider = NSView()
     private let secondaryLabel = NSTextField(labelWithString: "")
-    private let segmentControl = NSSegmentedControl(labels: [L10n.text("All", "全部")], trackingMode: .selectOne, target: nil, action: nil)
-    private let queryField = NSTextField(frame: .zero)
+    private let libraryMenu = SettingsPopUpButton(valueAlignment: .left)
+    private let queryField = PaletteSearchField()
     private let foldersScrollView = NSScrollView()
     private let pdfsScrollView = NSScrollView()
     private let foldersTableView = KeyForwardingTableView()
     private let pdfsTableView = KeyForwardingTableView()
     private let emptyLabel = NSTextField(labelWithString: "")
-    private let footerView = NSStackView()
+    private let footer = NSTextField(labelWithString: "")
 
     init(onOpenURL: @escaping (URL) -> Void) {
         self.onOpenURL = onOpenURL
 
         let panel = CompactPalettePanel(size: Self.panelSize, title: L10n.text("PDF Library", "PDF 文档库"))
-        panel.backgroundColor = SplitViewController.splitBackgroundColor
 
         super.init(window: panel)
         panel.onKeyEvent = { [weak self] event in
@@ -128,9 +82,14 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
             isLoadingCatalog = true
         }
         queryField.stringValue = ""
-        rebuildSegments()
+        rebuildLibraryMenu()
         reloadUI()
-        (window as? CompactPalettePanel)?.center(relativeTo: parentWindow)
+        if let panel = window as? CompactPalettePanel {
+            let available = (parentWindow?.screen ?? NSScreen.main)?.visibleFrame.size ?? Self.panelSize
+            panel.setContentSize(NSSize(width: min(Self.panelSize.width, available.width - 24),
+                                        height: min(Self.panelSize.height, available.height - 24)))
+            panel.position(relativeTo: parentWindow)
+        }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         focusQueryField()
@@ -158,13 +117,13 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         if libraryFolderURLs.isEmpty {
             catalog = PDFLibraryCatalog(roots: [], items: [])
             isLoadingCatalog = false
-            rebuildSegments()
+            rebuildLibraryMenu()
             reloadUI()
             return
         }
         catalog = PDFLibraryCatalog(roots: [], items: [])
         isLoadingCatalog = true
-        rebuildSegments()
+        rebuildLibraryMenu()
         reloadUI()
         startCatalogBuild(folderURLs: libraryFolderURLs, generation: generation)
     }
@@ -191,42 +150,25 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
                 self.catalogCache.store(catalog, folderURLs: folderURLs)
                 self.catalog = catalog
                 self.isLoadingCatalog = false
-                self.rebuildSegments()
+                self.rebuildLibraryMenu()
                 self.reloadUI()
                 self.focusQueryField()
             }
         }
     }
 
-    private func buildInterface(in panel: NSPanel) {
-        let contentView = NSView()
-        contentView.wantsLayer = true
-        contentView.layer?.backgroundColor = SplitViewController.splitBackgroundColor.cgColor
-        panel.contentView = contentView
-
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-
-        secondaryLabel.translatesAutoresizingMaskIntoConstraints = false
-        secondaryLabel.font = .systemFont(ofSize: 11)
-        secondaryLabel.textColor = NightModeStyle.secondaryTextColor
-
-        segmentControl.translatesAutoresizingMaskIntoConstraints = false
-        segmentControl.target = self
-        segmentControl.action = #selector(segmentDidChange(_:))
-        segmentControl.selectedSegment = 0
-
-        queryField.translatesAutoresizingMaskIntoConstraints = false
+    private func buildInterface(in panel: CompactPalettePanel) {
+        let content = panel.surface
+        secondaryLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        libraryMenu.target = self
+        libraryMenu.action = #selector(libraryDidChange(_:))
+        libraryMenu.setAccessibilityLabel(L10n.text("PDF Library", "PDF 文档库"))
+        libraryMenu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         queryField.delegate = self
-        queryField.isBordered = false
-        queryField.drawsBackground = false
-        queryField.focusRingType = .none
-        queryField.font = .systemFont(ofSize: 22, weight: .semibold)
-        queryField.placeholderString = L10n.text("Search library PDFs", "搜索文档库 PDF")
-        queryField.maximumNumberOfLines = 1
+        divider.wantsLayer = true
 
         configure(tableView: foldersTableView, identifier: PDFLibraryPaletteTable.folders.rawValue)
-        foldersTableView.rowHeight = 42
+        foldersTableView.rowHeight = 32
         foldersTableView.target = self
         foldersTableView.doubleAction = #selector(folderDoubleClicked(_:))
         foldersTableView.onKeyEvent = { [weak self] event in
@@ -234,7 +176,7 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         }
 
         configure(tableView: pdfsTableView, identifier: PDFLibraryPaletteTable.pdfs.rawValue)
-        pdfsTableView.rowHeight = 44
+        pdfsTableView.rowHeight = 42
         pdfsTableView.target = self
         pdfsTableView.doubleAction = #selector(openSelectedPDF(_:))
         pdfsTableView.onKeyEvent = { [weak self] event in
@@ -244,122 +186,68 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         configure(scrollView: foldersScrollView, documentView: foldersTableView)
         configure(scrollView: pdfsScrollView, documentView: pdfsTableView)
 
-        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        emptyLabel.font = .systemFont(ofSize: 14, weight: .medium)
-        emptyLabel.textColor = NightModeStyle.secondaryTextColor
+        emptyLabel.font = .systemFont(ofSize: 13)
         emptyLabel.alignment = .center
+        emptyLabel.lineBreakMode = .byTruncatingTail
+        footer.lineBreakMode = .byTruncatingTail
 
-        configureFooter()
-
-        let contentSplit = NSStackView(views: [foldersScrollView, pdfsScrollView])
-        contentSplit.translatesAutoresizingMaskIntoConstraints = false
-        contentSplit.orientation = .horizontal
-        contentSplit.spacing = 10
-        contentSplit.distribution = .fill
-        foldersScrollView.widthAnchor.constraint(equalToConstant: 240).isActive = true
-
-        contentView.addSubview(titleLabel)
-        contentView.addSubview(secondaryLabel)
-        contentView.addSubview(segmentControl)
-        contentView.addSubview(queryField)
-        contentView.addSubview(contentSplit)
-        contentView.addSubview(emptyLabel)
-        contentView.addSubview(footerView)
-
+        for view in [libraryMenu, queryField, divider, foldersScrollView, pdfsScrollView, emptyLabel, secondaryLabel, footer] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
         NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
-            titleLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 14),
-
-            secondaryLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 12),
-            secondaryLabel.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            secondaryLabel.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -20),
-
-            segmentControl.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            segmentControl.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -20),
-            segmentControl.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
-
-            queryField.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            queryField.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
-            queryField.topAnchor.constraint(equalTo: segmentControl.bottomAnchor, constant: 12),
-            queryField.heightAnchor.constraint(equalToConstant: 30),
-
-            contentSplit.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            contentSplit.trailingAnchor.constraint(equalTo: queryField.trailingAnchor),
-            contentSplit.topAnchor.constraint(equalTo: queryField.bottomAnchor, constant: 12),
-            contentSplit.bottomAnchor.constraint(equalTo: footerView.topAnchor, constant: -10),
-
+            libraryMenu.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 10),
+            libraryMenu.trailingAnchor.constraint(equalTo: divider.leadingAnchor, constant: -10),
+            libraryMenu.centerYAnchor.constraint(equalTo: queryField.centerYAnchor),
+            foldersScrollView.widthAnchor.constraint(equalTo: content.widthAnchor, multiplier: 0.31, constant: -14),
+            divider.widthAnchor.constraint(equalToConstant: 0.5),
+            divider.topAnchor.constraint(equalTo: queryField.topAnchor, constant: 3),
+            divider.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10),
+            queryField.leadingAnchor.constraint(equalTo: divider.trailingAnchor, constant: 14),
+            queryField.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+            queryField.topAnchor.constraint(equalTo: content.topAnchor, constant: 7),
+            foldersScrollView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 7),
+            foldersScrollView.trailingAnchor.constraint(equalTo: divider.leadingAnchor, constant: -7),
+            foldersScrollView.topAnchor.constraint(equalTo: pdfsScrollView.topAnchor),
+            foldersScrollView.bottomAnchor.constraint(equalTo: pdfsScrollView.bottomAnchor),
+            pdfsScrollView.leadingAnchor.constraint(equalTo: divider.trailingAnchor, constant: 7),
+            pdfsScrollView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -7),
+            pdfsScrollView.topAnchor.constraint(equalTo: queryField.bottomAnchor, constant: 5),
+            pdfsScrollView.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -8),
             emptyLabel.centerXAnchor.constraint(equalTo: pdfsScrollView.centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: pdfsScrollView.centerYAnchor),
-            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: pdfsScrollView.leadingAnchor, constant: 20),
-            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: pdfsScrollView.trailingAnchor, constant: -20),
-
-            footerView.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.leadingAnchor),
-            footerView.trailingAnchor.constraint(lessThanOrEqualTo: queryField.trailingAnchor),
-            footerView.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-            footerView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14),
+            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: pdfsScrollView.leadingAnchor, constant: 10),
+            secondaryLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            secondaryLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            footer.leadingAnchor.constraint(greaterThanOrEqualTo: queryField.leadingAnchor),
+            footer.trailingAnchor.constraint(equalTo: queryField.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10),
+            footer.heightAnchor.constraint(equalToConstant: 16),
         ])
     }
 
-    private func configureFooter() {
-        footerView.translatesAutoresizingMaskIntoConstraints = false
-        footerView.orientation = .horizontal
-        footerView.alignment = .centerY
-        footerView.spacing = 14
-        let hints: [([KeyboardShortcut], String)] = [
-            (["up", "down"].map { KeyboardShortcut(key: $0, modifiers: []) }, L10n.text("Select", "选中")),
-            ([KeyboardShortcut(key: "return", modifiers: [])], L10n.text("Open", "打开")),
-            ([KeyboardShortcut(key: "escape", modifiers: [])], L10n.text("Close", "关闭")),
-        ]
-        for (shortcuts, title) in hints {
-            let group = NSStackView()
-            group.orientation = .horizontal
-            group.alignment = .centerY
-            group.spacing = 4
-            for shortcut in shortcuts {
-                let key = ShortcutSequenceView()
-                key.configure(sequences: [KeyboardShortcutSequence([shortcut])])
-                group.addArrangedSubview(key)
-            }
-            let label = NSTextField(labelWithString: title)
-            label.font = .systemFont(ofSize: 11)
-            label.textColor = NightModeStyle.tertiaryTextColor
-            group.addArrangedSubview(label)
-            footerView.addArrangedSubview(group)
-        }
-    }
-
     func refreshChromeColors() {
-        guard let window else { return }
+        guard let window = window as? CompactPalettePanel else { return }
+        window.refreshSurface()
         window.effectiveAppearance.performAsCurrentDrawingAppearance {
-            window.backgroundColor = NightModeStyle.splitBackgroundColor
-            window.contentView?.layer?.backgroundColor = NightModeStyle.splitBackgroundColor.cgColor
-            titleLabel.textColor = NightModeStyle.primaryTextColor
+            divider.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.15).cgColor
             secondaryLabel.textColor = NightModeStyle.secondaryTextColor
-            segmentControl.selectedSegmentBezelColor = NightModeStyle.selectedChromeBackgroundColor
-            queryField.textColor = NightModeStyle.primaryTextColor
-            queryField.placeholderAttributedString = NSAttributedString(
-                string: L10n.text("Search library PDFs", "搜索文档库 PDF"),
-                attributes: [.foregroundColor: NightModeStyle.tertiaryTextColor]
-            )
-            if let editor = queryField.currentEditor() as? NSTextView {
-                editor.textColor = NightModeStyle.primaryTextColor
-                editor.insertionPointColor = NightModeStyle.primaryTextColor
-            }
+            libraryMenu.applyTheme(text: NightModeStyle.primaryTextColor, arrow: NightModeStyle.secondaryTextColor,
+                                   hover: NightModeStyle.selectedChromeBackgroundColor, hoverText: NightModeStyle.primaryTextColor)
+            queryField.refreshTheme(placeholder: L10n.text("Search library PDFs", "搜索文档库 PDF"))
             emptyLabel.textColor = NightModeStyle.secondaryTextColor
-            for group in footerView.arrangedSubviews.compactMap({ $0 as? NSStackView }) {
-                for view in group.arrangedSubviews {
-                    (view as? ShortcutSequenceView)?.refreshChromeColors()
-                    (view as? NSTextField)?.textColor = NightModeStyle.tertiaryTextColor
-                }
-            }
+            footer.setPaletteHints([("↑↓", L10n.text("Select", "选中")), ("↩", L10n.text("Open", "打开")),
+                                    ("Esc", L10n.text("Close", "关闭"))])
             foldersTableView.enumerateAvailableRowViews { rowView, row in
-                (self.foldersTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PDFLibraryCellView)?
-                    .configure(title: self.folderRows[row].title, subtitle: self.folderRows[row].subtitle)
+                if let cell = self.foldersTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PaletteListRow {
+                    self.configure(cell, folder: self.folderRows[row])
+                }
                 rowView.needsDisplay = true
             }
             pdfsTableView.enumerateAvailableRowViews { rowView, row in
-                (self.pdfsTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PDFLibraryCellView)?
-                    .configure(title: self.filteredItems[row].title, subtitle: self.filteredItems[row].relativePath)
+                if let cell = self.pdfsTableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? CompactPaletteRowView {
+                    self.configure(cell, item: self.filteredItems[row])
+                }
                 rowView.needsDisplay = true
             }
         }
@@ -370,6 +258,7 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         column.resizingMask = .autoresizingMask
         tableView.addTableColumn(column)
         tableView.headerView = nil
+        tableView.style = .plain
         tableView.intercellSpacing = .zero
         tableView.backgroundColor = .clear
         tableView.selectionHighlightStyle = .regular
@@ -384,21 +273,22 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
+        scrollView.scrollerStyle = .overlay
+        scrollView.autohidesScrollers = true
         scrollView.documentView = documentView
     }
 
-    private func rebuildSegments() {
-        selectedSegmentIndex = 0
+    private func rebuildLibraryMenu() {
+        selectedLibraryIndex = 0
         selectedFolderScope = .all
-        segmentControl.segmentCount = max(1, catalog.roots.count + 1)
-        segmentControl.setLabel(L10n.text("All", "全部"), forSegment: 0)
-        segmentControl.setWidth(64, forSegment: 0)
-        for (index, root) in catalog.roots.enumerated() {
-            let segment = index + 1
-            segmentControl.setLabel(root.title, forSegment: segment)
-            segmentControl.setWidth(max(84, min(160, CGFloat(root.title.count * 9 + 24))), forSegment: segment)
+        libraryMenu.removeAllItems()
+        libraryMenu.addItem(withTitle: L10n.text("PDF Library", "PDF 文档库"))
+        for root in catalog.roots {
+            let item = NSMenuItem(title: root.title, action: nil, keyEquivalent: "")
+            item.toolTip = root.url.path
+            libraryMenu.menu?.addItem(item)
         }
-        segmentControl.selectedSegment = 0
+        libraryMenu.selectItem(at: 0)
     }
 
     private func reloadUI(rebuildFolders: Bool = true) {
@@ -425,21 +315,21 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     }
 
     private func makeFolderRows() -> [PDFLibraryFolderRow] {
-        let rootItems = itemsForSelectedSegment()
+        let rootItems = itemsForSelectedLibrary()
         var rows: [PDFLibraryFolderRow] = [
-            PDFLibraryFolderRow(scope: .all, title: selectedSegmentIndex == 0 ? L10n.text("All libraries", "所有文档库") : L10n.text("All PDFs", "所有 PDF"), subtitle: L10n.text("\(rootItems.count) PDFs", "\(rootItems.count) 个 PDF")),
+            PDFLibraryFolderRow(scope: .all, title: selectedLibraryIndex == 0 ? L10n.text("All libraries", "所有文档库") : L10n.text("All PDFs", "所有 PDF"), subtitle: String(rootItems.count)),
         ]
 
-        if selectedSegmentIndex == 0 {
+        if selectedLibraryIndex == 0 {
             for root in catalog.roots {
                 let count = catalog.rootItemCounts[root.url, default: 0]
-                rows.append(PDFLibraryFolderRow(scope: .root(root.url), title: root.title, subtitle: L10n.text("\(count) PDFs", "\(count) 个 PDF")))
+                rows.append(PDFLibraryFolderRow(scope: .root(root.url), title: root.title, subtitle: String(count)))
             }
         }
 
         let folders = Dictionary(grouping: rootItems, by: \.folderURL).map { folderURL, items in
             let relativeFolderPath = folderTitle(for: folderURL, items: items)
-            return PDFLibraryFolderRow(scope: .folder(folderURL), title: relativeFolderPath, subtitle: L10n.text("\(items.count) PDFs", "\(items.count) 个 PDF"))
+            return PDFLibraryFolderRow(scope: .folder(folderURL), title: relativeFolderPath, subtitle: String(items.count))
         }
         rows.append(
             contentsOf: folders.sorted {
@@ -451,7 +341,7 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
 
     private func folderTitle(for folderURL: URL, items: [PDFLibraryItem]) -> String {
         guard let firstItem = items.first else { return folderURL.lastPathComponent }
-        if selectedSegmentIndex == 0 {
+        if selectedLibraryIndex == 0 {
             let rootTitle = catalog.roots.first(where: { $0.url == firstItem.rootURL })?.title ?? firstItem.rootURL.lastPathComponent
             guard firstItem.relativeFolderPath.isEmpty == false else { return rootTitle }
             return rootTitle + "/" + firstItem.relativeFolderPath
@@ -468,17 +358,17 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
         }
     }
 
-    private func itemsForSelectedSegment() -> [PDFLibraryItem] {
-        guard selectedSegmentIndex > 0,
-              catalog.roots.indices.contains(selectedSegmentIndex - 1) else {
+    private func itemsForSelectedLibrary() -> [PDFLibraryItem] {
+        guard selectedLibraryIndex > 0,
+              catalog.roots.indices.contains(selectedLibraryIndex - 1) else {
             return catalog.items
         }
-        let rootURL = catalog.roots[selectedSegmentIndex - 1].url
+        let rootURL = catalog.roots[selectedLibraryIndex - 1].url
         return catalog.items(forRootURL: rootURL)
     }
 
     private func itemsForSelectedFolder() -> [PDFLibraryItem] {
-        let segmentItems = itemsForSelectedSegment()
+        let segmentItems = itemsForSelectedLibrary()
         switch selectedFolderScope {
         case .all:
             return segmentItems
@@ -541,8 +431,8 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     }
 
     @objc
-    private func segmentDidChange(_ sender: NSSegmentedControl) {
-        selectedSegmentIndex = sender.selectedSegment
+    private func libraryDidChange(_ sender: NSPopUpButton) {
+        selectedLibraryIndex = sender.indexOfSelectedItem
         selectedFolderScope = .all
         reloadUI()
     }
@@ -562,7 +452,7 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard control === queryField else { return false }
+        guard control === queryField, !textView.hasMarkedText() else { return false }
         switch commandSelector {
         case #selector(NSResponder.moveDown(_:)):
             guard filteredItems.isEmpty == false else { return false }
@@ -596,6 +486,7 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     }
 
     private func handlePanelKeyEvent(_ event: NSEvent) -> Bool {
+        guard (window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control])
         guard modifiers.isEmpty else { return false }
 
@@ -632,35 +523,37 @@ final class PDFLibraryPaletteController: NSWindowController, NSTableViewDataSour
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        ThemedTableRowView()
-    }
-
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        tableView === foldersTableView ? 42 : 44
+        ThemedTableRowView.paletteRow()
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         if tableView === foldersTableView {
             let identifier = NSUserInterfaceItemIdentifier("PDFLibraryFolderCellView")
-            let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? PDFLibraryCellView)
-                ?? {
-                    let view = PDFLibraryCellView(inset: 10)
-                    view.identifier = identifier
-                    return view
-                }()
-            view.configure(title: folderRows[row].title, subtitle: folderRows[row].subtitle)
-            return view
+            let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? PaletteListRow) ?? PaletteListRow()
+            cell.identifier = identifier
+            configure(cell, folder: folderRows[row])
+            return cell
         }
-
         let identifier = NSUserInterfaceItemIdentifier("PDFLibraryPDFCellView")
-        let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? PDFLibraryCellView)
-            ?? {
-                let view = PDFLibraryCellView(inset: 12)
-                view.identifier = identifier
-                return view
-            }()
-        view.configure(title: filteredItems[row].title, subtitle: filteredItems[row].relativePath)
-        return view
+        let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? CompactPaletteRowView) ?? CompactPaletteRowView()
+        cell.identifier = identifier
+        configure(cell, item: filteredItems[row])
+        return cell
+    }
+
+    private func configure(_ cell: PaletteListRow, folder: PDFLibraryFolderRow) {
+        let symbol = switch folder.scope {
+        case .all: "square.grid.2x2"
+        case .root: "books.vertical"
+        case .folder: "folder"
+        }
+        cell.configure(title: folder.title, subtitle: folder.subtitle, symbol: symbol)
+        cell.toolTip = folder.title
+    }
+
+    private func configure(_ cell: CompactPaletteRowView, item: PDFLibraryItem) {
+        let directory = [item.rootURL.lastPathComponent, item.relativeFolderPath].filter { !$0.isEmpty }.joined(separator: "/")
+        cell.configure(title: item.title, detail: directory, tooltip: item.url.path)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -680,8 +573,8 @@ extension PDFLibraryPaletteController {
     var testingIsLoadingCatalog: Bool { isLoadingCatalog }
 
     func testingSelectSegment(_ index: Int) {
-        segmentControl.selectedSegment = index
-        segmentDidChange(segmentControl)
+        libraryMenu.selectItem(at: index)
+        libraryDidChange(libraryMenu)
     }
 
     func testingShow(folderURLs: [URL]) {

@@ -629,7 +629,9 @@ extension ReaderViewController {
     }
 
     func positionStatusBar(avoiding rail: NSRect, in panel: NSView) {
-        pdfContainerView.positionStatusBar(avoiding: rail.isEmpty ? .zero : pdfContainerView.convert(rail, from: panel))
+        toolbarOutlineRail = rail.isEmpty ? .zero : pdfContainerView.convert(rail, from: panel)
+        pdfContainerView.positionStatusBar(avoiding: toolbarOutlineRail)
+        layoutPDFTools()
     }
 
     func setPaneNumber(
@@ -639,6 +641,11 @@ extension ReaderViewController {
         isZoomed: Bool = false,
         dragPayload: PaneDragPayload? = nil
     ) {
+        if isFocusedReader != focused {
+            isFocusedReader = focused
+            if !focused { endPDFEditing() }
+            syncPDFTools()
+        }
         pdfContainerView.setPaneNumber(
             number,
             totalPanes: totalPanes,
@@ -660,12 +667,8 @@ extension ReaderViewController {
         }
         let statusAllowed = !isAllPagesOverviewActive && !presentationOverlay.isPresentationEnabled && !pdfView.isHidden
         let showPages = documentStore.appConfiguration.reader.showPageCounter
-        if showPages {
-            let index = pdfView.currentPage.map { document.index(for: $0) } ?? session.currentPageIndex
-            counter.update(pageIndex: index, pageCount: document.pageCount, displayMode: session.displayMode)
-        } else {
-            counter.cancelEditing(restoreFocus: true)
-        }
+        let index = pdfView.currentPage.map { document.index(for: $0) } ?? session.currentPageIndex
+        counter.update(pageIndex: index, pageCount: document.pageCount, displayMode: session.displayMode)
         pdfContainerView.setStatusBarAllowed(statusAllowed, showsPageCounter: showPages)
         updatePanLockIndicator()
     }
@@ -838,6 +841,7 @@ extension ReaderViewController {
 
     @objc
     func handlePDFClipViewBoundsDidChange(_ notification: Notification) {
+        pdfEditor?.refreshGeometry()
         annotationInteraction.scheduleOverlayRefresh()
         presentationOverlay.refreshGeometry()
         guard let clipView = notification.object as? NSClipView else { return }

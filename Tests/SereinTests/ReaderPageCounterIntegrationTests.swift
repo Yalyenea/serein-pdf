@@ -6,6 +6,31 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct ReaderPageCounterIntegrationTests {
+    @Test func jumpCommandEditsTheFocusedPaneEvenWhenCountersAreHidden() throws {
+        let (store, controller, split) = try makeWindow()
+        defer { controller.close() }
+        let workspace = split.readerWorkspaceViewController
+        #expect(workspace.splitActivePane(layout: .sideBySide))
+        var configuration = store.appConfiguration
+        configuration.reader.showPageCounter = false
+        store.updateAppConfiguration(configuration)
+        let reader = workspace.activeReaderViewController()
+        let counter = reader.pdfContainerView.pageCounterView
+        controller.beginPageJump()
+        #expect(counter.isEditing && !counter.isHiddenOrHasHiddenAncestor)
+        #expect(workspace.allReaderViewControllers.filter { $0.pdfContainerView.pageCounterView.isEditing }.count == 1)
+        #expect((controller.window?.firstResponder as? NSTextView)?.isFieldEditor == true)
+        #expect(!counter.submitPageNumber("7"))
+        #expect(counter.submitPageNumber("4"))
+        #expect(reader.pdfView.currentPage === reader.pdfView.document?.page(at: 3))
+        #expect(controller.window?.firstResponder === reader.pdfView)
+        #expect(counter.isHidden)
+        #expect(!store.appConfiguration.reader.showPageCounter)
+        controller.beginPageJump()
+        counter.cancelEditing(restoreFocus: true)
+        #expect(counter.isHidden)
+    }
+
     @Test func themeSwitchRefreshesReaderCounterWhileEditingWithoutChangingPage() throws {
         let original = ThemeManager.shared.selection
         defer {
@@ -78,7 +103,9 @@ struct ReaderPageCounterIntegrationTests {
         #expect(bar.frame.maxX == original.maxX)
         #expect(bar.frame.minY == original.minY)
         #expect(counter.frame.width == original.width)
+        let lockedFrame = bar.frame
         counter.beginEditing()
+        #expect(bar.frame == lockedFrame)
         var config = store.appConfiguration
         config.reader.showPageCounter = false
         store.updateAppConfiguration(config)
@@ -105,6 +132,8 @@ struct ReaderPageCounterIntegrationTests {
         let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: root.superview)
         let hit = try #require(root.hitTest(point))
         #expect(hit === button || hit.isDescendant(of: button))
+        let bar = try #require(counter.superview)
+        let original = bar.frame
         button.performClick(nil)
         #expect(counter.isEditing)
 
@@ -113,6 +142,8 @@ struct ReaderPageCounterIntegrationTests {
         editor.selectAll(nil)
         editor.insertText("4", replacementRange: editor.selectedRange())
         let window = try #require(controller.window)
+        window.layoutIfNeeded()
+        #expect(bar.frame == original)
         let enter = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil,

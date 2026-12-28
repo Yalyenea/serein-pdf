@@ -7,29 +7,6 @@ private final class CollapsibleContainerView: SidebarMaterialView {
     }
 }
 
-/// Captures the reader origin before PDFKit handles a Pages-sidebar click.
-/// PDFThumbnailView otherwise changes the PDFView directly, leaving no reliable
-/// way to distinguish the click from ordinary scrolling after the fact.
-final class NavigationTrackingPDFThumbnailView: PDFThumbnailView {
-    var onWillNavigate: (() -> Void)?
-    var onDidNavigate: (() -> Void)?
-
-    override func mouseDown(with event: NSEvent) {
-        notifyWillNavigate()
-        super.mouseDown(with: event)
-        notifyDidNavigate()
-    }
-
-    func notifyWillNavigate() {
-        onWillNavigate?()
-    }
-
-    func notifyDidNavigate() {
-        onDidNavigate?()
-    }
-
-}
-
 extension RightSidebarMode {
     var symbol: String {
         switch self {
@@ -74,7 +51,6 @@ final class SidebarModeButton: NSButton {
 }
 
 final class RightSidebarViewController: NSViewController {
-    private static let contentInset: CGFloat = 8
     let documentStore: DocumentStore
     let windowID: UUID
     let outlineViewController: OutlineViewController
@@ -85,22 +61,20 @@ final class RightSidebarViewController: NSViewController {
     var onActivateAnnotation: ((DocumentHighlightGroup) -> Void)?
     var onDeleteAnnotation: ((DocumentHighlightGroup) -> Void)?
     var onChangeAnnotationColor: ((DocumentHighlightGroup, HighlightColor) -> Void)?
-    var onWillNavigateFromPages: (() -> Void)?
-    var onDidNavigateFromPages: (() -> Void)?
-    private let thumbnailView = NavigationTrackingPDFThumbnailView()
+    let pagesGrid = OverviewGridView(placement: .sidebar)
     private weak var configuredPDFView: PDFView?
+    private(set) weak var pagesPDFView: PDFView?
+    var isShowingOverview = false {
+        didSet { updateThumbnailBinding() }
+    }
     private let modeBar = NSStackView()
     private var modeButtons: [SidebarModeButton] = []
     private var modeBarWidth: NSLayoutConstraint!
     private let modeContentGuide = NSLayoutGuide()
     private var modeHeaderConstraints: [NSLayoutConstraint] = []
     private var lastAppliedDocumentPresence: Bool?
-    private var lastAppliedThumbnailWidth: CGFloat = 0
-    private var lastAppliedThumbnailColumns: Int = 1
-    private var thumbnailContentWidth: NSLayoutConstraint?
     private var appliedMode: RightSidebarMode?
     private var pageScrollBeforeSearch: (sessionID: UUID, origin: NSPoint)?
-    private static let thumbnailCellSpacing: CGFloat = 4
 
     init(documentStore: DocumentStore, windowID: UUID) {
         self.documentStore = documentStore
@@ -149,12 +123,6 @@ final class RightSidebarViewController: NSViewController {
         annotationsViewController.onChangeHighlightColor = { [weak self] group, color in
             self?.onChangeAnnotationColor?(group, color)
         }
-        thumbnailView.onWillNavigate = { [weak self] in
-            self?.onWillNavigateFromPages?()
-        }
-        thumbnailView.onDidNavigate = { [weak self] in
-            self?.onDidNavigateFromPages?()
-        }
         applyMode()
         applyDocumentPresence()
         updateThumbnailBinding()
@@ -191,17 +159,8 @@ final class RightSidebarViewController: NSViewController {
             modeButtons.append(button)
         }
 
-        thumbnailView.thumbnailSize = NSSize(width: 96, height: 128)
-        thumbnailView.maximumNumberOfColumns = 1
-        thumbnailView.backgroundColor = .clear
-        thumbnailView.wantsLayer = true
-        thumbnailView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        thumbnailView.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        for view in [modeBar, thumbnailView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(view)
-        }
+        modeBar.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(modeBar)
 
         container.addLayoutGuide(modeContentGuide)
         constrainSidebarHeader(in: container)
@@ -213,21 +172,7 @@ final class RightSidebarViewController: NSViewController {
 
         addModeView(outlineViewController.view, in: container)
         addModeView(searchResultsViewController.view, in: container)
-
-        let widthConstraint = thumbnailView.widthAnchor.constraint(equalToConstant: 96)
-        widthConstraint.priority = .defaultHigh
-        thumbnailContentWidth = widthConstraint
-
-        NSLayoutConstraint.activate([
-            thumbnailView.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            thumbnailView.leadingAnchor.constraint(
-                greaterThanOrEqualTo: container.leadingAnchor, constant: Self.contentInset),
-            thumbnailView.trailingAnchor.constraint(
-                lessThanOrEqualTo: container.trailingAnchor, constant: -Self.contentInset),
-            thumbnailView.topAnchor.constraint(equalTo: modeContentGuide.topAnchor),
-            thumbnailView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            widthConstraint,
-        ])
+        addModeView(pagesGrid, in: container)
 
         view = container
     }
@@ -291,6 +236,10 @@ final class RightSidebarViewController: NSViewController {
         // Outline/search/annotations controllers observe the store themselves for content.
         guard notification.isOnlyReadingPositionChange == false else { return }
         let change = notification.documentStoreChange
+        if change.containsOnly(.annotations), pagesPDFView != nil, let id = activeDocument()?.id,
+           notification.affects(sessionID: id) {
+            pagesGrid.reloadPageImages(notification.annotationPages)
+        }
         if change.intersection([.content, .tabs, .rightSidebarMode, .sidebarVisibility, .appearance]).isEmpty == false {
             applyStateFromStore()
         }
@@ -312,7 +261,7 @@ final class RightSidebarViewController: NSViewController {
 
     private func setModeContentHidden(_ hidden: Bool) {
         outlineViewController.view.isHidden = hidden || appliedMode != .outline
-        thumbnailView.isHidden = hidden || appliedMode != .pages
+        pagesGrid.isHidden = hidden || appliedMode != .pages
         searchResultsViewController.view.isHidden = hidden || appliedMode != .search
         if annotationsViewController.isViewLoaded {
             annotationsViewController.view.isHidden = hidden || appliedMode != .annotations
@@ -332,9 +281,8 @@ final class RightSidebarViewController: NSViewController {
             button.refreshChromeColors()
         }
 
-        if appliedMode == .pages, mode == .search, let id = activeDocument()?.id,
-           let scroll = thumbnailScrollView {
-            pageScrollBeforeSearch = (id, scroll.contentView.bounds.origin)
+        if appliedMode == .pages, mode == .search, let id = activeDocument()?.id, pagesPDFView != nil {
+            pageScrollBeforeSearch = (id, pagesGrid.scrollOrigin)
         } else if mode != .pages {
             pageScrollBeforeSearch = nil
         }
@@ -358,6 +306,7 @@ final class RightSidebarViewController: NSViewController {
         searchResultsViewController.title = RightSidebarMode.search.label
         annotationsViewController.title = RightSidebarMode.annotations.label
         annotationsViewController.refreshLanguage()
+        pagesGrid.refreshTheme()
     }
 
     func refreshChromeColors() {
@@ -365,6 +314,7 @@ final class RightSidebarViewController: NSViewController {
             (view as? SidebarMaterialView)?.applySurface()
         }
         modeButtons.forEach { $0.refreshChromeColors() }
+        pagesGrid.refreshTheme()
         outlineViewController.refreshChromeColors()
         searchResultsViewController.refreshChromeColors()
         if annotationsViewController.isViewLoaded {
@@ -374,64 +324,61 @@ final class RightSidebarViewController: NSViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        guard thumbnailView.pdfView != nil else { return }
         adjustThumbnailSizeForWidth()
-    }
-
-    private var thumbnailScrollView: NSScrollView? {
-        thumbnailView.subviews.lazy.flatMap(\.subviews).compactMap { $0 as? NSScrollView }.first
     }
 
     private func updateThumbnailBinding() {
         guard isViewLoaded else { return }
-        let sidebarVisible = documentStore.isRightSidebarVisible(in: windowID)
+        let sidebarVisible = !isShowingOverview && documentStore.isRightSidebarVisible(in: windowID)
         let showsPages = sidebarVisible && appliedMode == .pages && activeDocument() != nil
         let pdfView = showsPages ? configuredPDFView : nil
-        guard thumbnailView.pdfView !== pdfView else { return }
-        if pdfView != nil {
-            adjustThumbnailSizeForWidth()
+        guard pagesPDFView !== pdfView else { return }
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: .PDFViewDocumentChanged, object: pagesPDFView)
+        center.removeObserver(self, name: .PDFViewPageChanged, object: pagesPDFView)
+        pagesPDFView = pdfView
+        guard let pdfView else {
+            pagesGrid.releaseDocument()
+            return
         }
-        // PDFThumbnailView observes and rasterizes its PDFView even while hidden.
-        // Keep the reader weakly until the Pages pane is actually visible.
-        thumbnailView.pdfView = pdfView
-        if pdfView != nil, let saved = pageScrollBeforeSearch {
+        center.addObserver(self, selector: #selector(syncPagesDocument), name: .PDFViewDocumentChanged, object: pdfView)
+        center.addObserver(self, selector: #selector(syncPagesCurrentPage), name: .PDFViewPageChanged, object: pdfView)
+        syncPagesDocument()
+    }
+
+    @objc private func syncPagesDocument() {
+        guard let document = pagesPDFView?.document else {
+            pagesGrid.releaseDocument()
+            return
+        }
+        adjustThumbnailSizeForWidth()
+        pagesGrid.configure(document: document, currentPage: pagesPDFView?.currentPage.map(document.index(for:)) ?? 0)
+        syncPagesCurrentPage()
+        if let saved = pageScrollBeforeSearch {
             pageScrollBeforeSearch = nil
-            if saved.sessionID == activeDocument()?.id, let scroll = thumbnailScrollView {
-                scroll.contentView.scroll(to: saved.origin)
-                scroll.reflectScrolledClipView(scroll.contentView)
-            }
+            if saved.sessionID == activeDocument()?.id { pagesGrid.scrollOrigin = saved.origin }
         }
     }
 
+    @objc private func syncPagesCurrentPage() {
+        guard let document = pagesPDFView?.document, let page = pagesPDFView?.currentPage else { return }
+        pagesGrid.followPage(document.index(for: page))
+    }
+
     private func adjustThumbnailSizeForWidth() {
-        let available = max(view.bounds.width - Self.contentInset * 2, 32)
-        let visibleHeight = max(view.bounds.height - 56, 240)
-        let rowSpacing: CGFloat = 6
-        let maxRowHeight = max(visibleHeight / 5 - rowSpacing, 70)
-        let widthFromHeight = maxRowHeight / 1.414
-
-        let columns: Int
-        if available >= 260 {
-            columns = 3
-        } else if available >= 160 {
-            columns = 2
-        } else {
-            columns = 1
-        }
-        let spacing = Self.thumbnailCellSpacing
-        let columnWidth = (available - CGFloat(columns - 1) * spacing) / CGFloat(columns)
-        // PDFKit can wrap the last column when the cell pitch is fractional.
-        let targetWidth = floor(max(40, min(columnWidth, widthFromHeight, 150)))
-        let contentWidth = CGFloat(columns) * targetWidth + CGFloat(max(columns - 1, 0)) * spacing
-
-        thumbnailContentWidth?.constant = contentWidth
-
-        guard abs(targetWidth - lastAppliedThumbnailWidth) > 0.5
-            || columns != lastAppliedThumbnailColumns else { return }
-        lastAppliedThumbnailWidth = targetWidth
-        lastAppliedThumbnailColumns = columns
-        thumbnailView.maximumNumberOfColumns = columns
-        thumbnailView.thumbnailSize = NSSize(width: targetWidth, height: (targetWidth * 1.414).rounded())
+        guard let page = pagesPDFView?.document?.page(at: 0), view.bounds.width > 1 else { return }
+        let bounds = page.displayedCropBox
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let minimumPageWidth: CGFloat = 76
+        let inset: CGFloat = 10
+        let spacing: CGFloat = 10
+        let available = view.bounds.width - 2 * inset
+        let columns = min(3, max(1, Int((available + spacing) / (minimumPageWidth + spacing))))
+        let width = max(1, floor((available - CGFloat(columns - 1) * spacing) / CGFloat(columns)))
+        let height = (width * bounds.height / bounds.width).rounded()
+        let size = NSSize(width: width, height: height + OverviewGridLayout.captionHeight)
+        guard pagesGrid.columns != columns || pagesGrid.cellSize != size else { return }
+        pagesGrid.applyLayout(columns: columns, cellSize: size, spacing: spacing, edgeInset: inset)
     }
 
     func toggleMode() {

@@ -5,6 +5,26 @@ import XCTest
 
 @MainActor
 final class ReferencePreviewHistoryTests: XCTestCase {
+    func testPreviewToolbarLeavesThePageClearAtMinimumWindowSize() throws {
+        let fixture = try PreviewHistoryFixture()
+        defer { fixture.close() }
+        let content = try fixture.show()
+        let window = try XCTUnwrap(content.view.window)
+        window.setContentSize(window.minSize)
+        window.layoutIfNeeded()
+        content.view.layoutSubtreeIfNeeded()
+        let preview = try fixture.pdfView(in: content)
+        let buttons = content.view.subviews.compactMap { $0 as? NSButton }.sorted { $0.frame.minX < $1.frame.minX }
+        XCTAssertEqual(buttons.count, 6)
+        for button in buttons {
+            XCTAssertTrue(content.view.bounds.contains(button.frame))
+            XCTAssertFalse(button.frame.intersects(preview.frame))
+        }
+        for (left, right) in zip(buttons, buttons.dropFirst()) {
+            XCTAssertLessThanOrEqual(left.frame.maxX, right.frame.minX)
+        }
+    }
+
     func testLanguageRefreshPreservesPinnedReferenceAndHistory() throws {
         let fixture = try PreviewHistoryFixture()
         defer { fixture.close(); L10n.configure(.english) }
@@ -238,7 +258,7 @@ private final class PreviewHistoryFixture {
     let links: [PDFAnnotation]
     let reader = ReaderPDFView()
     let window: NSWindow
-    let controller = ReaderReferencePreviewController()
+    let controller = ReaderReferencePreviewController(documentStore: makeIsolatedDocumentStore())
 
     init() throws {
         _ = NSApplication.shared

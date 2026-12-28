@@ -364,6 +364,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
 
     @discardableResult
     func closePane(_ pane: ReaderPane) -> Bool {
+        guard readers[pane]?.pdfEditor?.finishText() != false else { return false }
         flushPendingReadingPositions()
         let closed = documentStore.closePane(pane, in: windowID)
         if closed { focusActiveReader() }
@@ -372,14 +373,11 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
 
     @discardableResult
     func closeFocusedPane() -> Bool {
-        flushPendingReadingPositions()
-        let closed = documentStore.closePane(documentStore.focusedPane(in: windowID), in: windowID)
-        if closed { focusActiveReader() }
-        return closed
+        closePane(documentStore.focusedPane(in: windowID))
     }
 
     func exitSplit() {
-        guard documentStore.isSplitEnabled(in: windowID) else { return }
+        guard documentStore.isSplitEnabled(in: windowID), finishPDFText() else { return }
         flushPendingReadingPositions()
         documentStore.setSplitEnabled(false, in: windowID)
         focusActiveReader()
@@ -870,6 +868,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
             settings: readingFocusSettings,
             defaultSettings: documentStore.appConfiguration.reader.readingFocus
         )
+        controls.usesGlass = documentStore.appConfiguration.layout.usesGlass
         controls.onSettingsChanged = { [weak self] settings in
             self?.setReadingFocusSettings(settings)
         }
@@ -919,16 +918,32 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     func refreshLanguage() {
         title = L10n.text("Reader", "阅读器")
         allReaderViewControllers.forEach { $0.refreshLanguage() }
+        refreshFocusControls()
         splitPicker?.refreshChromeColors()
         floatingOutlineViewController.refreshLanguage()
     }
 
     func refreshThemeAppearance() {
         allReaderViewControllers.forEach { $0.refreshThemeAppearance() }
+        refreshFocusControls()
         splitPicker?.refreshChromeColors()
         floatingOutlineViewController.refreshChromeColors()
         hosts.values.forEach { $0.refreshAppearance() }
         splitHosts.values.forEach { $0.needsDisplay = true }
+    }
+
+    private func refreshFocusControls() {
+        guard let controls = readingFocusControlsPopover?.contentViewController as? ReadingFocusControlsViewController else { return }
+        controls.usesGlass = documentStore.appConfiguration.layout.usesGlass
+        controls.refreshChromeColors()
+    }
+
+    func finishPDFText(for documentID: UUID? = nil) -> Bool {
+        for reader in allReaderViewControllers {
+            guard let editor = reader.pdfEditor, documentID == nil || editor.documentID == documentID else { continue }
+            if !editor.finishText() { return false }
+        }
+        return true
     }
 
     func saveAnnotations() throws {

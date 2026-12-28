@@ -163,16 +163,6 @@ enum EmbeddedImagePDFFixture {
                 "/Resources << /XObject << /Red 6 0 R >> >>", "/Red Do"),
             stream("/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode", "FF00FFFF>"),
         ]
-        var data = Data("%PDF-1.7\n".utf8)
-        var offsets = [0]
-        for (index, object) in objects.enumerated() {
-            offsets.append(data.count)
-            data.append("\(index + 1) 0 obj\n\(object)\nendobj\n".data(using: .isoLatin1)!)
-        }
-        let xref = data.count
-        data.append(Data("xref\n0 \(objects.count + 1)\n0000000000 65535 f \n".utf8))
-        for offset in offsets.dropFirst() { data.append(Data(String(format: "%010d 00000 n \n", offset).utf8)) }
-        data.append(Data("trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n".utf8))
-        return try XCTUnwrap(PDFDocument(data: data))
+        return try XCTUnwrap(PDFDocument(data: TestPDFFixtures.pdfData(objects: objects)))
     }
 }

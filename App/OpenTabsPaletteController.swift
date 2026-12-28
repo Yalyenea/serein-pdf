@@ -1,60 +1,6 @@
 import AppKit
 
-private final class OpenTabsSwitcherPanel: NSPanel {
-    var onKeyEvent: ((NSEvent) -> Bool)?
-    var onFlagsChanged: ((NSEvent) -> Void)?
-
-    init(size: NSSize, title: String) {
-        super.init(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        self.title = title
-        isFloatingPanel = true
-        level = .modalPanel
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        isReleasedWhenClosed = false
-        isRestorable = false
-        hidesOnDeactivate = false
-        isMovableByWindowBackground = true
-        collectionBehavior = [.fullScreenAuxiliary]
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .flagsChanged { onFlagsChanged?(event) }
-        if event.type == .keyDown, onKeyEvent?(event) == true { return }
-        super.sendEvent(event)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, onKeyEvent?(event) == true { return true }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func cancelOperation(_ sender: Any?) { close() }
-
-    func center(relativeTo parentWindow: NSWindow?) {
-        let target = parentWindow?.frame ?? NSScreen.main?.visibleFrame ?? frame
-        let visible = parentWindow?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? target
-        let origin = NSPoint(
-            x: min(max(target.midX - frame.width / 2, visible.minX + 12), visible.maxX - frame.width - 12),
-            y: min(max(target.midY - frame.height / 2, visible.minY + 12), visible.maxY - frame.height - 12)
-        )
-        setFrameOrigin(origin)
-    }
-}
-
-private final class OpenTabsSurfaceView: NSView {
+private final class OpenTabsSurfaceView: GlassSurfaceView {
     var onAppearanceChange: (() -> Void)?
 
     override func viewDidChangeEffectiveAppearance() {
@@ -288,7 +234,6 @@ private final class OpenTabsSwitcherRowView: NSTableCellView {
 @MainActor
 final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private static let basePanelWidth: CGFloat = 460
-    private static let cornerRadius: CGFloat = 14
     private static let listInset: CGFloat = 6
     private static let rowHeight: CGFloat = 36
     private static let maximumVisibleRows = 10
@@ -303,7 +248,6 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
     private var hoveredRow: Int?
 
     private let surfaceView = OpenTabsSurfaceView()
-    private var glassBackground: NSView?
     private let tableView = OpenTabsSwitcherTableView()
     private let scrollView = NSScrollView()
     private let footerDivider = NSView()
@@ -322,6 +266,7 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
     var usesGlass = false {
         didSet {
             guard oldValue != usesGlass else { return }
+            (window as? CompactPalettePanel)?.usesGlass = usesGlass
             refreshChromeColors()
         }
     }
@@ -332,15 +277,15 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
     ) {
         self.modifierFlags = modifierFlags
         self.onActivateSession = onActivateSession
-        let panel = OpenTabsSwitcherPanel(
+        let panel = CompactPalettePanel(
             size: NSSize(width: Self.basePanelWidth, height: 140),
-            title: L10n.text("Open Tabs", "已打开标签页")
+            title: L10n.text("Open Tabs", "已打开标签页"), surface: surfaceView
         )
         super.init(window: panel)
         panel.delegate = self
         panel.onKeyEvent = { [weak self] in self?.handlePaletteKeyEvent($0) ?? false }
         panel.onFlagsChanged = { [weak self] in self?.handleFlagsChanged($0) }
-        buildInterface(in: panel)
+        buildInterface()
         refreshChromeColors()
     }
 
@@ -378,7 +323,7 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
         let contentHeight = CGFloat(visibleRows) * Self.rowHeight + Self.listInset * 2 + footerSpace
         let maxHeight = max(80, (parentWindow?.screen?.visibleFrame.height ?? targetFrame.height) - 48)
         window.setContentSize(NSSize(width: width, height: min(contentHeight, maxHeight)))
-        (window as? OpenTabsSwitcherPanel)?.center(relativeTo: parentWindow)
+        (window as? CompactPalettePanel)?.position(relativeTo: parentWindow)
         window.invalidateShadow()
 
         let wasVisible = window.isVisible
@@ -426,61 +371,21 @@ final class OpenTabsPaletteController: NSWindowController, NSWindowDelegate, NST
     }
 
     func refreshChromeColors() {
-        guard let window else { return }
-        refreshSurface()
+        guard let window = window as? CompactPalettePanel else { return }
+        window.refreshSurface()
         window.effectiveAppearance.performAsCurrentDrawingAppearance {
             footerDivider.layer?.backgroundColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.08).cgColor
             updateFooter()
             reloadUI()
         }
-        window.invalidateShadow()
     }
 
-    private func refreshSurface() {
-        let glassEnabled = isGlassActive
-        if #available(macOS 26.0, *), glassEnabled {
-            if glassBackground == nil {
-                let glass = NSGlassEffectView()
-                glass.identifier = .init("openTabsGlass")
-                glass.translatesAutoresizingMaskIntoConstraints = false
-                glass.style = .regular
-                glass.cornerRadius = Self.cornerRadius
-                glass.setAccessibilityElement(false)
-                surfaceView.addSubview(glass, positioned: .below, relativeTo: nil)
-                NSLayoutConstraint.activate([
-                    glass.leadingAnchor.constraint(equalTo: surfaceView.leadingAnchor),
-                    glass.trailingAnchor.constraint(equalTo: surfaceView.trailingAnchor),
-                    glass.topAnchor.constraint(equalTo: surfaceView.topAnchor),
-                    glass.bottomAnchor.constraint(equalTo: surfaceView.bottomAnchor),
-                ])
-                glassBackground = glass
-            }
-            (glassBackground as? NSGlassEffectView)?.refreshSelectionTint()
-        } else {
-            glassBackground?.removeFromSuperview()
-            glassBackground = nil
-        }
-
-        surfaceView.effectiveAppearance.performAsCurrentDrawingAppearance {
-            surfaceView.layer?.cornerCurve = .continuous
-            surfaceView.layer?.cornerRadius = Self.cornerRadius
-            surfaceView.layer?.masksToBounds = !glassEnabled
-            surfaceView.layer?.backgroundColor = glassEnabled
-                ? nil
-                : NightModeStyle.readerBackdropColor.withAlphaComponent(0.96).cgColor
-            surfaceView.layer?.borderColor = NightModeStyle.primaryTextColor.withAlphaComponent(0.14).cgColor
-            surfaceView.layer?.borderWidth = glassEnabled ? 0 : 0.5
-        }
-    }
-
-    private func buildInterface(in panel: NSPanel) {
-        surfaceView.wantsLayer = true
+    private func buildInterface() {
         surfaceView.identifier = .init("openTabsSurface")
         surfaceView.onAppearanceChange = { [weak self] in
             guard self?.window?.isVisible == true else { return }
             self?.refreshChromeColors()
         }
-        panel.contentView = surfaceView
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tab"))
         column.resizingMask = .autoresizingMask

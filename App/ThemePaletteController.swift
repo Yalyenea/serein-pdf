@@ -84,8 +84,7 @@ final class ThemePaletteController: NSWindowController, NSWindowDelegate, NSTabl
         case theme(ThemeChoice)
     }
 
-    private let field = NSSearchField()
-    private let cell = ThemedSearchFieldCell(textCell: "")
+    private let field = PaletteSearchField()
     private let scroll = NSScrollView()
     private let table = NSTableView()
     private let empty = NSTextField(labelWithString: L10n.text("No matching themes", "没有匹配的主题"))
@@ -104,23 +103,13 @@ final class ThemePaletteController: NSWindowController, NSWindowDelegate, NSTabl
         self.preview = preview
         self.completion = completion
         let panel = CompactPalettePanel(size: NSSize(width: 416, height: 356),
-            title: ShortcutCommand.switchCurrentTheme.menuTitle, styleMask: [.titled, .fullSizeContentView])
+            title: ShortcutCommand.switchCurrentTheme.menuTitle)
         super.init(window: panel)
         panel.delegate = self
-        panel.collectionBehavior = [.fullScreenAuxiliary]
         panel.isMovableByWindowBackground = false
         panel.onKeyEvent = { [weak self] event in self?.handleKey(event) ?? false }
 
-        field.cell = cell
-        field.isEditable = true
-        field.isSelectable = true
-        field.isBezeled = true
-        field.bezelStyle = .squareBezel
-        field.focusRingType = .none
-        field.drawsBackground = false
-        field.font = .systemFont(ofSize: 14)
         field.delegate = self
-        field.sendsSearchStringImmediately = true
         field.identifier = .init("themeQuery")
 
         let column = NSTableColumn(identifier: .init("theme"))
@@ -145,9 +134,7 @@ final class ThemePaletteController: NSWindowController, NSWindowDelegate, NSTabl
         scroll.documentView = table
         empty.font = .systemFont(ofSize: 13)
 
-        let content = NSView()
-        content.wantsLayer = true
-        panel.contentView = content
+        let content = panel.surface
         for view in [field, scroll, empty] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
@@ -156,7 +143,6 @@ final class ThemePaletteController: NSWindowController, NSWindowDelegate, NSTabl
             field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
             field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
             field.topAnchor.constraint(equalTo: content.topAnchor, constant: 7),
-            field.heightAnchor.constraint(equalToConstant: 32),
             scroll.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 5),
             scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 7),
             scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -7),
@@ -178,13 +164,10 @@ final class ThemePaletteController: NSWindowController, NSWindowDelegate, NSTabl
     }
 
     func refreshChromeColors() {
-        guard let window else { return }
+        guard let window = window as? CompactPalettePanel else { return }
+        window.refreshSurface()
         window.effectiveAppearance.performAsCurrentDrawingAppearance {
-            window.backgroundColor = NightModeStyle.readerBackdropColor
-            window.contentView?.layer?.backgroundColor = window.backgroundColor.cgColor
-            let label = L10n.text("Search themes", "搜索主题")
-            cell.applyTheme(to: field, placeholder: label)
-            field.setAccessibilityLabel(label)
+            field.refreshTheme(placeholder: L10n.text("Search themes", "搜索主题"))
             empty.textColor = NightModeStyle.secondaryTextColor
             let selected = table.selectedRow
             table.reloadData()
@@ -212,7 +195,7 @@ final class ThemePaletteController: NSWindowController, NSWindowDelegate, NSTabl
         let available = (parentWindow?.frame.height ?? 600) - 104
         let height = min(available, 51 + CGFloat(max(1, min(10, rows.count))) * table.rowHeight)
         window?.setContentSize(NSSize(width: 416, height: height))
-        (window as? CompactPalettePanel)?.positionNearTop(relativeTo: parentWindow, topOffset: 76)
+        (window as? CompactPalettePanel)?.position(relativeTo: parentWindow, topOffset: 76)
         window?.layoutIfNeeded()
         if let index = selectable.first(where: { choice(at: $0) == current }) ?? selectable.first {
             select(index)
@@ -272,11 +255,7 @@ final class ThemePaletteController: NSWindowController, NSWindowDelegate, NSTabl
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { choice(at: row) != nil }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let item = ThemedTableRowView()
-        item.selectionCornerRadius = 6
-        item.selectionInsets = NSSize(width: 0, height: 1)
-        if choice(at: row) != nil { item.enableHover() }
-        return item
+        ThemedTableRowView.paletteRow(hover: choice(at: row) != nil)
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {

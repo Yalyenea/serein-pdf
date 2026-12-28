@@ -187,7 +187,7 @@ extension DocumentStore {
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         guard sessions[sessionIndex].annotationSavePolicy != policy else { return }
         sessions[sessionIndex].annotationSavePolicy = policy
-        notifyChange(.annotations, sessionIDs: [sessionID])
+        notifyChange(.annotations, sessionIDs: [sessionID], annotationPages: [])
     }
 
     @discardableResult

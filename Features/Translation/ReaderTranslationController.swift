@@ -71,9 +71,6 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
         self.panel = panel
         bridge = makeHost(content, translation)
         panel.contentView = bridge?.view ?? content
-        panel.contentView?.wantsLayer = true
-        panel.contentView?.layer?.cornerRadius = 6
-        panel.contentView?.layer?.masksToBounds = true
         owner.addChildWindow(panel, ordered: .above)
         NotificationCenter.default.addObserver(
             self, selector: #selector(ownerWillClose(_:)), name: NSWindow.willCloseNotification, object: owner
@@ -123,6 +120,7 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
     func refreshThemeAppearance() {
         guard let panel else { return }
         panel.appearance = panel.parent?.effectiveAppearance ?? NSApp.effectiveAppearance
+        content.usesGlass = documentStore.appConfiguration.layout.usesGlass
         content.refreshThemeAppearance()
     }
 

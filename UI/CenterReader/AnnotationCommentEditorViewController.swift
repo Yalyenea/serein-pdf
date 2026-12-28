@@ -16,7 +16,7 @@ final class AnnotationCommentEditorViewController: NSViewController, NSTextViewD
     private let editorScrollView = NSScrollView()
     private let textView = AnnotationCommentEditorTextView()
     private let saveShortcutView = ShortcutSequenceView()
-    private let saveButton = NSButton(title: "", target: nil, action: nil)
+    private let saveButton = ReaderCardButton()
 
     private let group: DocumentHighlightGroup
 
@@ -48,7 +48,7 @@ final class AnnotationCommentEditorViewController: NSViewController, NSTextViewD
         textView.isHorizontallyResizable = false
         textView.isVerticallyResizable = true
         textView.allowsUndo = true
-        textView.font = .systemFont(ofSize: 11.5)
+        textView.font = .systemFont(ofSize: 13)
         textView.backgroundColor = .clear
         textView.drawsBackground = false
         textView.delegate = self
@@ -76,10 +76,8 @@ final class AnnotationCommentEditorViewController: NSViewController, NSTextViewD
             KeyboardShortcutSequence([KeyboardShortcut(key: "return", modifiers: [.command])])
         ])
 
-        saveButton.bezelStyle = .recessed
-        saveButton.isBordered = false
-        saveButton.controlSize = .small
-        saveButton.font = .systemFont(ofSize: 10.5, weight: .medium)
+        saveButton.font = .systemFont(ofSize: 11, weight: .medium)
+        saveButton.emphasized = true
         saveButton.target = self
         saveButton.action = #selector(handleSave(_:))
         saveButton.translatesAutoresizingMaskIntoConstraints = false
@@ -98,8 +96,9 @@ final class AnnotationCommentEditorViewController: NSViewController, NSTextViewD
             saveShortcutView.heightAnchor.constraint(equalToConstant: 22),
             saveShortcutView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -2),
 
-            saveButton.trailingAnchor.constraint(equalTo: saveShortcutView.leadingAnchor, constant: -6),
+            saveButton.trailingAnchor.constraint(equalTo: saveShortcutView.leadingAnchor, constant: -4),
             saveButton.centerYAnchor.constraint(equalTo: saveShortcutView.centerYAnchor),
+            saveButton.heightAnchor.constraint(equalToConstant: 22),
         ])
 
         view = cardView
@@ -161,8 +160,12 @@ final class AnnotationCommentEditorViewController: NSViewController, NSTextViewD
             cardView.configure(with: group)
             textView.textColor = NightModeStyle.primaryTextColor
             textView.insertionPointColor = NightModeStyle.primaryTextColor
+            textView.selectedTextAttributes = [
+                .backgroundColor: NightModeStyle.selectedChromeBackgroundColor,
+                .foregroundColor: NightModeStyle.primaryTextColor,
+            ]
             saveShortcutView.refreshChromeColors()
-            saveButton.contentTintColor = NightModeStyle.primaryTextColor
+            SettingsChrome.applyButtonContentColor(NightModeStyle.primaryTextColor, to: saveButton)
         }
     }
 }
@@ -195,8 +198,6 @@ final class AnnotationCommentPanel: NSPanel, NSWindowDelegate {
         hidesOnDeactivate = true
         collectionBehavior = .fullScreenAuxiliary
         contentViewController = editor
-        editor.view.layer?.cornerRadius = 6
-        editor.view.layer?.masksToBounds = true
         editor.onContentSizeChanged = { [weak self] _ in
             self?.positionPanel()
         }

@@ -5,6 +5,37 @@ import XCTest
 
 @MainActor
 final class ReadingFocusOverlayViewTests: XCTestCase {
+    func testFocusControlsPreserveCustomWidthWhileShowingColumnAndPageWidths() throws {
+        _ = NSApplication.shared
+        var setting = ReadingFocusSettings(widthMode: .custom, customWidthRatio: 0.64, height: 96)
+        let controls = ReadingFocusControlsViewController(settings: setting, defaultSettings: .default)
+        controls.onSettingsChanged = { setting = $0 }
+        let mode = try XCTUnwrap(controls.view.subviews.compactMap { $0 as? NSSegmentedControl }.first)
+        let sliders = controls.view.subviews.flatMap(\.subviews).compactMap { $0 as? NSSlider }
+        let width = try XCTUnwrap(sliders.first { $0.identifier?.rawValue == "readingFocusCustomWidthSlider" })
+        let height = try XCTUnwrap(sliders.first { $0.identifier?.rawValue == "readingFocusHeightSlider" })
+        for slider in [width, height] {
+            XCTAssertGreaterThan(slider.numberOfTickMarks, 2)
+            XCTAssertFalse(slider.allowsTickMarkValuesOnly)
+        }
+
+        for (index, expected) in [(1, 0.5), (0, 1.0)] {
+            mode.selectedSegment = index
+            mode.sendAction(mode.action, to: mode.target)
+            XCTAssertFalse(width.isEnabled)
+            XCTAssertEqual(width.doubleValue, expected)
+            height.doubleValue = 124
+            height.sendAction(height.action, to: height.target)
+            XCTAssertEqual(setting.height, 124)
+            XCTAssertEqual(setting.customWidthRatio, 0.64)
+        }
+
+        mode.selectedSegment = 2
+        mode.sendAction(mode.action, to: mode.target)
+        XCTAssertTrue(width.isEnabled)
+        XCTAssertEqual(width.doubleValue, 0.64)
+    }
+
     func testFocusBandTracksCursorAndClipsToReaderBounds() {
         let overlay = ReadingFocusOverlayView(
             frame: NSRect(x: 0, y: 0, width: 500, height: 300)

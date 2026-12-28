@@ -19,27 +19,29 @@ struct RightSidebarViewControllerTests {
         pdfView.document = try store.pdfDocument(for: session.id)
         controller.configure(pdfView: pdfView)
         controller.loadViewIfNeeded()
-        let thumbnails = try #require(
-            findDescendant(of: NavigationTrackingPDFThumbnailView.self, in: controller.view)
-        )
-        #expect(thumbnails.pdfView == nil)
+        let thumbnails = controller.pagesGrid
+        #expect(controller.pagesPDFView == nil)
+        #expect(!thumbnails.testingHasDocument)
 
         for mode in [RightSidebarMode.outline, .search, .annotations] {
             store.setRightSidebarMode(.pages, in: store.defaultWindowID)
-            #expect(thumbnails.pdfView === pdfView)
+            #expect(controller.pagesPDFView === pdfView)
+            #expect(thumbnails.testingHasDocument)
             store.setRightSidebarMode(mode, in: store.defaultWindowID)
-            #expect(thumbnails.pdfView == nil)
+            #expect(controller.pagesPDFView == nil)
+            #expect(!thumbnails.testingHasDocument)
         }
 
         let replacementPDFView = PDFView()
         replacementPDFView.document = pdfView.document
         controller.configure(pdfView: replacementPDFView)
-        #expect(thumbnails.pdfView == nil)
+        #expect(controller.pagesPDFView == nil)
         store.setRightSidebarMode(.pages, in: store.defaultWindowID)
-        #expect(thumbnails.pdfView === replacementPDFView)
+        #expect(controller.pagesPDFView === replacementPDFView)
 
         _ = store.newBlankTab(in: store.defaultWindowID)
-        #expect(thumbnails.pdfView == nil)
+        #expect(controller.pagesPDFView == nil)
+        #expect(!thumbnails.testingHasDocument)
     }
 
     @Test
@@ -57,50 +59,58 @@ struct RightSidebarViewControllerTests {
         pdfView.document = try store.pdfDocument(for: session.id)
         controller.configure(pdfView: pdfView)
         controller.loadViewIfNeeded()
-        let thumbnails = try #require(
-            findDescendant(of: NavigationTrackingPDFThumbnailView.self, in: controller.view)
-        )
-        #expect(thumbnails.pdfView === pdfView)
+        let thumbnails = controller.pagesGrid
+        #expect(controller.pagesPDFView === pdfView)
         let modes = try #require(findDescendant(of: SidebarModeButton.self, in: controller.view)?.superview)
         let buttons = modes.subviews.compactMap { $0 as? SidebarModeButton }
         #expect(buttons.filter { $0.state == .on }.map(\.tag) == [RightSidebarMode.pages.rawValue])
 
         store.setLeftSidebarVisible(false)
-        #expect(thumbnails.pdfView === pdfView)
+        #expect(controller.pagesPDFView === pdfView)
         store.setRightSidebarVisible(false)
-        #expect(thumbnails.pdfView == nil)
+        #expect(controller.pagesPDFView == nil)
+        #expect(!thumbnails.testingHasDocument)
 
         store.setRightSidebarVisible(true)
-        #expect(thumbnails.pdfView === pdfView)
+        #expect(controller.pagesPDFView === pdfView)
         controller.view.frame = NSRect(x: 0, y: 0, width: 210, height: 572)
         controller.view.layoutSubtreeIfNeeded()
-        #expect(thumbnails.maximumNumberOfColumns == 2)
-        #expect(thumbnails.thumbnailSize.width.rounded() == thumbnails.thumbnailSize.width)
-        #expect(thumbnails.thumbnailSize.height.rounded() == thumbnails.thumbnailSize.height)
+        #expect(thumbnails.columns == 2)
+        #expect(thumbnails.cellSize.width.rounded() == thumbnails.cellSize.width)
+        #expect(thumbnails.cellSize.height.rounded() == thumbnails.cellSize.height)
         controller.view.frame = NSRect(x: 0, y: 0, width: 320, height: 540)
         controller.view.layoutSubtreeIfNeeded()
-        #expect(thumbnails.maximumNumberOfColumns == 3)
+        #expect(thumbnails.columns == 3)
     }
 
     @Test
-    func pageThumbnailIntentForwardsThroughSidebar() throws {
+    func pagesFollowReaderNavigationAndReleaseDocumentDuringOverview() throws {
         let store = makeIsolatedDocumentStore()
-        let controller = RightSidebarViewController(
-            documentStore: store,
-            windowID: store.defaultWindowID
-        )
-        var phases: [String] = []
-        controller.onWillNavigateFromPages = { phases.append("will") }
-        controller.onDidNavigateFromPages = { phases.append("did") }
-        controller.loadViewIfNeeded()
-        let thumbnailView = try #require(
-            findDescendant(of: NavigationTrackingPDFThumbnailView.self, in: controller.view)
-        )
-
-        thumbnailView.notifyWillNavigate()
-        thumbnailView.notifyDidNavigate()
-
-        #expect(phases == ["will", "did"])
+        _ = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "pages-follow", pageCount: 42))
+        store.setRightSidebarMode(.pages, in: store.defaultWindowID)
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let window = try #require(controller.window)
+        window.setContentSize(.init(width: 1060, height: 640))
+        window.layoutIfNeeded()
+        let split = try #require(window.contentViewController as? SplitViewController)
+        let reader = split.readerViewController
+        let grid = split.rightSidebarViewController.pagesGrid
+        #expect(grid.currentPage == 0)
+        grid.onPageSelected?(33)
+        window.layoutIfNeeded()
+        #expect(grid.currentPage == 33)
+        #expect(grid.selectedPage == 33)
+        #expect(grid.scrollOrigin.y > 0)
+        #expect(reader.testingNavigationBackPositions.map(\.pageIndex) == [0])
+        controller.navigateBack()
+        window.layoutIfNeeded()
+        #expect(grid.currentPage == 0)
+        controller.setAllPagesOverviewActive(true)
+        #expect(!grid.testingHasDocument)
+        #expect(grid.testingPendingRenderIndices.isEmpty)
+        controller.setAllPagesOverviewActive(false)
+        #expect(grid.testingHasDocument)
     }
 
     @Test

@@ -1,10 +1,11 @@
 import AppKit
 
-final class AnnotationPreviewView: NSView {
+final class AnnotationPreviewView: GlassSurfaceView {
     static let contentWidth: CGFloat = 360
     static let textInset: CGFloat = 14
-    static let textWidth: CGFloat = contentWidth - 27
+    static let textWidth: CGFloat = contentWidth - 2 * textInset
 
+    var usesGlass = false
     var onPress: (() -> Void)?
     var onHoverChanged: ((Bool) -> Void)?
     private let colorBar = NSView()
@@ -19,23 +20,20 @@ final class AnnotationPreviewView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
 
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.masksToBounds = true
-
         colorBar.wantsLayer = true
+        colorBar.layer?.cornerRadius = 1.5
 
-        metadataLabel.font = .systemFont(ofSize: 10.5, weight: .medium)
+        metadataLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         metadataLabel.lineBreakMode = .byTruncatingTail
         metadataLabel.maximumNumberOfLines = 1
 
-        snippetLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
+        snippetLabel.font = .systemFont(ofSize: 12)
         snippetLabel.maximumNumberOfLines = 3
         snippetLabel.lineBreakMode = .byWordWrapping
         snippetLabel.cell?.wraps = true
         snippetLabel.cell?.usesSingleLineMode = false
 
-        commentLabel.font = .systemFont(ofSize: 11.5)
+        commentLabel.font = .systemFont(ofSize: 13)
         commentLabel.maximumNumberOfLines = 5
         commentLabel.lineBreakMode = .byWordWrapping
         commentLabel.cell?.wraps = true
@@ -112,7 +110,7 @@ final class AnnotationPreviewView: NSView {
 
     func preferredSize(maxWidth: CGFloat) -> NSSize {
         let width = min(max(maxWidth, 1), Self.contentWidth)
-        let textWidth = max(width - 27, 1)
+        let textWidth = max(width - 2 * Self.textInset, 1)
         let metadataHeight: CGFloat = 14
         let snippetHeight = measuredHeight(of: snippetLabel, width: textWidth)
         let commentHeight = editorView == nil ? measuredHeight(of: commentLabel, width: textWidth) : editorHeight
@@ -127,10 +125,8 @@ final class AnnotationPreviewView: NSView {
 
     override func layout() {
         super.layout()
-        colorBar.frame = NSRect(x: 0, y: 0, width: 3, height: bounds.height)
-
         let x = Self.textInset
-        let width = max(bounds.width - x - 13, 1)
+        let width = max(bounds.width - 2 * x, 1)
         var top = bounds.height - 10
 
         metadataLabel.frame = NSRect(x: x, y: top - 14, width: width, height: 14)
@@ -138,6 +134,8 @@ final class AnnotationPreviewView: NSView {
 
         let snippetHeight = measuredHeight(of: snippetLabel, width: width)
         snippetLabel.frame = NSRect(x: x, y: top - snippetHeight, width: width, height: snippetHeight)
+        colorBar.frame = NSRect(x: 7, y: snippetLabel.frame.minY, width: 3,
+                                height: metadataLabel.frame.maxY - snippetLabel.frame.minY)
         top -= snippetHeight + 7
 
         let commentHeight = measuredHeight(of: commentLabel, width: width)
@@ -151,13 +149,11 @@ final class AnnotationPreviewView: NSView {
     }
 
     func refreshColors() {
+        applyGlass(usesGlass, radius: 14)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             colorBar.layer?.backgroundColor = NightModeStyle.highlightColor(for: highlightColor, appearance: effectiveAppearance).cgColor
-            layer?.backgroundColor = NightModeStyle.paneBackgroundColor.cgColor
-            layer?.borderWidth = 1
-            layer?.borderColor = NightModeStyle.secondaryTextColor.withAlphaComponent(0.16).cgColor
             metadataLabel.textColor = NightModeStyle.secondaryTextColor
-            snippetLabel.textColor = NightModeStyle.primaryTextColor
+            snippetLabel.textColor = NightModeStyle.secondaryTextColor
             commentLabel.textColor = NightModeStyle.primaryTextColor
         }
     }

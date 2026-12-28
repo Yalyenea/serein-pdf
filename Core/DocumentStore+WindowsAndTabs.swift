@@ -402,7 +402,7 @@ extension DocumentStore {
         notifyChange(.tabs, windowIDs: [windowID], persistState: false)
     }
 
-    func selectSessionRange(through sessionID: UUID, in windowID: UUID) {
+    func selectSessionRange(through sessionID: UUID, in windowID: UUID, extending: Bool = false) {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }),
               let targetIndex = windowWorkspaces[index].sessionIDs.firstIndex(of: sessionID) else { return }
         let workspace = windowWorkspaces[index]
@@ -416,7 +416,8 @@ extension DocumentStore {
               let anchorIndex = workspace.sessionIDs.firstIndex(of: anchorID) else { return }
         let bounds = min(anchorIndex, targetIndex)...max(anchorIndex, targetIndex)
         selectionAnchorIDsByWindow[workspace.id] = anchorID
-        windowWorkspaces[index].selectedSessionIDs = Set(workspace.sessionIDs[bounds])
+        let range = Set(workspace.sessionIDs[bounds])
+        windowWorkspaces[index].selectedSessionIDs = extending ? workspace.selectedSessionIDs.union(range) : range
         notifyChange(.tabs, windowIDs: [windowID], persistState: false)
     }
 
@@ -429,10 +430,10 @@ extension DocumentStore {
     }
 
     func canStartContinuousReadingFromSelection(in windowID: UUID) -> Bool {
-        continuousReadingSelection(in: windowID).count > 1
+        selectedPDFSessionIDs(in: windowID).count > 1
     }
 
-    func continuousReadingSelection(in windowID: UUID) -> [UUID] {
+    func selectedPDFSessionIDs(in windowID: UUID) -> [UUID] {
         selectedSessionIDsInWindowOrder(in: windowID).filter { session(for: $0)?.isBlank == false }
     }
 
@@ -440,7 +441,7 @@ extension DocumentStore {
     func startContinuousReadingFromSelectedSessions(in windowID: UUID) -> Bool {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return false }
         let workspace = windowWorkspaces[index]
-        let orderedSelection = continuousReadingSelection(in: windowID)
+        let orderedSelection = selectedPDFSessionIDs(in: windowID)
         guard orderedSelection.count > 1 else { return false }
         windowWorkspaces[index].continuousReadingState = ContinuousReadingState(orderedSessionIDs: orderedSelection)
         windowWorkspaces[index].selectedSessionIDs = Set(orderedSelection)

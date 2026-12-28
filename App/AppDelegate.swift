@@ -80,6 +80,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         applyApplicationAppearance()
         documentStore = DocumentStore(appConfiguration: appConfiguration)
+        documentStore.onPDFToolbarChange = { [weak self] options in
+            guard let self, options != self.appConfiguration.layout.pdfToolbar else { return }
+            var config = self.appConfiguration
+            config.layout.pdfToolbar = options
+            self.applyUpdatedConfiguration(config)
+        }
         documentStore.noteRecentDocumentURL = { url in
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
         }
@@ -286,7 +292,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard (currentWindowController() ?? mainWindowControllers.values.first)?.prepareForApplicationTermination() != false else {
+        guard mainWindowControllers.values.allSatisfy({ $0.finishPDFText() }),
+              (currentWindowController() ?? mainWindowControllers.values.first)?.prepareForApplicationTermination() != false else {
             return .terminateCancel
         }
         do {
@@ -402,6 +409,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func observeMenuStateChanges() {
         NotificationCenter.default.addObserver(
+            self, selector: #selector(handlePDFTextEditingChange(_:)),
+            name: .pdfTextEditingDidChange, object: documentStore
+        )
+        NotificationCenter.default.addObserver(
             self, selector: #selector(handleDocumentStoreDidChange),
             name: .documentStoreDidChange, object: documentStore
         )
@@ -409,6 +420,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             self, selector: #selector(handleWindowDidBecomeKey),
             name: NSWindow.didBecomeKeyNotification, object: nil
         )
+    }
+
+    @objc private func handlePDFTextEditingChange(_ notification: Notification) {
+        refreshManagedMenuState()
     }
 
     @objc
@@ -449,6 +464,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .openLibrarySettings: { [weak self] in self?.openLibrarySettings(nil) },
             .openShortcutSettings: { [weak self] in self?.openShortcutSettings(nil) },
             .saveAnnotations: { [weak self] in self?.saveAnnotations(nil) },
+            .mergePDFs: { [weak self] in self?.mergePDFs(nil) },
+            .organizePages: { [weak self] in self?.organizePages(nil) },
+            .editPDF: { [weak self] in self?.editPDF(nil) },
+            .exportFixedCopy: { [weak self] in self?.exportFixedCopy(nil) },
+            .exportEditableCopy: { [weak self] in self?.exportEditableCopy(nil) },
             .shareDocument: { [weak self] in self?.shareDocument(nil) },
             .printDocument: { [weak self] in self?.printDocument(nil) },
             .exportCleanCopy: { [weak self] in self?.exportCleanCopy(nil) },
@@ -494,7 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .findAllOpen: { [weak self] in self?.findInAllOpenDocuments(nil) },
             .findNextMatch: { [weak self] in self?.findNextMatchAction(nil) },
             .findPreviousMatch: { [weak self] in self?.findPreviousMatchAction(nil) },
-            .gotoPage: { [weak self] in self?.showGotoPageDialog(nil) },
+            .gotoPage: { [weak self] in self?.beginPageJump(nil) },
             .showRecentFilesPalette: { [weak self] in self?.showRecentFilesPalette(nil) },
             .translateSelection: { [weak self] in self?.translateSelection(nil) },
             .quickOutline: { [weak self] in self?.showQuickOutline(nil) },
@@ -525,6 +545,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         ]
         for command in ShortcutCommand.allCases where command.annotationMarkupType != nil {
             map[command] = { [weak self] in self?.applyAnnotationCommand(command) }
+        }
+        for command in ShortcutCommand.allCases where command.pdfTool != nil {
+            map[command] = { [weak self] in self?.mainWindowController?.editPDF(with: command.pdfTool) }
         }
         cachedShortcutHandlerMap = map
         return map
@@ -819,6 +842,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         _ = mainWindowController?.exitTransientReaderState()
     }
 
+    @objc func organizePages(_ sender: Any?) {
+        mainWindowController?.organizePages()
+    }
+
+    @objc func editPDF(_ sender: NSMenuItem?) {
+        mainWindowController?.editPDF(with: (sender?.representedObject as? ShortcutCommand)?.pdfTool)
+    }
+
     @objc
     func toggleAllPagesOverview(_ sender: Any?) {
         _ = mainWindowController?.toggleAllPagesOverview()
@@ -964,6 +995,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 }
                 self.saveTheme(choice, wasDark: isDark)
             })
+        (picker.window as? CompactPalettePanel)?.usesGlass = appConfiguration.layout.usesGlass
         themePaletteController = picker
         picker.show(relativeTo: parent)
     }
@@ -1055,39 +1087,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc
-    func showGotoPageDialog(_ sender: Any?) {
-        guard let mainWindowController,
-              documentStore.activeSession(in: mainWindowController.windowID) != nil else { return }
-
-        let pageCount = mainWindowController.currentPageCount
-        guard pageCount > 0 else { return }
-
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
-        field.placeholderString = "1–\(pageCount)"
-
-        let alert = NSAlert()
-        alert.messageText = L10n.text("Go to Page", "跳转页面")
-        alert.informativeText = L10n.text("Enter a page number between 1 and \(pageCount).", "请输入 1 至 \(pageCount) 之间的页码。")
-        alert.accessoryView = field
-        alert.addButton(withTitle: L10n.text("Go", "前往"))
-        alert.addButton(withTitle: L10n.text("Cancel", "取消"))
-        alert.window.initialFirstResponder = field
-        field.target = alert.buttons.first
-        field.action = #selector(NSButton.performClick(_:))
-        field.selectText(nil)
-
-        guard alert.runModal() == .alertFirstButtonReturn,
-              let pageNumber = Int(field.stringValue.trimmingCharacters(in: .whitespaces)) else { return }
-
-        let index = pageNumber - 1
-        guard mainWindowController.goToPage(index) else {
-            let warn = NSAlert()
-            warn.alertStyle = .warning
-            warn.messageText = L10n.text("Page Out of Range", "页码超出范围")
-            warn.informativeText = L10n.text("Enter a page number between 1 and \(pageCount).", "请输入 1 至 \(pageCount) 之间的页码。")
-            warn.runModal()
-            return
-        }
+    func beginPageJump(_ sender: Any?) {
+        mainWindowController?.beginPageJump()
     }
 
     @objc
@@ -1295,9 +1296,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if appearanceModeChanged {
                 temporaryAppearanceMode = nil
             }
+            documentStore.updateAppConfiguration(newConfiguration)
             applyApplicationAppearance()
             refreshMenuShortcuts()
-            documentStore.updateAppConfiguration(newConfiguration)
             settingsWindowController?.sync(configuration: newConfiguration)
             if libraryFoldersChanged {
                 libraryPaletteController?.invalidateCatalogCache(
@@ -1307,9 +1308,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return true
         } catch {
             appConfiguration = previousConfiguration
+            documentStore.updateAppConfiguration(previousConfiguration)
             applyApplicationAppearance()
             refreshMenuShortcuts()
-            documentStore.updateAppConfiguration(previousConfiguration)
             settingsWindowController?.sync(configuration: previousConfiguration)
             presentConfigurationSaveError(error)
             return false
@@ -1343,12 +1344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = effectiveMode.appAppearance
         settingsWindowController?.refreshChromeColors()
-        themePaletteController?.refreshChromeColors()
-        commandPaletteController?.refreshChromeColors()
-        recentFilesPaletteController?.refreshChromeColors()
-        libraryPaletteController?.refreshChromeColors()
-        openTabsPaletteController?.usesGlass = appConfiguration.layout.usesGlass
-        openTabsPaletteController?.refreshChromeColors()
+        refreshPalettes()
     }
 
     func refreshThemeChromeIfFollowingSystem() {
@@ -1357,6 +1353,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = nil
         settingsWindowController?.refreshChromeColors()
+        refreshPalettes()
+    }
+
+    private func refreshPalettes() {
+        let palettes: [NSWindowController?] = [
+            themePaletteController, commandPaletteController, recentFilesPaletteController, libraryPaletteController,
+        ]
+        for controller in palettes {
+            (controller?.window as? CompactPalettePanel)?.usesGlass = appConfiguration.layout.usesGlass
+        }
+        themePaletteController?.refreshChromeColors()
         commandPaletteController?.refreshChromeColors()
         recentFilesPaletteController?.refreshChromeColors()
         libraryPaletteController?.refreshChromeColors()

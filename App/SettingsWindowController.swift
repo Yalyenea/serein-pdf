@@ -173,30 +173,22 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let displayModePopUp = SettingsPopUpButton()
     private let readingFocusWidthPopUp = SettingsPopUpButton()
     private var readingFocusCustomWidthRow: NSView?
-    private let readingFocusCustomWidthSlider = NSSlider(
-        value: Double(ReadingFocusSettings.default.customWidthRatio),
-        minValue: Double(ReadingFocusSettings.minimumCustomWidthRatio),
-        maxValue: Double(ReadingFocusSettings.maximumCustomWidthRatio),
-        target: nil,
-        action: nil
-    )
+    private let readingFocusCustomWidthSlider = ReaderSlider.readingFocusWidth()
     private let readingFocusCustomWidthValueLabel = NSTextField(labelWithString: "72%")
-    private let readingFocusHeightSlider = NSSlider(
-        value: Double(ReadingFocusSettings.default.height),
-        minValue: Double(ReadingFocusSettings.minimumHeight),
-        maxValue: Double(ReadingFocusSettings.maximumHeight),
-        target: nil,
-        action: nil
-    )
+    private let readingFocusHeightSlider = ReaderSlider.readingFocusHeight()
     private let readingFocusHeightValueLabel = NSTextField(labelWithString: "96 pt")
     private let fitWidthSwitch = SettingsSwitch(frame: .zero)
     private let showPageCounterSwitch = SettingsSwitch(frame: .zero)
     private let autoLockAfterFitTextWidthSwitch = SettingsSwitch(frame: .zero)
     private let autoSavePopUp = SettingsPopUpButton()
-    private let scrollSpeedSlider = NSSlider(value: 1, minValue: 0.5, maxValue: 3, target: nil, action: nil)
+    private let scrollSpeedSlider = ReaderSlider(
+        "scrollSpeedSlider", value: AppConfiguration.default.reader.scrollSpeed, range: 0.5...3, tickInterval: 0.5
+    )
     private let scrollSpeedValueLabel = NSTextField(labelWithString: "1.0×")
     private let seamlessPagesSwitch = SettingsSwitch(frame: .zero)
     private let paneStylePopUp = SettingsPopUpButton()
+    private let toolbarVisibility = SettingsPopUpButton()
+    private let toolbarPosition = SettingsPopUpButton()
     private let glassSwitch = SettingsSwitch(frame: .zero)
     private let leftSidebarWidthField = SettingsChrome.NumberField(frame: .zero)
     private let leftSidebarWidthStepper = NSStepper()
@@ -205,12 +197,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let rightSidebarWidthStepper = NSStepper()
     private let rightSidebarWidthError = NSTextField(labelWithString: "")
     private weak var editedSidebarWidthField: NSTextField?
-    private let floatingOutlineHeightSlider = NSSlider(
-        value: Double(AppConfiguration.default.layout.floatingOutlineHeight),
-        minValue: Double(AppConfiguration.Layout.minimumFloatingOutlineHeight),
-        maxValue: Double(AppConfiguration.Layout.maximumFloatingOutlineHeight),
-        target: nil,
-        action: nil
+    private let floatingOutlineHeightSlider = ReaderSlider(
+        "floatingOutlineHeightSlider", value: AppConfiguration.default.layout.floatingOutlineHeight,
+        range: AppConfiguration.Layout.minimumFloatingOutlineHeight...AppConfiguration.Layout.maximumFloatingOutlineHeight,
+        tickInterval: 90
     )
     private let floatingOutlineHeightValueLabel = NSTextField(labelWithString: "360 pt")
     private let autoCheckUpdatesSwitch = SettingsSwitch(frame: .zero)
@@ -260,6 +250,14 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             paneStylePopUp.lastItem?.representedObject = style.rawValue
         }
 
+        for option in PDFToolbarOptions.Visibility.allCases {
+            toolbarVisibility.addItem(withTitle: option.title)
+            toolbarVisibility.lastItem?.representedObject = option.rawValue
+        }
+        for edge in PDFToolbarOptions.Edge.allCases {
+            toolbarPosition.addItem(withTitle: edge.title)
+            toolbarPosition.lastItem?.representedObject = edge.rawValue
+        }
         for position in NavigatorPosition.allCases {
             navigatorPosition.addItem(withTitle: position == .left ? L10n.text("Left", "左侧") : L10n.text("Right", "右侧"))
             navigatorPosition.lastItem?.representedObject = position.rawValue
@@ -322,6 +320,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         applyReadingFocusControls(configuration.reader.readingFocus)
         selectItem(in: autoSavePopUp, matching: configuration.annotations.autoSavePolicy.rawValue)
         selectItem(in: paneStylePopUp, matching: configuration.layout.paneStyle.rawValue)
+        selectItem(in: toolbarVisibility, matching: configuration.layout.pdfToolbar.visibility.rawValue)
+        selectItem(in: toolbarPosition, matching: configuration.layout.pdfToolbar.edge.rawValue)
         glassSwitch.state = configuration.layout.glassEnabled ? .on : .off
         workspace.updateLayout(configuration.layout)
         preview.paneStyle = configuration.layout.paneStyle
@@ -388,6 +388,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
               let darkTheme = DarkTheme(rawValue: darkThemeRawValue),
               let styleValue = paneStylePopUp.selectedItem?.representedObject as? String,
               let paneStyle = AppConfiguration.PaneStyle(rawValue: styleValue),
+              let visibilityID = toolbarVisibility.selectedItem?.representedObject as? String,
+              let visibility = PDFToolbarOptions.Visibility(rawValue: visibilityID),
+              let edgeID = toolbarPosition.selectedItem?.representedObject as? String,
+              let edge = PDFToolbarOptions.Edge(rawValue: edgeID),
               let displayModeRawValue = displayModePopUp.selectedItem?.representedObject as? String,
               let displayMode = ReaderDisplayMode(rawValue: displayModeRawValue),
               let focusWidthRawValue = readingFocusWidthPopUp.selectedItem?.representedObject as? String,
@@ -416,6 +420,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         )
         updatedConfiguration.annotations.autoSavePolicy = autoSavePolicy
         updatedConfiguration.layout.paneStyle = paneStyle
+        updatedConfiguration.layout.pdfToolbar = PDFToolbarOptions(visibility: visibility, edge: edge)
         updatedConfiguration.layout.glassEnabled = glassSwitch.state == .on
         updatedConfiguration.layout.floatingOutlineHeight = normalizedFloatingOutlineHeight(
             from: floatingOutlineHeightSlider
@@ -487,6 +492,12 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         paneStylePopUp.identifier = .init("paneStylePopUp")
         paneStylePopUp.target = self
         paneStylePopUp.action = #selector(handleGeneralControlChanged(_:))
+        toolbarVisibility.identifier = .init("toolbarVisibility")
+        toolbarPosition.identifier = .init("toolbarPosition")
+        for selector in [toolbarVisibility, toolbarPosition] {
+            selector.target = self
+            selector.action = #selector(handleGeneralControlChanged(_:))
+        }
 
         displayModePopUp.translatesAutoresizingMaskIntoConstraints = false
         displayModePopUp.identifier = NSUserInterfaceItemIdentifier("defaultDisplayModePopUp")
@@ -499,14 +510,11 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         readingFocusWidthPopUp.target = self
         readingFocusWidthPopUp.action = #selector(handleReadingFocusControlChanged(_:))
 
-        configureReadingFocusSlider(
-            readingFocusCustomWidthSlider,
-            identifier: "readingFocusCustomWidthSlider"
-        )
-        configureReadingFocusSlider(
-            readingFocusHeightSlider,
-            identifier: "readingFocusHeightSlider"
-        )
+        for slider in [readingFocusCustomWidthSlider, readingFocusHeightSlider] {
+            slider.translatesAutoresizingMaskIntoConstraints = false
+            slider.target = self
+            slider.action = #selector(handleReadingFocusControlChanged(_:))
+        }
         readingFocusCustomWidthValueLabel.identifier = NSUserInterfaceItemIdentifier(
             "readingFocusCustomWidthValueLabel"
         )
@@ -521,8 +529,6 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         }
 
         scrollSpeedSlider.translatesAutoresizingMaskIntoConstraints = false
-        scrollSpeedSlider.identifier = NSUserInterfaceItemIdentifier("scrollSpeedSlider")
-        scrollSpeedSlider.isContinuous = true
         scrollSpeedSlider.target = self
         scrollSpeedSlider.action = #selector(handleGeneralControlChanged(_:))
         scrollSpeedSlider.toolTip = L10n.text("Base scrolling speed in continuous page layouts. Default: 1.0×.", "连续页面布局中的滚动速度，默认为 1.0×。")
@@ -556,8 +562,6 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         )
 
         floatingOutlineHeightSlider.translatesAutoresizingMaskIntoConstraints = false
-        floatingOutlineHeightSlider.identifier = NSUserInterfaceItemIdentifier("floatingOutlineHeightSlider")
-        floatingOutlineHeightSlider.isContinuous = true
         floatingOutlineHeightSlider.target = self
         floatingOutlineHeightSlider.action = #selector(handleFloatingOutlineHeightSliderChanged(_:))
 
@@ -619,6 +623,12 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         if #available(macOS 26.0, *) {
             panelRows.append(formSwitch(L10n.text("Liquid Glass", "玻璃效果"), glassSwitch, identifier: "glassSwitch"))
         }
+        toolbarVisibility.setAccessibilityLabel(L10n.text("PDF toolbar visibility", "PDF 工具栏显示方式"))
+        toolbarPosition.setAccessibilityLabel(L10n.text("PDF toolbar position", "PDF 工具栏停靠位置"))
+        let toolbarOptions = NSStackView(views: [toolbarVisibility, toolbarPosition])
+        toolbarOptions.spacing = 2
+        toolbarPosition.setContentHuggingPriority(.required, for: .horizontal)
+        panelRows.append(SettingsForm.row(L10n.text("PDF toolbar", "PDF 工具栏"), toolbarOptions))
         panelRows.append(sidebarWidthRow(L10n.text("Document sidebar width", "文档栏宽度"),
                                          leftSidebarWidthField, leftSidebarWidthStepper))
         panelRows.append(sidebarWidthRow(L10n.text("Navigator width", "导航栏宽度"),
@@ -813,14 +823,6 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         ])
 
         return SettingsForm.row(title, trailingControl, detail: error)
-    }
-
-    private func configureReadingFocusSlider(_ slider: NSSlider, identifier: String) {
-        slider.translatesAutoresizingMaskIntoConstraints = false
-        slider.identifier = NSUserInterfaceItemIdentifier(identifier)
-        slider.isContinuous = true
-        slider.target = self
-        slider.action = #selector(handleReadingFocusControlChanged(_:))
     }
 
     private func sliderControl(

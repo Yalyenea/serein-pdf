@@ -124,14 +124,14 @@ final class NavigatorLayoutTests: XCTestCase {
         _ = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "scrolled-pages", pageCount: 45))
         store.setRightSidebarMode(.pages, in: id)
         window.layoutIfNeeded()
-        let thumbnails = try XCTUnwrap(findDescendant(of: PDFThumbnailView.self, in: split.rightSidebarViewController.view))
+        let thumbnails = split.rightSidebarViewController.pagesGrid
         let scroll = try XCTUnwrap(findDescendant(of: NSScrollView.self, in: thumbnails))
         scroll.contentView.scroll(to: NSPoint(x: 0, y: 480))
         scroll.reflectScrolledClipView(scroll.contentView)
         XCTAssertEqual(scroll.contentView.bounds.minY, 480, accuracy: 1)
         controller.showFindBar()
         store.updateSearch(query: "word", scope: .currentDocument, in: id)
-        XCTAssertNil(thumbnails.pdfView)
+        XCTAssertFalse(thumbnails.testingHasDocument)
         controller.hideFindBar()
         window.layoutIfNeeded()
         XCTAssertEqual(store.rightSidebarMode(in: id), .pages)
@@ -191,5 +191,27 @@ final class NavigatorLayoutTests: XCTestCase {
             XCTAssertNil(split.documentPreview.superview)
             XCTAssertTrue(split.verticalTabsViewController.view.isDescendant(of: split.splitView))
         }
+    }
+
+    func testImmersiveTabPreviewRevealsItsMaterialOnlyWhileBorrowingTheList() throws {
+        let controller = try makeWindow()
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        let list = try XCTUnwrap(split.verticalTabsViewController.view as? SidebarMaterialView)
+        var config = controller.documentStore.appConfiguration
+        config.layout.glassEnabled = true
+        controller.documentStore.updateAppConfiguration(config)
+        controller.toggleImmersiveMode()
+        window.layoutIfNeeded()
+        XCTAssertTrue(controller.isImmersiveModeEnabled)
+        XCTAssertGreaterThan(list.tintAlpha, 0)
+        split.documentPreview.present(in: split)
+        XCTAssertEqual(list.tintAlpha, 0)
+        if #available(macOS 26, *) {
+            XCTAssertTrue(split.documentPreview.subviews.contains { $0 is NSGlassEffectView })
+        }
+        split.documentPreview.dismiss()
+        XCTAssertGreaterThan(list.tintAlpha, 0)
     }
 }

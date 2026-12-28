@@ -35,6 +35,21 @@ struct AnnotationAutoSaveResult: Sendable {
     let errorDescription: String?
 }
 
+struct DocumentEditState {
+    var hasAnnotationChanges = false
+    var dirtySince: Date?
+    var pageRevision: UUID?
+    private(set) var savedPageRevision: UUID?
+    var hasPageChanges: Bool { pageRevision != savedPageRevision }
+    var isDirty: Bool { hasAnnotationChanges || hasPageChanges }
+
+    mutating func markSaved() {
+        savedPageRevision = pageRevision
+        hasAnnotationChanges = false
+        dirtySince = nil
+    }
+}
+
 struct DocumentSession {
     private static let blankURLScheme = "serein-blank"
 
@@ -60,12 +75,16 @@ struct DocumentSession {
     var outlineTree: [OutlineNode]
     var isOutlineLoaded: Bool
     var firstPagePosition: ReadingPosition?
-    var isDirty: Bool
-    var dirtySince: Date?
+    var edits: DocumentEditState
+    var isDirty: Bool { edits.isDirty }
+    var dirtySince: Date? { edits.dirtySince }
+    var hasPageChanges: Bool { edits.hasPageChanges }
     var annotationSavePolicy: AnnotationSavePolicy
     var annotationGeneration: UInt64 = 0
-    var undoStack: [HighlightUndoOperation] = []
-    var redoStack: [HighlightUndoOperation] = []
+    // Stays set for the lifetime of the PDFKit instance, including after autosave.
+    var needsFullTextWrite = false
+    var undoStack: [DocumentEdit] = []
+    var redoStack: [DocumentEdit] = []
     var searchCache: DocumentSearchCache = DocumentSearchCache()
     var annotationCache: DocumentHighlightCache = DocumentHighlightCache()
     var isAnnotationCacheLoaded: Bool
@@ -119,8 +138,7 @@ struct DocumentSession {
         } else {
             firstPagePosition = nil
         }
-        self.isDirty = isDirty
-        self.dirtySince = dirtySince
+        self.edits = DocumentEditState(hasAnnotationChanges: isDirty, dirtySince: dirtySince)
         self.annotationSavePolicy = annotationSavePolicy
         self.annotationCache = annotationCache
         self.isAnnotationCacheLoaded = isAnnotationCacheLoaded

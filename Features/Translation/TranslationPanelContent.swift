@@ -1,8 +1,9 @@
 import AppKit
 
 @MainActor
-final class TranslationPanelContent: NSView {
+final class TranslationPanelContent: GlassSurfaceView {
     static let width: CGFloat = 380
+    var usesGlass = false
     let kindLabel = NSTextField(labelWithString: L10n.text("Translate", "翻译"))
     let wordLabel = NSTextField(wrappingLabelWithString: "")
     let sourceLabel = NSTextField(wrappingLabelWithString: "")
@@ -11,14 +12,14 @@ final class TranslationPanelContent: NSView {
     let sourceText = NSTextView()
     let output = NSTextView()
     let dictionaryText = NSTextView()
-    let reverseButton = NSButton()
-    let closeButton = NSButton()
-    let sourceSpeechButton = NSButton()
-    let targetSpeechButton = NSButton()
-    let copyButton = NSButton()
-    let addButton = NSButton()
-    let retryButton = NSButton()
-    let dictionaryButton = NSButton()
+    let reverseButton = ReaderCardButton()
+    let closeButton = ReaderCardButton()
+    let sourceSpeechButton = ReaderCardButton()
+    let targetSpeechButton = ReaderCardButton()
+    let copyButton = ReaderCardButton()
+    let addButton = ReaderCardButton()
+    let retryButton = ReaderCardButton()
+    let dictionaryButton = ReaderCardButton()
     private(set) var sourceSpeechLanguageIdentifier = "en-US"
 
     private let kindIcon = NSImageView()
@@ -31,7 +32,6 @@ final class TranslationPanelContent: NSView {
     private let outputScroll = NSScrollView()
     private let outputHost = NSView()
     private let dictionaryScroll = NSScrollView()
-    private let footerDivider = NSView()
     private let translationDivider = NSView()
     private var sourceHeight: NSLayoutConstraint!
     private var outputHeight: NSLayoutConstraint!
@@ -49,19 +49,15 @@ final class TranslationPanelContent: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func configure() {
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        for label in [kindLabel, sourceLabel, targetLabel, statusLabel] {
-            label.font = .systemFont(ofSize: 11)
-        }
+        kindLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        statusLabel.font = .systemFont(ofSize: 11)
+        targetLabel.font = .systemFont(ofSize: 11, weight: .medium)
         wordLabel.font = NSFont(name: "Georgia", size: 28)
         wordLabel.maximumNumberOfLines = 2
         wordLabel.isSelectable = true
         sourceLabel.isSelectable = true
         sourceLabel.maximumNumberOfLines = 2
-        accentLabel.font = .systemFont(ofSize: 13)
+        accentLabel.font = .systemFont(ofSize: 11, weight: .medium)
         statusLabel.maximumNumberOfLines = 3
         kindIcon.image = NSImage(systemSymbolName: "book", accessibilityDescription: nil)
         kindIcon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
@@ -80,12 +76,13 @@ final class TranslationPanelContent: NSView {
         dictionaryButton.imagePosition = .imageTrailing
         dictionaryButton.font = .systemFont(ofSize: 11)
         dictionaryButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
-        reverseButton.font = .systemFont(ofSize: 11)
+        reverseButton.font = .systemFont(ofSize: 11, weight: .medium)
+        addButton.emphasized = true
         retryButton.isHidden = true
         statusLabel.isHidden = true
 
-        sourceHeight = configureText(sourceText, scroll: sourceScroll, label: L10n.text("Original", "原文"), fontSize: 14, lineHeight: 24.5)
-        let scrollHeight = configureText(output, scroll: outputScroll, label: L10n.text("Translation", "译文"), fontSize: 16, lineHeight: 28)
+        sourceHeight = configureText(sourceText, scroll: sourceScroll, label: L10n.text("Original", "原文"), fontSize: 13, lineHeight: 20)
+        let scrollHeight = configureText(output, scroll: outputScroll, label: L10n.text("Translation", "译文"), fontSize: 15, lineHeight: 23)
         scrollHeight.isActive = false
         outputHeight = outputHost.heightAnchor.constraint(equalToConstant: 28)
         outputHeight.isActive = true
@@ -94,8 +91,7 @@ final class TranslationPanelContent: NSView {
         dictionaryScroll.hasVerticalScroller = false
         dictionaryText.textContainer?.maximumNumberOfLines = 2
         dictionaryText.textContainer?.lineBreakMode = .byTruncatingTail
-        let top = row([kindIcon, kindLabel, spacer(), reverseButton, closeButton], spacing: 6)
-        top.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        let top = row([kindIcon, kindLabel, spacer(), reverseButton, closeButton], spacing: 5)
         configureRow(sourceHeader, views: [sourceLabel, spacer(), sourceSpeechButton], spacing: 8)
         configureRow(targetHeader, views: [targetLabel, spacer(), targetSpeechButton], spacing: 8)
         sourceLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -107,15 +103,12 @@ final class TranslationPanelContent: NSView {
             view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
         wordLabel.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-        for divider in [footerDivider, translationDivider] {
-            divider.wantsLayer = true
-            divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
-        }
+        translationDivider.wantsLayer = true
+        translationDivider.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
         let footer = row([copyButton, spacer(), retryButton, addButton], spacing: 8)
-        footer.heightAnchor.constraint(equalToConstant: 27).isActive = true
-        configureColumn(stack, views: [inset(top, horizontal: 14, top: 10),
-                                       inset(body, horizontal: 16, top: 8, bottom: 13), footerDivider,
-                                       inset(footer, horizontal: 10, top: 7, bottom: 7),
+        configureColumn(stack, views: [inset(top, horizontal: 10, top: 5, bottom: 5),
+                                       inset(body, horizontal: 16, top: 7, bottom: 10),
+                                       inset(footer, horizontal: 7, top: 5, bottom: 6),
                                        inset(statusLabel, horizontal: 16, bottom: 8)])
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -132,17 +125,8 @@ final class TranslationPanelContent: NSView {
         button.title = title
         button.image = symbol.isEmpty ? nil : NSImage(systemSymbolName: symbol, accessibilityDescription: help)
         button.imagePosition = symbol.isEmpty ? .noImage : (title.isEmpty ? .imageOnly : .imageLeading)
-        button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
-        button.isBordered = false
-        button.bezelStyle = .recessed
-        button.controlSize = .small
-        button.font = .systemFont(ofSize: 12)
         button.toolTip = help
         button.setAccessibilityLabel(help)
-        if title.isEmpty, !symbol.isEmpty {
-            button.widthAnchor.constraint(equalToConstant: 24).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 24).isActive = true
-        }
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
     }
@@ -232,6 +216,7 @@ final class TranslationPanelContent: NSView {
         isWord = word != nil
         outputScroll.documentView = nil
         output.isVerticallyResizable = !isWord
+        output.autoresizingMask = isWord ? [] : [.width]
         if isWord {
             outputScroll.removeFromSuperview()
             outputHost.addSubview(output)
@@ -253,7 +238,7 @@ final class TranslationPanelContent: NSView {
         accentLabel.stringValue = ""
         accentLabel.isHidden = true
         sourceLabel.stringValue = chinese ? L10n.text("Chinese", "中文") : L10n.text("English", "英文")
-        sourceLabel.font = isWord ? NSFont(name: "Georgia", size: 15) : .systemFont(ofSize: 11)
+        sourceLabel.font = isWord ? NSFont(name: "Georgia", size: 15) : targetLabel.font
         sourceLabel.setAccessibilityLabel(isWord ? L10n.text("Pronunciation", "音标") : L10n.text("Source language", "原文语言"))
         sourceSpeechLanguageIdentifier = chinese ? "zh-CN" : "en-US"
         let sourceViews: [NSView] = isWord
@@ -276,13 +261,13 @@ final class TranslationPanelContent: NSView {
         copyButton.setAccessibilityLabel(copyButton.title)
         copyButton.toolTip = copyButton.title
         output.setAccessibilityLabel(isWord ? L10n.text("Chinese definition", "中文释义") : L10n.text("Translation", "译文"))
-        body.setCustomSpacing(7, after: wordLabel)
-        body.setCustomSpacing(3, after: sourceHeader)
-        body.setCustomSpacing(13, after: sourceScroll)
-        body.setCustomSpacing(9, after: translationDivider)
-        body.setCustomSpacing(3, after: targetHeader)
+        body.setCustomSpacing(3, after: wordLabel)
+        body.setCustomSpacing(isWord ? 6 : 1, after: sourceHeader)
+        body.setCustomSpacing(9, after: sourceScroll)
+        body.setCustomSpacing(5, after: translationDivider)
+        body.setCustomSpacing(1, after: targetHeader)
         body.setCustomSpacing(isWord ? 8 : 0, after: outputHost)
-        body.setCustomSpacing(13, after: dictionaryScroll)
+        body.setCustomSpacing(7, after: dictionaryScroll)
         setSpeaking(nil)
         refreshThemeAppearance()
     }
@@ -304,6 +289,7 @@ final class TranslationPanelContent: NSView {
         dictionaryText.toolTip = dictionary?.definition
         dictionaryText.scrollToBeginningOfDocument(nil)
         setSpeaking(nil)
+        refreshThemeAppearance()
     }
 
     func display(_ translation: SelectionTranslation) {
@@ -340,15 +326,14 @@ final class TranslationPanelContent: NSView {
     private func renderOutput() {
         let prefix = isWord && hasResult ? wordClass.map { $0 + "\t" } ?? "" : ""
         output.string = prefix + resultText
-        styleOutput()
     }
 
     private func styleOutput() {
         guard let storage = output.textStorage else { return }
         let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = isWord ? 22 : 28
-        paragraph.maximumLineHeight = isWord ? 22 : 28
-        let font = NSFont.systemFont(ofSize: 16)
+        paragraph.minimumLineHeight = isWord ? 22 : 23
+        paragraph.maximumLineHeight = paragraph.minimumLineHeight
+        let font = NSFont.systemFont(ofSize: isWord ? 16 : 15)
         let wordClassFont = NSFont(name: "Georgia-Italic", size: 13)!
         let prefix = isWord && hasResult ? wordClass.map { $0 + "\t" } ?? "" : ""
         if !prefix.isEmpty {
@@ -407,25 +392,21 @@ final class TranslationPanelContent: NSView {
     }
 
     func refreshThemeAppearance() {
+        applyGlass(usesGlass, radius: 14)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let primary = NightModeStyle.primaryTextColor
             let secondary = NightModeStyle.secondaryTextColor
-            let background = NightModeStyle.paneBackgroundColor
-            let accent = annotationAccent(on: background, text: primary)
-            layer?.backgroundColor = background.cgColor
-            layer?.borderColor = secondary.withAlphaComponent(0.16).cgColor
-            for divider in [footerDivider, translationDivider] {
-                divider.layer?.backgroundColor = secondary.withAlphaComponent(0.16).cgColor
-            }
+            let accent = annotationAccent(on: NightModeStyle.readerBackdropColor, text: primary)
+            translationDivider.layer?.backgroundColor = primary.withAlphaComponent(0.15).cgColor
             wordLabel.textColor = primary
-            kindIcon.contentTintColor = secondary
-            for label in [kindLabel, sourceLabel, accentLabel, targetLabel, statusLabel] {
+            kindIcon.contentTintColor = primary
+            kindLabel.textColor = primary
+            for label in [sourceLabel, accentLabel, targetLabel, statusLabel] {
                 label.textColor = secondary
             }
             for text in [sourceText, output, dictionaryText] {
-                let color = text === dictionaryText ? secondary : primary
-                text.textColor = color
-                text.insertionPointColor = color
+                text.textColor = primary
+                text.insertionPointColor = primary
                 text.selectedTextAttributes = [
                     .foregroundColor: primary,
                     .backgroundColor: NightModeStyle.selectedChromeBackgroundColor,
@@ -440,7 +421,7 @@ final class TranslationPanelContent: NSView {
             }
             for button in [reverseButton, closeButton, sourceSpeechButton, targetSpeechButton,
                            copyButton, addButton, retryButton, dictionaryButton] {
-                let color = button === addButton ? accent : secondary
+                let color = button === addButton ? accent : primary
                 button.contentTintColor = color
                 button.attributedTitle = NSAttributedString(string: button.title, attributes: [
                     .font: button.font!, .foregroundColor: color,

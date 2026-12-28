@@ -52,6 +52,11 @@ final class DocumentTabItemView: NSView {
     private var onMoveToWindowMenu: ((UUID) -> NSMenu?)?
     private var onStartContinuousReading: ((UUID) -> Void)?
     private var onExitContinuousReading: ((UUID) -> Void)?
+    private let onMergeSelected: (() -> Void)?
+    private var selectionMark: NSImageView?
+    var showsSelectionMark = false {
+        didSet { if oldValue != showsSelectionMark { updateAppearance() } }
+    }
     private var preEditTitle = ""
     private var isHovered = false
     private var hoverTrackingArea: NSTrackingArea?
@@ -102,6 +107,7 @@ final class DocumentTabItemView: NSView {
         onOpenWithMenu: @escaping (UUID) -> NSMenu?,
         onStartContinuousReading: @escaping (UUID) -> Void,
         onExitContinuousReading: @escaping (UUID) -> Void,
+        onMergeSelected: (() -> Void)? = nil,
         onMoveToWindowMenu: ((UUID) -> NSMenu?)? = nil
     ) {
         self.style = style
@@ -120,6 +126,7 @@ final class DocumentTabItemView: NSView {
         self.onMoveToWindowMenu = onMoveToWindowMenu
         self.onStartContinuousReading = onStartContinuousReading
         self.onExitContinuousReading = onExitContinuousReading
+        self.onMergeSelected = onMergeSelected
         super.init(frame: .zero)
 
         toolTip = filename
@@ -309,7 +316,7 @@ final class DocumentTabItemView: NSView {
 
         let localPoint = convert(point, from: superview)
         let closePoint = closeButton.convert(localPoint, from: self)
-        if closeButton.alphaValue > 0, closeButton.bounds.contains(closePoint) {
+        if closeButton.isEnabled, closeButton.bounds.contains(closePoint) {
             return closeButton
         }
         return selectButton
@@ -343,6 +350,14 @@ final class DocumentTabItemView: NSView {
         let canExit = isContinuousReadingMember || isContinuousReadingLeader
         if (canStart || canExit), !menu.items.isEmpty { menu.addItem(.separator()) }
         if canStart {
+            if onMergeSelected != nil {
+                let merge = NSMenuItem(title: L10n.text("Merge Selected PDFs…", "合并所选 PDF…"),
+                                       action: #selector(mergeSelected), keyEquivalent: "")
+                merge.target = self
+                merge.identifier = .init("mergeSelectedPDFs")
+                merge.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+                menu.addItem(merge)
+            }
             let item = NSMenuItem(title: L10n.text("Start Continuous Reading", "开始连续阅读"),
                                   action: #selector(handleStartContinuousReading), keyEquivalent: "")
             item.target = self
@@ -356,6 +371,8 @@ final class DocumentTabItemView: NSView {
         }
         return menu
     }
+
+    @objc private func mergeSelected() { onMergeSelected?() }
 
     @objc
     private func handleStartContinuousReading() {
@@ -477,7 +494,21 @@ final class DocumentTabItemView: NSView {
 
     private func updateAppearance() {
         // Keep the close slot stable while hidden; its hit area belongs to selection.
-        let showsCloseButton = isSelected || isHovered || isEditing
+        let showsMark = showsSelectionMark && !isHovered && !isEditing
+        let showsCloseButton = !showsMark && (isSelected || isHovered || isEditing)
+        if showsMark && selectionMark == nil {
+            let mark = NSImageView()
+            mark.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: L10n.text("Selected", "已选择"))
+            mark.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
+            mark.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(mark)
+            NSLayoutConstraint.activate([
+                mark.centerXAnchor.constraint(equalTo: closeButton.centerXAnchor),
+                mark.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
+            ])
+            selectionMark = mark
+        }
+        selectionMark?.isHidden = !showsMark
         closeButton.alphaValue = showsCloseButton ? 1 : 0
         closeButton.isEnabled = showsCloseButton
         closeButton.setAccessibilityHidden(!showsCloseButton)
@@ -514,6 +545,7 @@ final class DocumentTabItemView: NSView {
                 ? NightModeStyle.primaryTextColor
                 : NightModeStyle.secondaryTextColor
             titleLabel.backgroundColor = titleLabel.isEditable ? NightModeStyle.readerBackdropColor : .clear
+            selectionMark?.contentTintColor = NightModeStyle.primaryTextColor
             closeButton.contentTintColor = isSelected
                 ? NightModeStyle.secondaryTextColor
                 : NightModeStyle.tertiaryTextColor

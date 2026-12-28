@@ -4,6 +4,19 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### PDF editing and page management
+
+- Press `⌘E` to add text, images, handwritten signatures, shapes, arrows, and freehand strokes. Move, resize, restyle, undo, and redo additions across views of the same PDF.
+- Command-click individual tabs or Shift-click a range, then choose Merge PDFs. Reorder files and select page ranges before saving a new PDF.
+- In All Pages Overview, select pages to rotate, reorder, delete, extract, or insert. Page changes wait for a manual save. Undoing them back to the saved layout lets annotation auto-save resume.
+- Export an editable copy with `⇧⌘S`, a flattened copy for readers that hide annotations, or a clean copy. When flattening a form, Serein keeps the displayed values on the page and leaves the original fillable.
+- The PDF toolbar appears during editing and page organization by default. Drag its handle to any edge or change visibility and position under Settings → Layout. All windows share these preferences.
+
+### Reader controls
+
+- Updated Find, translation and dictionary cards, annotation and reference previews, tab lists, palettes, and presentation controls to follow the window theme and Liquid Glass preference.
+- Jump to a page in the existing page counter. Reading focus, scrolling speed, floating outline height, and drawing styles now use inline dots on their sliders.
+
 ### All Pages Overview
 
 - Press `⇧⌘O` to see your current page in a grid that follows the reader theme. A dot marks your reading position and an outline tracks your selection. The grid scrolls without a visible scroll bar.

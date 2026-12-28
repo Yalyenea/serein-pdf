@@ -3,6 +3,9 @@ import PDFKit
 
 enum CleanPDFService {
     static func cleanCopyData(from document: PDFDocument) throws -> Data {
+        guard !document.isLocked, document.allowsCopying else {
+            throw PDFToolError.restricted(document.documentURL?.lastPathComponent ?? "PDF")
+        }
         guard let sourceData = document.dataRepresentation(),
               let copy = PDFDocument(data: sourceData) else {
             throw CleanPDFServiceError.failedToCopyDocument

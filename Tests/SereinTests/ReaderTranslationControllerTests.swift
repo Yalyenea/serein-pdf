@@ -219,6 +219,7 @@ final class ReaderTranslationControllerTests: XCTestCase {
         if entry?.partOfSpeech != nil { try assertGlossBaseline(content) }
         XCTAssertNil(content.output.enclosingScrollView)
         XCTAssertEqual(content.output.frame.origin, .zero)
+        XCTAssertEqual(content.output.frame.width, try XCTUnwrap(content.output.superview).bounds.width, accuracy: 1)
         try savePreview(content, name: "translation-word")
 
         translation.complete(translation.request, with: .success(String(repeating: "推断；推论；推理；", count: 20)))
@@ -292,16 +293,16 @@ final class ReaderTranslationControllerTests: XCTestCase {
         let storage = try XCTUnwrap(content.output.textStorage)
         let primary = try XCTUnwrap(storage.attribute(.foregroundColor, at: storage.length - 1, effectiveRange: nil) as? NSColor)
         let wordClass = try XCTUnwrap(storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
-        let secondary = try XCTUnwrap(content.dictionaryText.textColor)
+        let definition = try XCTUnwrap(content.dictionaryText.textColor)
         let pronunciation = try XCTUnwrap(content.sourceLabel.textColor)
         let pronunciationEditorColor = try (content.sourceLabel.currentEditor() as? NSTextView).map {
             try XCTUnwrap($0.textColor)
         }
         let selection = try XCTUnwrap(content.output.selectedTextAttributes[.backgroundColor] as? NSColor)
         content.effectiveAppearance.performAsCurrentDrawingAppearance {
-            XCTAssertEqual(ThemeHexColor(color: background), ThemeHexColor(color: NightModeStyle.paneBackgroundColor))
+            XCTAssertEqual(ThemeHexColor(color: background), ThemeHexColor(color: NightModeStyle.readerBackdropColor))
             XCTAssertEqual(ThemeHexColor(color: primary), ThemeHexColor(color: NightModeStyle.primaryTextColor))
-            XCTAssertEqual(ThemeHexColor(color: secondary), ThemeHexColor(color: NightModeStyle.secondaryTextColor))
+            XCTAssertEqual(ThemeHexColor(color: definition), ThemeHexColor(color: primary))
             XCTAssertEqual(ThemeHexColor(color: pronunciation), ThemeHexColor(color: NightModeStyle.secondaryTextColor))
             if let pronunciationEditorColor {
                 XCTAssertEqual(ThemeHexColor(color: pronunciationEditorColor), ThemeHexColor(color: NightModeStyle.secondaryTextColor))
