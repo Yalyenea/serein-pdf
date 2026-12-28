@@ -166,9 +166,17 @@ struct ThemeCustomizationTests {
         window.setContentSize(window.contentMinSize)
         content.layoutSubtreeIfNeeded()
         let selectors = findAllDescendants(of: NSPopUpButton.self, in: content)
-        #expect(selectors.count == 9)
+        let visible = selectors.filter { !$0.isHiddenOrHasHiddenAncestor }
+        let mode: NSPopUpButton = try control("appearanceModePopUp", in: content)
+        #expect(Set(visible) == Set([mode, light, dark]))
         let paneStyle: NSPopUpButton = try control("paneStylePopUp", in: content)
         #expect(paneStyle.itemArray.compactMap { $0.representedObject as? String } == ["comfortable", "compact"])
+        let visibility: NSPopUpButton = try control("toolbarVisibility", in: content)
+        let position: NSPopUpButton = try control("toolbarPosition", in: content)
+        #expect(visibility.itemArray.compactMap { $0.representedObject as? String } == PDFToolbarOptions.Visibility.allCases.map(\.rawValue))
+        #expect(position.itemArray.compactMap { $0.representedObject as? String } == PDFToolbarOptions.Edge.allCases.map(\.rawValue))
+        #expect(visibility.selectedItem?.representedObject as? String == "automatic")
+        #expect(position.selectedItem?.representedObject as? String == "bottom")
         #expect(selectors.allSatisfy { $0 is SettingsPopUpButton && !$0.isBordered })
         for selector in [light, dark] {
             selector.selectItem(at: 0)

@@ -320,7 +320,7 @@
         <section class="guide-section" id="annotations">
           <div data-lang-content="en">
             <h2>6. Edit, Annotate &amp; Export PDFs</h2>
-            <p class="callout">The <strong>development build</strong> includes six highlight colors, PDF editing, merging and page organization. Some controls in this section are unavailable in 0.10.0.</p>
+            <p class="callout"><strong>New in 0.11.0</strong> — Customize six highlight colors, add text, images and signatures, organize pages, and merge PDFs.</p>
             <h3>Add text, images and signatures</h3>
             <ol>
               <li>Press <kbd>⌘E</kbd> or choose <strong>File → Edit PDF</strong>. You can also choose a tool from <strong>Annotate → PDF Tools</strong>. These tools add content to the page and leave its original text intact.</li>
@@ -372,7 +372,7 @@
 
           <div data-lang-content="zh">
             <h2>6. PDF 编辑、批注与导出</h2>
-            <p class="callout"><strong>开发版新功能</strong>包括六色高亮、PDF 编辑、合并与页面整理。使用 0.10.0 时，部分入口还不可用。</p>
+            <p class="callout"><strong>从 0.11.0 起</strong>，你可以自定义六个高亮色，在 PDF 上添加文字、图片和签名，整理页面或合并多份 PDF。</p>
             <h3>在页面上添加内容</h3>
             <ol>
               <li>按 <kbd>⌘E</kbd> 或选「文件 → 编辑 PDF」。在「批注 → PDF 工具」中也可以直接选工具。编辑针对新增内容，原 PDF 的正文保持原样。</li>
@@ -501,7 +501,7 @@
             <h3>Configuration file</h3>
             <p>All preferences and custom shortcuts live in a plain TOML file at:</p>
             <pre class="code-block"><code>~/Library/Application Support/Serein/config.toml</code></pre>
-            <p>The development build starts with the values below. Edit the keys in their existing sections. The selected color counts from 1. Replace <code>"blue"</code> with <code>"#48B9BB"</code> and select <code>4</code> to use teal.</p>
+            <p>The defaults are shown below. Edit the keys in their existing sections. Color positions start at 1. Replace <code>"blue"</code> with <code>"#48B9BB"</code> and set <code>highlight_color = 4</code> to use teal.</p>
             <pre class="code-block"><code>[annotations]
 highlight_color = 1
 highlight_colors = ["pink", "yellow", "green", "blue", "purple", "orange"]
@@ -534,7 +534,7 @@ toolbar_position = "bottom"</code></pre>
             <h3>配置文件与自定义快捷键</h3>
             <p>所有设置项与快捷键均以明文 TOML 保存在：</p>
             <pre class="code-block"><code>~/Library/Application Support/Serein/config.toml</code></pre>
-            <p>以下是开发版的默认值。请在已有分组中编辑对应的键。高亮色从 1 开始计数。将第四项 <code>"blue"</code> 换成 <code>"#48B9BB"</code>，再设 <code>highlight_color = 4</code>，下一笔就会使用青色。</p>
+            <p>以下是默认值。请在已有分组中编辑对应的键。高亮色从 1 开始计数。将第四项 <code>"blue"</code> 换成 <code>"#48B9BB"</code>，再设 <code>highlight_color = 4</code>，下一笔就会使用青色。</p>
             <pre class="code-block"><code>[annotations]
 highlight_color = 1
 highlight_colors = ["pink", "yellow", "green", "blue", "purple", "orange"]

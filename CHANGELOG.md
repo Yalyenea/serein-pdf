@@ -4,6 +4,8 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Highlights and comments
 
 - Click an existing highlight, underline, or strikethrough to change its color, copy the passage, comment, or delete. Dragging from a mark still selects text. Marked links still open on click.
@@ -46,6 +48,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - Run reader tests on code changes and check the packaged app on release tags. A failed upload can reuse the DMG for seven days.
 - Wait for tab renames to finish before checking the title in the tab-switch test.
 - Check lock alignment in physical pixels and test page-edge zoom with both overlay and always-visible scroll bars.
+- Verify the visible theme menus and PDF toolbar settings by their controls and default selections.
 
 ## [0.10.0] - 2026-12-26
 

@@ -44,7 +44,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 
 ### Working with a PDF
 
-The six-color palette, PDF editing, page organization, and merging are in the development build. See [Unreleased](CHANGELOG.md#unreleased) for changes since 0.10.0.
+[Serein 0.11.0](https://github.com/Yalyenea/serein-pdf/releases/tag/v0.11.0) adds six customizable highlight colors, PDF editing, page organization, and merging.
 
 1. Select text and press `A` to highlight it. Click the mark to choose a different color. To mark several passages, press `A` with no selection, drag over each passage and finish with `Esc`.
 2. Press `⌘E` to add text, an image or a handwritten signature. Press Return to finish a text box or Shift-Return to start a new line. Double-click added text to edit it again. Original page text stays intact.
