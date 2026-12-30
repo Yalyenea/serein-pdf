@@ -4,17 +4,21 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-31
+
 ### What’s new
 
 - **Copy as LaTeX** — Double-click an equation or select a passage with math, then press `⇧⌥⌘C`. You can also right-click an equation and choose Copy as LaTeX.
-- **Blank page** — Open a PDF or pick a recent file beneath the Serein wordmark. Hover over a name to see its folder. In Settings → General, choose how many files to show or hide both actions.
-- **Software updates** — Choose Serein → Check for Updates to see release highlights and instructions. Keep reading while the update downloads, then choose Install and Restart when ready.
+- **Blank page** — Open a PDF or pick a recent file beneath the Serein wordmark using the mouse or arrow keys and Return. Hover over a file to see its folder, with duplicate filenames always disambiguated. Adjust the recent count with a slider or hide both actions in Settings → General.
+- **Software updates** — Choose Serein → Check for Updates to see themed release highlights and instructions. Skip a version, keep reading while downloading, or close a finished download and install later from the Serein menu.
+- **Reading controls** — Turn off the filename banner when switching PDFs in Settings → Reading (`reader.show_document_title_on_switch`), and click outside the Recent Files palette to dismiss it.
 
 ### 更新亮点
 
 - **复制为 LaTeX** 双击公式或选中带公式的段落，按 `⇧⌥⌘C` 复制。也可以右键点击公式，选择「复制为 LaTeX」。
-- **空白页** 在 Serein 字标下打开 PDF 或选择最近文件。悬停查看所在目录，在「设置 → 通用」调整显示条数或隐藏入口。
-- **软件更新** 选择「Serein → 检查更新」查看新版亮点和用法。下载时可以继续阅读，准备好后再点「安装并重启」。
+- **空白页** 在 Serein 字标下点击或用方向键加回车打开最近 PDF。悬停显示简短所在目录，同名文件常显目录区分；在「设置 → 通用」用滑块调整条数或隐藏入口。
+- **软件更新** 选择「Serein → 检查更新」在跟随主题的窗口中查看版本亮点和用法。支持跳过版本、后台下载，以及关闭已下载窗口后随时从菜单安装。
+- **阅读控制** 在「设置 → 阅读」可关闭切换 PDF 时的顶部文件名提示（`reader.show_document_title_on_switch`）；点击最近文件面板外部可直接关闭。
 
 ## [0.11.0] - 2026-12-28
 
