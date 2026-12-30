@@ -150,6 +150,46 @@ final class RecentFilesPaletteControllerTests: XCTestCase {
         }
     }
 
+    func testClickingOutsidePanelClosesItWhileClickingInsideKeepsItOpen() throws {
+        _ = NSApplication.shared
+        let reader = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let controller = RecentFilesPaletteController { _ in XCTFail("Dismissing by outside click must not open a PDF") }
+        defer { controller.close(); reader.orderOut(nil) }
+
+        controller.show(with: [URL(fileURLWithPath: "/tmp/recent-outside.pdf")], relativeTo: reader)
+        let panel = try XCTUnwrap(controller.window)
+        XCTAssertTrue(panel.isVisible)
+
+        let insideClick = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: NSPoint(x: 20, y: 20),
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1
+        ))
+        NSApp.sendEvent(insideClick)
+        XCTAssertTrue(panel.isVisible)
+
+        let outsideClick = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: NSPoint(x: 50, y: 50),
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: reader.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 1,
+            pressure: 1
+        ))
+        NSApp.sendEvent(outsideClick)
+        XCTAssertFalse(panel.isVisible)
+    }
+
     func testEscapeClosesPanelThroughKeyEquivalentWithEitherFocus() throws {
         _ = NSApplication.shared
         var openedURLs: [URL] = []

@@ -165,10 +165,10 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - Library 为空时可直接添加文件夹，已有文件夹按名称和路径列出。Shortcuts 使用单行分组列表。Cmd+F 聚焦文字搜索，点击键盘图标后按键可匹配当前绑定和内置两段式命令，Esc 返回文字搜索。点击快捷键录制，右键可绑定 Esc。悬停显示清除按钮，仅修改过的绑定显示恢复按钮。
 - 高亮模式提示使用轻量 inline 状态,不使用居中大块 badge
 - 评论预览卡与导航栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),导航栏行内不重复 section 的 Page 文案
-- 切换 PDF 后在阅读区顶部短暂显示当前文件名,帮助快速定位但不常驻占位
+- 切换 PDF 后在阅读区顶部短暂显示当前文件名，可通过「设置 → 阅读」或 `reader.show_document_title_on_switch`（默认开启）关闭，关闭后立即隐藏已显示提示
 - 阅读聚焦使用单一圆角矩形镂空与统一外围压暗,禁止多方向渐变拼接;轻描边 / 阴影只强化焦点边界,不得污染框内文字
-- 空窗和空白标签页共用 `BlankPageView`。淡色 Baskerville 斜体字标下横排「打开 PDF」和「最近打开」，快捷键用紧凑的系统符号。列表和入口收在字标宽度内，悬停时文件名右侧显示所在目录。最近记录跨窗口刷新，打开操作指向点击所在窗口。打开 PDF 或加载错误时隐藏空白页。
-- 「设置 → 通用 → 空白页」对应 `[reader]` 下的 `show_blank_page_actions = true` 和 `blank_page_recent_count = 5`。条数范围为 0–20，设为 0 或无记录时只显示打开入口。关闭开关恢复原来的大字标，保留条数和最近记录。
+- 空窗和空白标签页共用 `BlankPageView`。淡色 Baskerville 斜体字标下居中纵排「打开 PDF」「最近打开」与最近文件列表，快捷键用紧凑的系统符号；支持方向键选择和回车打开，悬停时文件名右侧显示简短所在目录，同名文件常显目录区分。最近记录跨窗口刷新，打开操作指向点击所在窗口。打开 PDF 或加载错误时隐藏空白页。
+- 「设置 → 通用 → 空白页」对应 `[reader]` 下的 `show_blank_page_actions = true` 和 `blank_page_recent_count = 5`（滑块范围 0–20）。设为 0 或无记录时只显示打开入口。关闭开关恢复原来的大字标，保留条数和最近记录。
 - 默认高亮色:偏轻、低饱和但清晰的粉色
 
 Settings → General → Language 支持 Automatic / English / 中文。`appearance.language` 保存 `automatic`、`en` 或 `zh`。菜单、设置和阅读窗口随语言选择即时更新。
@@ -177,7 +177,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 配置文件:`~/Library/Application Support/Serein/config.toml` — schema 与默认值见 `Core/AppConfiguration.swift`;`access.root_bookmarks` 由 Serein 管理,默认用于跨重装保留 `/Users` 访问授权。`[updates]` 控制 GitHub Releases 自动更新(`auto_check` / 私有仓库所需的 `github_token`)。
 
-启动检查发现新版时显示非模态更新窗口。手动检查即使已是最新版也可查看发布亮点。下载支持进度、取消和重试，校验通过后由用户选择安装并重启。只有正常退出获准后才启动安装程序。Debug 版以 `SEREIN_BACKGROUND_PREVIEW=1` 启动时不抢焦点，并跳过启动更新检查。
+启动检查发现新版时显示随主题与 Liquid Glass 刷新的非模态更新窗口，支持跳过当前版本。手动检查即使已是最新版也可查看发布亮点。下载支持进度、取消和重试，校验通过后关闭窗口会保留已下载 DMG 并在应用菜单提示安装，用户可稍后继续安装或主动丢弃。只有正常退出获准后才启动安装程序。Debug 版以 `SEREIN_BACKGROUND_PREVIEW=1` 启动时不抢焦点，并跳过启动更新检查。
 
 发布流程把 `CHANGELOG.md` 中对应版本的内容写入 GitHub Release。用 `### What’s new` 与 `### 更新亮点` 分别列出英文和中文摘要，每条用加粗的功能名开头，紧跟操作方法。应用按界面语言展示至多 5 条，引用块作为升级提醒置顶。没有摘要的版本从各节首条提取亮点。
 
@@ -261,7 +261,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+K` → `Cmd+M`:合并所有窗口到当前窗口
 - `Cmd+K` → `Cmd+N`:把当前 PDF 移到新窗口
 - `Window > Move Current PDF to Window`:移到指定已有窗口;垂直 / 标题栏 tab 也可直接跨窗拖拽
-- `Cmd+Shift+Space`:最近文件启动器;普通打开支持多选,分屏要求单选;阅读器抢回焦点后 `Esc` 仍先关闭面板
+- `Cmd+Shift+Space`:最近文件启动器;普通打开支持多选,分屏要求单选;阅读器抢回焦点后 `Esc` 仍先关闭面板,点击面板外部同样关闭
 - 最近文件 / 打开标签列表中,`Option+Enter` 向右新增分屏,`Option+Shift+Enter` 向下新增分屏;通过 `palette_split_right` / `palette_split_down` 自定义
 - `Ctrl+Tab` 以无边框圆角悬浮窗在当前窗口按最近使用顺序切换 PDF，随主题与 Liquid Glass 实时切换。单行紧凑列表显示当前文档标记、未保存圆点、同名目录区分、分屏窗格编号与等宽页码。按住 Ctrl 连按 Tab / Shift+Tab 或方向键循环，松开 Ctrl 确认，Esc 取消，快切模式隐藏底部栏；从菜单或非 Control 快捷键打开时驻留并显示分屏与打开提示。分屏时聚焦已显示的文档或替换焦点窗格。
 - 多 PDF 连续阅读:批量打开会预选本批 PDF，也可 `Cmd` / `Shift` 点击多选。tab 右键菜单仅在选中至少两个真实 PDF 时显示“开始连续阅读”，空白 tab 不计入；右键未选中的 tab 后按新选择重新判断。仅连续组内 tab 显示“退出连续阅读”。

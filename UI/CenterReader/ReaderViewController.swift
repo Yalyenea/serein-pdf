@@ -916,6 +916,11 @@ final class ReaderViewController: NSViewController {
         if notification.documentStoreChange.contains(.appearance) {
             syncPDFTools()
             syncPageCounter()
+            if !documentStore.appConfiguration.reader.showDocumentTitleOnSwitch,
+               let title = targetSession()?.title,
+               switchTitleToastView.label.stringValue == title {
+                hideSwitchTitleToast(immediately: true)
+            }
         }
         if notification.documentStoreChange.contains(.annotations),
            let sessionID = displayedSessionID, notification.affects(sessionID: sessionID),
@@ -1261,7 +1266,8 @@ final class ReaderViewController: NSViewController {
             syncReadingFocusAvailability()
             setEmptyStateVisible(false)
         }
-        if isNewSession, previousSessionID != nil {
+        if isNewSession, previousSessionID != nil,
+           documentStore.appConfiguration.reader.showDocumentTitleOnSwitch {
             showSwitchTitleToast(refreshedSession.title)
         }
     }

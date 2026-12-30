@@ -98,7 +98,7 @@ final class ShortcutSequenceView: NSStackView {
 
     private func makeLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: compact ? 11 : 13, weight: .medium)
+        label.font = .systemFont(ofSize: compact ? 11.5 : 13, weight: .medium)
         label.lineBreakMode = .byClipping
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         return label

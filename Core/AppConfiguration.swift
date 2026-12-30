@@ -204,6 +204,7 @@ struct AppConfiguration: Equatable, Sendable {
         var showBlankPageActions = true
         var blankPageRecentCount = 5
         var showPageCounter = true
+        var showDocumentTitleOnSwitch = true
         var seamlessPages = false
         var scrollSpeed: CGFloat = 1
         var globalHorizontalPanLock = false
@@ -750,6 +751,7 @@ fit_width_on_open = \(configuration.reader.fitWidthOnOpen ? "true" : "false")
 show_blank_page_actions = \(configuration.reader.showBlankPageActions ? "true" : "false")
 blank_page_recent_count = \(configuration.reader.blankPageRecentCount)
 show_page_counter = \(configuration.reader.showPageCounter ? "true" : "false")
+show_document_title_on_switch = \(configuration.reader.showDocumentTitleOnSwitch ? "true" : "false")
 seamless_pages = \(configuration.reader.seamlessPages ? "true" : "false")
 scroll_speed = \(serializedDecimal(configuration.reader.scrollSpeed))
 global_horizontal_pan_lock = \(configuration.reader.globalHorizontalPanLock ? "true" : "false")
@@ -818,6 +820,7 @@ codex_enabled = \(configuration.integrations.codexEnabled ? "true" : "false")
         "default_display_mode",
         "fit_width_on_open",
         "show_page_counter",
+        "show_document_title_on_switch",
         "seamless_pages",
         "scroll_speed",
         "global_horizontal_pan_lock",
@@ -990,6 +993,8 @@ struct AppConfigurationParser {
             configuration.reader.blankPageRecentCount = count
         case ("reader", "show_page_counter"):
             configuration.reader.showPageCounter = try parseBool(rawValue)
+        case ("reader", "show_document_title_on_switch"):
+            configuration.reader.showDocumentTitleOnSwitch = try parseBool(rawValue)
         case ("reader", "seamless_pages"):
             configuration.reader.seamlessPages = try parseBool(rawValue)
         case ("reader", "scroll_speed"):

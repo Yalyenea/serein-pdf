@@ -886,6 +886,9 @@ extension AppDelegate {
             && ReaderShortcutsController.shouldHandlePlainShortcut(for: controller?.window?.firstResponder)
 
         switch menuItem.action {
+        case #selector(checkForUpdates(_:)):
+            if let title = appUpdateCoordinator?.menuTitle { menuItem.title = title }
+            return true
         case #selector(newBlankTab(_:)):
             return true
         case #selector(newWindow(_:)):

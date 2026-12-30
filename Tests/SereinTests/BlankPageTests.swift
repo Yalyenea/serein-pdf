@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class BlankPageTests: XCTestCase {
-    func testActionsShareOneLineInsideWordmarkAndRenderSpaceAsSymbol() throws {
+    func testActionsAlignWithoutOverlapAndRenderSpaceAsSymbol() throws {
         _ = NSApplication.shared
         let page = BlankPageView()
         page.update(configuration: .default, recentURLs: [URL(fileURLWithPath: "/Volumes/Archive/Paper.pdf")])
@@ -15,17 +15,18 @@ final class BlankPageTests: XCTestCase {
         let images = findAllDescendants(of: NSImageView.self, in: keys)
         XCTAssertEqual(images.compactMap(\.image).count, 3)
         XCTAssertTrue(findAllDescendants(of: NSTextField.self, in: keys).isEmpty)
+
         for size in [NSSize(width: 320, height: 160), NSSize(width: 820, height: 550)] {
             page.setFrameSize(size)
             page.layoutSubtreeIfNeeded()
-            XCTAssertEqual(open.frame.midY, recent.frame.midY)
-            XCTAssertLessThan(open.frame.maxX, recent.frame.minX)
+            XCTAssertLessThan(open.frame.maxY, recent.frame.minY)
+            XCTAssertEqual(open.frame.minX, recent.frame.minX)
+            XCTAssertEqual(open.frame.maxX, recent.frame.maxX)
+            XCTAssertEqual(open.frame.midX, page.bounds.midX, accuracy: 1)
             let list = try XCTUnwrap(findDescendant(of: NSScrollView.self, in: page))
             XCTAssertGreaterThanOrEqual(list.frame.height, 24)
-            for frame in [open.frame, recent.frame, list.frame] {
-                XCTAssertGreaterThan(frame.minX, page.wordmark.frame.minX)
-                XCTAssertLessThan(frame.maxX, page.wordmark.frame.maxX)
-            }
+            XCTAssertEqual(list.frame.minX, open.frame.minX)
+            XCTAssertEqual(list.frame.maxX, open.frame.maxX)
         }
     }
 
@@ -50,24 +51,46 @@ final class BlankPageTests: XCTestCase {
         XCTAssertFalse(page.isHidden)
     }
 
-    func testRecentFileShowsDirectoryOnlyOnHoverAndKeepsTheNameClickable() throws {
+    func testRecentFileHidesUniqueFolderUntilHoverShowsDuplicateFolderAndSupportsKeyboardNavigation() throws {
         _ = NSApplication.shared
-        let page = BlankPageView(frame: NSRect(x: 0, y: 0, width: 320, height: 170))
-        let url = URL(fileURLWithPath: "/Volumes/Archive/Summer/Proceedings.pdf")
-        page.update(configuration: .default, recentURLs: [url])
+        let page = BlankPageView(frame: NSRect(x: 0, y: 0, width: 640, height: 360))
+        let unique = URL(fileURLWithPath: "/Volumes/Archive/Downloads/Attention.pdf")
+        let dupA = URL(fileURLWithPath: "/Volumes/Archive/Summer/Proceedings.pdf")
+        let dupB = URL(fileURLWithPath: "/Volumes/Archive/Winter/Proceedings.pdf")
+        var activated: BlankPageView.Action?
+        page.onAction = { activated = $0 }
+        page.update(configuration: .default, recentURLs: [unique, dupA, dupB])
         page.layoutSubtreeIfNeeded()
-        let row = try XCTUnwrap(findAllDescendants(of: BlankPageButton.self, in: page).first { $0.command == .file(url) })
-        let name = try XCTUnwrap(findTextField(matching: url.lastPathComponent, in: row))
-        let path = try XCTUnwrap(findTextField(matching: url.deletingLastPathComponent().path, in: row))
-        XCTAssertTrue(path.isHidden)
-        row.mouseEntered(with: NSEvent())
+
+        let uniqueRow = try XCTUnwrap(findAllDescendants(of: BlankPageButton.self, in: page).first { $0.command == .file(unique) })
+        let uniqueName = try XCTUnwrap(findTextField(matching: unique.lastPathComponent, in: uniqueRow))
+        let uniqueFolder = try XCTUnwrap(findTextField(matching: "Downloads", in: uniqueRow))
+        XCTAssertTrue(uniqueFolder.isHidden)
+
+        uniqueRow.mouseEntered(with: NSEvent())
         page.layoutSubtreeIfNeeded()
-        XCTAssertFalse(path.isHidden)
-        XCTAssertGreaterThan(path.frame.width, 0)
-        XCTAssertGreaterThan(path.frame.minX, name.frame.maxX)
-        XCTAssertTrue(row.hitTest(row.convert(NSPoint(x: name.frame.midX, y: name.frame.midY), to: row.superview)) === row)
-        row.mouseExited(with: NSEvent())
-        XCTAssertTrue(path.isHidden)
+        XCTAssertFalse(uniqueFolder.isHidden)
+        XCTAssertGreaterThan(uniqueFolder.frame.minX, uniqueName.frame.maxX)
+        XCTAssertTrue(uniqueRow.hitTest(uniqueRow.convert(NSPoint(x: uniqueName.frame.midX, y: uniqueName.frame.midY), to: uniqueRow.superview)) === uniqueRow)
+        uniqueRow.mouseExited(with: NSEvent())
+        XCTAssertTrue(uniqueFolder.isHidden)
+
+        let dupRow = try XCTUnwrap(findAllDescendants(of: BlankPageButton.self, in: page).first { $0.command == .file(dupA) })
+        let dupFolder = try XCTUnwrap(findTextField(matching: "Summer", in: dupRow))
+        XCTAssertFalse(dupFolder.isHidden)
+
+        let down = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                  windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                                  isARepeat: false, keyCode: 125))
+        let enter = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                   windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                                                   isARepeat: false, keyCode: 36))
+        XCTAssertTrue(page.handleKeyEvent(down))
+        XCTAssertEqual(page.selectedIndex, 0)
+        XCTAssertTrue(page.handleKeyEvent(down))
+        XCTAssertEqual(page.selectedIndex, 1)
+        XCTAssertTrue(page.handleKeyEvent(enter))
+        XCTAssertEqual(activated, .file(dupA))
     }
 
     func testSettingsChangeListImmediatelyWithoutClearingHistory() throws {
@@ -81,13 +104,13 @@ final class BlankPageTests: XCTestCase {
         defer { settings.close() }
         let root = try XCTUnwrap(settings.window?.contentView)
         let toggle = try XCTUnwrap(findView(identifier: "showBlankPageActions", in: root) as? SettingsSwitch)
-        let count = try XCTUnwrap(findView(identifier: "blankPageRecentCount", in: root) as? NSPopUpButton)
+        let count = try XCTUnwrap(findView(identifier: "blankPageRecentCount", in: root) as? NSSlider)
         func commands() -> [BlankPageView.Action] {
             findAllDescendants(of: BlankPageButton.self, in: reader.blankPage)
                 .filter { !$0.isHiddenOrHasHiddenAncestor }.map(\.command)
         }
         XCTAssertEqual(commands(), [.open, .recent] + history.recentFiles.prefix(5).map(BlankPageView.Action.file))
-        count.selectItem(at: 8)
+        count.doubleValue = 8
         XCTAssertTrue(count.sendAction(count.action, to: count.target))
         settings.sync(configuration: store.appConfiguration)
         XCTAssertEqual(commands().count, 10)
@@ -99,7 +122,7 @@ final class BlankPageTests: XCTestCase {
         XCTAssertTrue(toggle.activate())
         settings.sync(configuration: store.appConfiguration)
         XCTAssertEqual(commands().count, 10)
-        count.selectItem(at: 0)
+        count.doubleValue = 0
         XCTAssertTrue(count.sendAction(count.action, to: count.target))
         XCTAssertEqual(commands(), [.open])
         XCTAssertEqual(store.recentDocumentURLs, history.recentFiles)

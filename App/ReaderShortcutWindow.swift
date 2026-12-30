@@ -27,6 +27,7 @@ final class ReaderShortcutWindow: NSWindow {
     }
 
     var plainShortcutHandler: ((NSEvent, NSWindow) -> Bool)?
+    var blankPageKeyHandler: ((NSEvent) -> Bool)?
     var presentationShortcutHandler: ((NSEvent) -> Bool)?
     var overviewKeyHandler: ((NSEvent) -> Bool)?
     var pdfEditingKeyHandler: ((NSEvent) -> Bool)?
@@ -48,6 +49,11 @@ final class ReaderShortcutWindow: NSWindow {
         }
 
         if handlePhysicalCommandNumberShortcut(with: event) {
+            return
+        }
+
+        if event.type == .keyDown,
+           blankPageKeyHandler?(event) == true {
             return
         }
 

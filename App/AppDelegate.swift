@@ -185,6 +185,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             },
             autoCheckEnabledProvider: { [weak self] in
                 self?.appConfiguration.updates.autoCheck ?? true
+            },
+            appearanceProvider: { [weak self] in
+                guard let self else { return nil }
+                return (self.temporaryAppearanceMode ?? self.appConfiguration.appearance.mode).appAppearance
+            },
+            usesGlassProvider: { [weak self] in
+                self?.appConfiguration.layout.usesGlass ?? false
+            },
+            parentWindowProvider: { [weak self] in
+                NSApp.keyWindow ?? self?.mainWindowController?.window
             }
         )
         // A modal release prompt prevents a background preview from quitting.
@@ -1377,7 +1387,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = effectiveMode.appAppearance
         settingsWindowController?.refreshChromeColors()
-        appUpdateCoordinator?.prompt?.refreshTheme()
+        appUpdateCoordinator?.refreshTheme(
+            appearance: effectiveMode.appAppearance,
+            usesGlass: appConfiguration.layout.usesGlass
+        )
         refreshPalettes()
     }
 
@@ -1387,7 +1400,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = nil
         settingsWindowController?.refreshChromeColors()
-        appUpdateCoordinator?.prompt?.refreshTheme()
+        appUpdateCoordinator?.refreshTheme(
+            appearance: nil,
+            usesGlass: appConfiguration.layout.usesGlass
+        )
         refreshPalettes()
     }
 

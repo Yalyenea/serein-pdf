@@ -112,6 +112,7 @@ final class AppConfigurationTests: XCTestCase {
             // testConfigKeyListsStayInSyncAndMissingKeysSelfHeal.
             XCTAssertEqual(configuration, .default)
             XCTAssertTrue(configuration.reader.showPageCounter)
+            XCTAssertTrue(configuration.reader.showDocumentTitleOnSwitch)
             XCTAssertEqual(
                 configuration.shortcuts.bindings[.fitTextWidth],
                 KeyboardShortcut(key: "0", modifiers: [.command, .option])
@@ -460,6 +461,7 @@ fit_width = "command+9"
         XCTAssertTrue(required.contains("new_blank_tab"))
         XCTAssertTrue(required.contains("floating_outline_height"))
         XCTAssertTrue(required.contains("show_page_counter"))
+        XCTAssertTrue(required.contains("show_document_title_on_switch"))
 
         let rootURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -514,6 +516,7 @@ fit_width = "command+9"
         configuration.reader.defaultDisplayMode = .bookContinuous
         configuration.reader.fitWidthOnOpen = true
         configuration.reader.showPageCounter = false
+        configuration.reader.showDocumentTitleOnSwitch = false
         configuration.reader.globalHorizontalPanLock = true
         configuration.reader.readingFocus = ReadingFocusSettings(
             widthMode: .custom,
@@ -544,6 +547,7 @@ fit_width = "command+9"
         XCTAssertEqual(reloadedConfiguration.reader.defaultDisplayMode, .bookContinuous)
         XCTAssertTrue(reloadedConfiguration.reader.fitWidthOnOpen)
         XCTAssertFalse(reloadedConfiguration.reader.showPageCounter)
+        XCTAssertFalse(reloadedConfiguration.reader.showDocumentTitleOnSwitch)
         XCTAssertTrue(reloadedConfiguration.reader.globalHorizontalPanLock)
         XCTAssertEqual(reloadedConfiguration.shortcuts.bindings[.toggleGlobalHorizontalPanLock], KeyboardShortcut(key: "l", modifiers: [.shift]))
         XCTAssertEqual(reloadedConfiguration.reader.readingFocus.widthMode, .custom)

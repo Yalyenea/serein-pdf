@@ -3,22 +3,55 @@ import AppKit
 /// Owns update UI: menu check, launch-time check, download progress, install + relaunch.
 @MainActor
 final class AppUpdateCoordinator {
-    private var isChecking = false
-    private var manualCheckRequested = false
+    private static let skippedVersionKey = "Serein.SkippedUpdateVersion"
+
     private(set) var prompt: AppUpdateWindowController?
+    private(set) var checkTask: Task<Void, Never>?
     private(set) var download: Task<Void, Never>?
     private(set) var downloadedDMG: URL?
+    private(set) var readyRelease: AppUpdateService.ReleaseInfo?
+    private var activeService: AppUpdateService?
+    private var activeDownloadID: UUID?
     private var pendingInstall: (() throws -> Void)?
 
     private let tokenProvider: () -> String?
     private let autoCheckEnabledProvider: () -> Bool
+    private let appearanceProvider: () -> NSAppearance?
+    private let usesGlassProvider: () -> Bool
+    private let parentWindowProvider: () -> NSWindow?
+    private let serviceFactory: (() -> AppUpdateService)?
+    private let userDefaults: UserDefaults
+
+    var onReadyStateChange: (() -> Void)?
 
     init(
         tokenProvider: @escaping () -> String?,
-        autoCheckEnabledProvider: @escaping () -> Bool
+        autoCheckEnabledProvider: @escaping () -> Bool,
+        appearanceProvider: @escaping () -> NSAppearance? = { nil },
+        usesGlassProvider: @escaping () -> Bool = { false },
+        parentWindowProvider: @escaping () -> NSWindow? = { NSApp.keyWindow ?? NSApp.mainWindow },
+        serviceFactory: (() -> AppUpdateService)? = nil,
+        userDefaults: UserDefaults = .standard
     ) {
         self.tokenProvider = tokenProvider
         self.autoCheckEnabledProvider = autoCheckEnabledProvider
+        self.appearanceProvider = appearanceProvider
+        self.usesGlassProvider = usesGlassProvider
+        self.parentWindowProvider = parentWindowProvider
+        self.serviceFactory = serviceFactory
+        self.userDefaults = userDefaults
+    }
+
+    var menuTitle: String {
+        if let readyRelease, downloadedDMG != nil {
+            return L10n.text("Install Serein \(readyRelease.version)…", "安装 Serein \(readyRelease.version)…")
+        }
+        return L10n.text("Check for Updates…", "检查更新…")
+    }
+
+    var skippedVersion: String? {
+        get { userDefaults.string(forKey: Self.skippedVersionKey) }
+        set { userDefaults.set(newValue, forKey: Self.skippedVersionKey) }
     }
 
     func scheduleLaunchCheck(delay: TimeInterval = 2.5) {
@@ -37,93 +70,224 @@ final class AppUpdateCoordinator {
         }
     }
 
+    func refreshTheme(appearance: NSAppearance?, usesGlass: Bool) {
+        prompt?.refreshTheme(appearance: appearance, usesGlass: usesGlass)
+    }
+
     func checkForUpdates(userInitiated: Bool) async {
-        if let prompt {
-            if userInitiated { prompt.showWindow(nil) }
+        // Re-open active download or ready-to-install card immediately on manual check.
+        if let readyRelease, downloadedDMG != nil, let service = activeService {
+            if userInitiated {
+                present(state: .ready(readyRelease), service: service, makeKey: true)
+            }
             return
         }
-        if userInitiated { manualCheckRequested = true }
-        guard !isChecking else { return }
-        isChecking = true
-        defer {
-            isChecking = false
-            manualCheckRequested = false
+        if download != nil {
+            if userInitiated, let prompt {
+                prompt.present(
+                    relativeTo: parentWindowProvider(),
+                    makeKey: true,
+                    appearance: appearanceProvider(),
+                    usesGlass: usesGlassProvider()
+                )
+            }
+            return
+        }
+
+        if let existingTask = checkTask {
+            if userInitiated {
+                let service = activeService ?? makeService()
+                present(state: .checking, service: service, makeKey: true)
+            }
+            await existingTask.value
+            return
         }
 
         let service = makeService()
-        do {
-            let result = try await service.checkForUpdate()
-            guard manualCheckRequested || autoCheckEnabledProvider() else { return }
-            switch result {
-            case let .upToDate(release):
-                if manualCheckRequested { present(release, service: service, isAvailable: false) }
-            case let .updateAvailable(release):
-                present(release, service: service, isAvailable: true)
-            }
-        } catch {
-            if manualCheckRequested {
-                presentError(error)
-            } else {
-                NSLog("Serein update check failed: %@", error.localizedDescription)
+        activeService = service
+        if userInitiated {
+            present(state: .checking, service: service, makeKey: true)
+        }
+
+        let task = Task { @MainActor in
+            do {
+                let result = try await service.checkForUpdate()
+                try Task.checkCancellation()
+                switch result {
+                case let .upToDate(release):
+                    if userInitiated || self.prompt != nil {
+                        self.present(state: .current(release), service: service, makeKey: userInitiated)
+                    }
+                case let .updateAvailable(release):
+                    if !userInitiated && self.skippedVersion == release.version {
+                        return
+                    }
+                    if !userInitiated && !self.autoCheckEnabledProvider() {
+                        return
+                    }
+                    self.present(state: .available(release), service: service, makeKey: userInitiated)
+                }
+            } catch {
+                if Task.isCancelled { return }
+                if userInitiated || self.prompt != nil {
+                    self.present(state: .checkFailed(error.localizedDescription), service: service, makeKey: userInitiated)
+                } else {
+                    NSLog("Serein update check failed: %@", error.localizedDescription)
+                }
             }
         }
+        checkTask = task
+        await task.value
+        checkTask = nil
     }
 
     private func makeService() -> AppUpdateService {
-        let configToken = tokenProvider()
+        if let serviceFactory { return serviceFactory() }
         return AppUpdateService(
             currentVersion: AppUpdateService.bundleShortVersion(),
-            githubToken: configToken
+            githubToken: tokenProvider()
         )
     }
 
     func present(_ release: AppUpdateService.ReleaseInfo, service: AppUpdateService, isAvailable: Bool) {
-        let panel = AppUpdateWindowController(release: release, currentVersion: service.currentVersion,
-                                              isAvailable: isAvailable)
-        prompt = panel
-        panel.onClose = { [weak self] in
-            self?.cancelDownload()
-            self?.prompt = nil
+        present(state: isAvailable ? .available(release) : .current(release), service: service, makeKey: true)
+    }
+
+    private func present(state: AppUpdateWindowController.State, service: AppUpdateService, makeKey: Bool) {
+        activeService = service
+        let panel: AppUpdateWindowController
+        if let existing = prompt {
+            panel = existing
+            panel.show(state)
+        } else {
+            panel = AppUpdateWindowController(currentVersion: service.currentVersion, initialState: state)
+            prompt = panel
+            wire(panel, service: service)
+        }
+        panel.present(
+            relativeTo: parentWindowProvider(),
+            makeKey: makeKey,
+            appearance: appearanceProvider(),
+            usesGlass: usesGlassProvider()
+        )
+    }
+
+    private func wire(_ panel: AppUpdateWindowController, service: AppUpdateService) {
+        panel.onOpenReleasePage = { [weak self] release in
+            let url = (self?.activeService ?? service).releasePageURL(for: release)
+            NSWorkspace.shared.open(url)
+        }
+        panel.onRetryCheck = { [weak self] in
+            guard let self else { return }
+            Task { @MainActor in await self.checkForUpdates(userInitiated: true) }
+        }
+        panel.onSkipVersion = { [weak self, weak panel] in
+            guard let self, let panel, let version = panel.state.release?.version else { return }
+            self.skippedVersion = version
+            panel.close()
         }
         panel.onDownload = { [weak self, weak panel] in
-            guard let self, let panel else { return }
-            panel.show(.downloading)
-            self.download = Task { [panel] in
-                let directory = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("SereinUpdateDownload-\(UUID().uuidString)", isDirectory: true)
-                do {
-                    let url = try await service.downloadRelease(release, to: directory) { [weak panel] fraction in
-                        Task { @MainActor in panel?.updateProgress(fraction) }
-                    }
-                    try Task.checkCancellation()
-                    self.downloadedDMG = url
-                    panel.show(.ready)
-                } catch {
-                    try? FileManager.default.removeItem(at: directory)
-                    if !Task.isCancelled { panel.show(.failed(error.localizedDescription)) }
-                }
-            }
+            guard let self, let panel, let release = panel.state.release else { return }
+            self.startDownload(release: release, service: self.activeService ?? service, panel: panel)
+        }
+        panel.onCancelDownload = { [weak self, weak panel] in
+            guard let self, let panel, let release = panel.state.release else { return }
+            self.cancelActiveDownloadOnly()
+            panel.show(.available(release))
+        }
+        panel.onDiscardDownload = { [weak self, weak panel] in
+            guard let self else { return }
+            self.discardDownloadedUpdate()
+            panel?.close()
         }
         panel.onRestart = { [weak self] in
             guard let self, let url = self.downloadedDMG else { return }
+            let installer = self.activeService ?? service
             self.pendingInstall = {
-                _ = try service.scheduleInstallAndRelaunch(dmgURL: url, destinationAppURL: Bundle.main.bundleURL)
+                _ = try installer.scheduleInstallAndRelaunch(dmgURL: url, destinationAppURL: Bundle.main.bundleURL)
             }
             // Termination can be cancelled while saving. A later normal quit must not install.
             defer { self.pendingInstall = nil }
             NSApp.terminate(nil)
         }
-        if manualCheckRequested { panel.showWindow(nil) }
-        else { panel.window?.orderFront(nil) }
+        panel.onClose = { [weak self, weak panel] in
+            guard let self else { return }
+            self.checkTask?.cancel()
+            self.checkTask = nil
+            // Closing while downloading cancels the transfer, while closing in `.ready` preserves the verified DMG.
+            self.cancelActiveDownloadOnly()
+            if self.prompt === panel { self.prompt = nil }
+        }
     }
 
-    func cancelDownload() {
+    private func startDownload(
+        release: AppUpdateService.ReleaseInfo,
+        service: AppUpdateService,
+        panel: AppUpdateWindowController
+    ) {
+        cancelActiveDownloadOnly()
+        discardDownloadedUpdate()
+        let downloadID = UUID()
+        activeDownloadID = downloadID
+        panel.show(.downloading(release))
+
+        download = Task { @MainActor [weak self, weak panel] in
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("SereinUpdateDownload-\(UUID().uuidString)", isDirectory: true)
+            do {
+                let url = try await service.downloadRelease(release, to: directory) { [weak self, weak panel] fraction in
+                    Task { @MainActor in
+                        guard let self, self.activeDownloadID == downloadID else { return }
+                        panel?.updateProgress(fraction)
+                    }
+                }
+                try Task.checkCancellation()
+                guard let self, self.activeDownloadID == downloadID else {
+                    try? FileManager.default.removeItem(at: directory)
+                    return
+                }
+                self.download = nil
+                self.activeDownloadID = nil
+                self.downloadedDMG = url
+                self.readyRelease = release
+                self.onReadyStateChange?()
+                if let panel, self.prompt === panel {
+                    panel.show(.ready(release))
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: directory)
+                guard let self, self.activeDownloadID == downloadID else { return }
+                self.download = nil
+                self.activeDownloadID = nil
+                if !Task.isCancelled, let panel, self.prompt === panel {
+                    panel.show(.failed(release, error.localizedDescription))
+                }
+            }
+        }
+    }
+
+    private func cancelActiveDownloadOnly() {
+        activeDownloadID = nil
         download?.cancel()
         download = nil
+    }
+
+    func discardDownloadedUpdate() {
         if let downloadedDMG {
             try? FileManager.default.removeItem(at: downloadedDMG.deletingLastPathComponent())
             self.downloadedDMG = nil
         }
+        if readyRelease != nil {
+            readyRelease = nil
+            onReadyStateChange?()
+        }
+    }
+
+    func cancelDownload() {
+        checkTask?.cancel()
+        checkTask = nil
+        cancelActiveDownloadOnly()
+        discardDownloadedUpdate()
     }
 
     /// Called only after the application has accepted termination and saved its documents.
@@ -132,16 +296,8 @@ final class AppUpdateCoordinator {
         try pendingInstall()
         // The installer takes ownership of the validated disk image.
         downloadedDMG = nil
+        readyRelease = nil
         self.pendingInstall = nil
-    }
-
-    private func presentError(_ error: Error) {
-        let alert = NSAlert()
-        alert.messageText = L10n.text("Update failed", "更新失败")
-        alert.informativeText = error.localizedDescription
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: L10n.text("OK", "好"))
-        alert.runModal()
     }
 }
 

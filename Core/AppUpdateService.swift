@@ -17,6 +17,7 @@ struct AppUpdateService: Sendable {
         var size: Int64?
         var digest: String?
         var body = ""
+        var htmlURL: URL? = nil
     }
 
     enum CheckResult: Equatable, Sendable {
@@ -175,8 +176,15 @@ struct AppUpdateService: Sendable {
             browserDownloadURL: chosen.url,
             size: chosen.size,
             digest: chosen.digest,
-            body: root["body"] as? String ?? ""
+            body: root["body"] as? String ?? "",
+            htmlURL: (root["html_url"] as? String).flatMap(URL.init(string:))
         )
+    }
+
+    func releasePageURL(for release: ReleaseInfo) -> URL {
+        if let htmlURL = release.htmlURL { return htmlURL }
+        let base = URL(string: "https://github.com/\(owner)/\(repo)/releases/tag")!
+        return base.appendingPathComponent(release.tagName)
     }
 
     // MARK: - Download

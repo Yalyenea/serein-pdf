@@ -180,6 +180,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let readingFocusHeightValueLabel = NSTextField(labelWithString: "96 pt")
     private let fitWidthSwitch = SettingsSwitch(frame: .zero)
     private let showPageCounterSwitch = SettingsSwitch(frame: .zero)
+    private let showDocumentTitleOnSwitchSwitch = SettingsSwitch(frame: .zero)
     private let autoLockAfterFitTextWidthSwitch = SettingsSwitch(frame: .zero)
     private let autoSavePopUp = SettingsPopUpButton()
     private let highlightColors = SettingsHighlightColors()
@@ -206,7 +207,13 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     )
     private let floatingOutlineHeightValueLabel = NSTextField(labelWithString: "360 pt")
     private let blankPageSwitch = SettingsSwitch(frame: .zero)
-    private let blankPageCount = SettingsPopUpButton()
+    private let blankPageCountSlider = ReaderSlider(
+        "blankPageRecentCount",
+        value: CGFloat(AppConfiguration.default.reader.blankPageRecentCount),
+        range: CGFloat(AppConfiguration.Reader.blankPageRecentRange.lowerBound)...CGFloat(AppConfiguration.Reader.blankPageRecentRange.upperBound),
+        tickInterval: 5
+    )
+    private let blankPageCountValueLabel = NSTextField(labelWithString: "\(AppConfiguration.default.reader.blankPageRecentCount)")
     private let autoCheckUpdatesSwitch = SettingsSwitch(frame: .zero)
     private let codexIntegrationSwitch = SettingsSwitch(frame: .zero)
     private var shortcutRows: [ShortcutCommand: SettingsShortcutRow] = [:]
@@ -325,6 +332,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         fitWidthSwitch.state = configuration.reader.fitWidthOnOpen ? .on : .off
         autoLockAfterFitTextWidthSwitch.state = configuration.reader.autoLockAfterFitTextWidth ? .on : .off
         showPageCounterSwitch.state = configuration.reader.showPageCounter ? .on : .off
+        showDocumentTitleOnSwitchSwitch.state = configuration.reader.showDocumentTitleOnSwitch ? .on : .off
         seamlessPagesSwitch.state = configuration.reader.seamlessPages ? .on : .off
         scrollSpeedSlider.doubleValue = Double(configuration.reader.scrollSpeed)
         scrollSpeedValueLabel.stringValue = String(format: "%.1f×", scrollSpeedSlider.doubleValue)
@@ -341,8 +349,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         applySidebarWidthControls(configuration.layout)
         applyFloatingOutlineHeightControls(configuration.layout)
         blankPageSwitch.state = configuration.reader.showBlankPageActions ? .on : .off
-        blankPageCount.selectItem(at: configuration.reader.blankPageRecentCount)
-        blankPageCount.isEnabled = configuration.reader.showBlankPageActions
+        blankPageCountSlider.doubleValue = Double(configuration.reader.blankPageRecentCount)
+        blankPageCountSlider.isEnabled = configuration.reader.showBlankPageActions
+        blankPageCountValueLabel.stringValue = "\(configuration.reader.blankPageRecentCount)"
+        blankPageCountValueLabel.alphaValue = configuration.reader.showBlankPageActions ? 1 : 0.45
         autoCheckUpdatesSwitch.state = configuration.updates.autoCheck ? .on : .off
         codexIntegrationSwitch.state = configuration.integrations.codexEnabled ? .on : .off
         setShortcutError("")
@@ -424,6 +434,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         updatedConfiguration.reader.fitWidthOnOpen = fitWidthSwitch.state == .on
         updatedConfiguration.reader.autoLockAfterFitTextWidth = autoLockAfterFitTextWidthSwitch.state == .on
         updatedConfiguration.reader.showPageCounter = showPageCounterSwitch.state == .on
+        updatedConfiguration.reader.showDocumentTitleOnSwitch = showDocumentTitleOnSwitchSwitch.state == .on
         updatedConfiguration.reader.seamlessPages = seamlessPagesSwitch.state == .on
         updatedConfiguration.reader.scrollSpeed = CGFloat((scrollSpeedSlider.doubleValue * 10).rounded() / 10)
         scrollSpeedValueLabel.stringValue = String(format: "%.1f×", Double(updatedConfiguration.reader.scrollSpeed))
@@ -440,7 +451,12 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             from: floatingOutlineHeightSlider
         )
         updatedConfiguration.reader.showBlankPageActions = blankPageSwitch.state == .on
-        updatedConfiguration.reader.blankPageRecentCount = blankPageCount.indexOfSelectedItem
+        let recentCount = Int(blankPageCountSlider.doubleValue.rounded())
+        updatedConfiguration.reader.blankPageRecentCount = min(
+            max(recentCount, AppConfiguration.Reader.blankPageRecentRange.lowerBound),
+            AppConfiguration.Reader.blankPageRecentRange.upperBound
+        )
+        blankPageCountValueLabel.stringValue = "\(updatedConfiguration.reader.blankPageRecentCount)"
         updatedConfiguration.updates.autoCheck = autoCheckUpdatesSwitch.state == .on
         updatedConfiguration.integrations.codexEnabled = codexIntegrationSwitch.state == .on
         publishConfigurationIfChanged(updatedConfiguration)
@@ -603,10 +619,14 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             "私有仓库需在 config.toml 的 [updates] 中设置 github_token。"
         )
 
-        blankPageCount.identifier = .init("blankPageRecentCount")
-        blankPageCount.addItems(withTitles: AppConfiguration.Reader.blankPageRecentRange.map(String.init))
-        blankPageCount.target = self
-        blankPageCount.action = #selector(handleGeneralControlChanged(_:))
+        blankPageCountSlider.translatesAutoresizingMaskIntoConstraints = false
+        blankPageCountSlider.target = self
+        blankPageCountSlider.action = #selector(handleGeneralControlChanged(_:))
+        blankPageCountSlider.setAccessibilityLabel(L10n.text("Number of recent PDFs", "最近 PDF 条数"))
+        blankPageCountValueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        blankPageCountValueLabel.alignment = .right
+        SettingsChrome.setTextStyle(.secondary, for: blankPageCountValueLabel)
+        blankPageCountValueLabel.identifier = NSUserInterfaceItemIdentifier("blankPageRecentCountValueLabel")
 
         pages[.general] = SettingsForm.page([
             SettingsForm.section(L10n.text("Application", "应用"), rows: [
@@ -617,7 +637,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             SettingsForm.section(L10n.text("Blank page", "空白页"), rows: [
                 formSwitch(L10n.text("Show Open PDF and recent files", "显示打开 PDF 和最近文件"),
                            blankPageSwitch, identifier: "showBlankPageActions"),
-                SettingsForm.row(L10n.text("Number of recent PDFs", "最近 PDF 条数"), blankPageCount),
+                SettingsForm.row(
+                    L10n.text("Number of recent PDFs", "最近 PDF 条数"),
+                    sliderControl(blankPageCountSlider, valueLabel: blankPageCountValueLabel)
+                ),
             ]),
             SettingsForm.section(L10n.text("Annotations", "批注"), rows: highlightColors.rows() + [
                 SettingsForm.row(L10n.text("Auto-save", "自动保存"), autoSavePopUp),
@@ -644,6 +667,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
                            seamlessPagesSwitch, identifier: "seamlessPagesCheckbox"),
                 formSwitch(L10n.text("Show page number at bottom right", "在右下角显示页码"),
                            showPageCounterSwitch, identifier: "showPageCounterCheckbox"),
+                formSwitch(L10n.text("Show filename when switching PDFs", "切换 PDF 时在顶部显示文件名"),
+                           showDocumentTitleOnSwitchSwitch, identifier: "showDocumentTitleOnSwitchCheckbox"),
                 SettingsForm.row(L10n.text("Scroll speed", "滚动速度"), scrollSpeed),
             ]),
             SettingsForm.section(L10n.text("Reading focus", "阅读聚焦"), rows: [

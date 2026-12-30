@@ -130,6 +130,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                   ReaderShortcutsController.shouldHandlePlainShortcut(for: self.window?.firstResponder) else { return false }
             return self.splitViewController.readerViewController.overviewGridView.handleKeyEvent(event)
         }
+        window.blankPageKeyHandler = { [weak self] event in
+            guard let self,
+                  ReaderShortcutsController.shouldHandlePlainShortcut(for: self.window?.firstResponder) else { return false }
+            return self.splitViewController.readerViewController.blankPage.handleKeyEvent(event)
+        }
         window.delegate = self
         configureTitlebarChrome()
         splitViewController.onSplitGeometryChanged = { [weak self] in self?.titlebar.updateLayout() }

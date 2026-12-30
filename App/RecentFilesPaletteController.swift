@@ -100,9 +100,18 @@ final class RecentFilesPaletteController: NSWindowController, NSWindowDelegate, 
 
     private func startEscapeEventMonitor() {
         stopEscapeEventMonitor()
-        escapeEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.window?.isVisible == true,
-                  (event.window?.firstResponder as? NSTextView)?.hasMarkedText() != true,
+        escapeEventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] event in
+            guard let self, self.window?.isVisible == true else { return event }
+            if event.type != .keyDown {
+                // Close when clicking outside the palette (e.g. blank reader area or another window).
+                if event.window !== self.window {
+                    self.close()
+                }
+                return event
+            }
+            guard (event.window?.firstResponder as? NSTextView)?.hasMarkedText() != true,
                   event.keyCode == 53,
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return event }
             self.close()

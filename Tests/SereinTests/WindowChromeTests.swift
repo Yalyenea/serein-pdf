@@ -585,6 +585,48 @@ struct WindowChromeTests {
     }
 
     @Test
+    func disablingSwitchTitleToastInSettingsHidesItImmediatelyAndSkipsFutureSwitches() throws {
+        _ = NSApplication.shared
+        let store = makeIsolatedDocumentStore()
+        let controller = MainWindowController(documentStore: store)
+        defer { controller.close() }
+        let settings = SettingsWindowController(configuration: store.appConfiguration) {
+            store.updateAppConfiguration($0)
+        }
+        defer { settings.close() }
+
+        let first = try store.open(documentAt: makeTemporaryPDF(named: "switch-toast-opt-first"))
+        let second = try store.open(documentAt: makeTemporaryPDF(named: "switch-toast-opt-second"))
+        flushLayout(controller.window)
+
+        guard let splitController = controller.window?.contentViewController as? SplitViewController,
+              let root = settings.window?.contentView,
+              let toggle = findView(identifier: "showDocumentTitleOnSwitchCheckbox", in: root) as? SettingsSwitch else {
+            Issue.record("Failed to locate switch title toast setting")
+            return
+        }
+        let reader = splitController.readerViewController
+        #expect(reader.testingSwitchTitleToastIsVisible)
+        #expect(reader.testingSwitchTitleToastTitle == second.title)
+
+        #expect(toggle.activate())
+        settings.sync(configuration: store.appConfiguration)
+        #expect(!store.appConfiguration.reader.showDocumentTitleOnSwitch)
+        #expect(!reader.testingSwitchTitleToastIsVisible)
+
+        store.activate(sessionID: first.id, in: controller.windowID)
+        flushLayout(controller.window)
+        #expect(!reader.testingSwitchTitleToastIsVisible)
+
+        #expect(toggle.activate())
+        settings.sync(configuration: store.appConfiguration)
+        store.activate(sessionID: second.id, in: controller.windowID)
+        flushLayout(controller.window)
+        #expect(reader.testingSwitchTitleToastIsVisible)
+        #expect(reader.testingSwitchTitleToastTitle == second.title)
+    }
+
+    @Test
     func longSwitchTitleToastDoesNotWidenNarrowWindow() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
@@ -2208,7 +2250,7 @@ struct WindowChromeTests {
         let sectionTitles = findAllDescendants(of: NSTextField.self, in: content).filter {
             $0.identifier?.rawValue == "settingsSectionTitle"
         }
-        let sectionCounts: [SettingsPage: Int] = [.general: 3, .reading: 2, .layout: 3]
+        let sectionCounts: [SettingsPage: Int] = [.general: 4, .reading: 2, .layout: 3]
         window.layoutIfNeeded()
         let buttonWidth = try #require(pages.first?.button.bounds.width)
         #expect(buttonWidth > 0)

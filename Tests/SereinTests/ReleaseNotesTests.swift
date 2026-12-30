@@ -2,24 +2,37 @@ import XCTest
 @testable import Serein
 
 final class ReleaseNotesTests: XCTestCase {
-    func testExtractsInstructionsFromChangelogAndSkipsInstallBoilerplate() {
+    func testExtractsMergedNoticeFiltersEngineeringSectionsAndKeepsCodeSpans() {
         let notes = ReleaseNotes(body: """
         ## [0.11.0] - 2026-12-28
 
         > **Save your work** before updating.
+        > Press `⇧⌘Space` to reopen recent files.
 
         ### Editing
         - Press `⌘E` to edit a PDF.
-        - More details for the full release.
+        - Merge PDFs from selected tabs.
         ### Layout
         - See the [guide](https://example.com) for **Split View**.
+        ### Website
+        - Updated homepage screenshot.
+        ### Development
+        - Adjusted CI workflow.
         Install on Apple silicon with macOS 14 or later
         - Download the DMG.
         """)
+        XCTAssertEqual(notes.notice, "Save your work before updating. Press ⇧⌘Space to reopen recent files.")
         XCTAssertEqual(notes.items.map(\.instruction), [
-            "Save your work before updating.", "Press ⌘E to edit a PDF.", "See the guide for Split View.",
+            "Press ⌘E to edit a PDF.",
+            "See the guide for Split View.",
+            "Merge PDFs from selected tabs.",
         ])
-        XCTAssertEqual(notes.items.suffix(2).map(\.title), ["Editing", "Layout"])
+        XCTAssertEqual(notes.items.map(\.title), ["Editing", "Layout", "Editing"])
+        XCTAssertEqual(notes.items.first?.spans, [
+            .init(text: "Press ", isCode: false),
+            .init(text: "⌘E", isCode: true),
+            .init(text: " to edit a PDF.", isCode: false),
+        ])
     }
 
     func testSelectsLocalizedHighlightsAndKeepsTheInstructions() {
@@ -34,7 +47,9 @@ final class ReleaseNotesTests: XCTestCase {
         - Other changes
         """
         L10n.configure(.english)
-        XCTAssertEqual(ReleaseNotes(body: body).items, [.init(title: "Copy as LaTeX", instruction: "Double-click an equation.")])
+        XCTAssertEqual(ReleaseNotes(body: body).items, [
+            .init(title: "Copy as LaTeX", instruction: "Double-click an equation."),
+        ])
         L10n.configure(.chinese)
         let items = ReleaseNotes(body: body).items
         XCTAssertEqual(items.map(\.title), ["复制为 LaTeX", "空白页"])
@@ -42,6 +57,7 @@ final class ReleaseNotesTests: XCTestCase {
     }
 
     func testPlainNotesAndNoBody() {
+        XCTAssertNil(ReleaseNotes(body: "").notice)
         XCTAssertTrue(ReleaseNotes(body: "").items.isEmpty)
         XCTAssertEqual(ReleaseNotes(body: "Fix a crash.").items.first?.instruction, "Fix a crash.")
         XCTAssertEqual(ReleaseNotes(body: "- Press `⌘O` to open.\r\n- Keep reading.").items.count, 2)
