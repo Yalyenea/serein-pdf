@@ -148,6 +148,11 @@ final class ReaderAnnotationInteractionController: NSObject {
             if document.canCopyContents {
                 menu.addItem(contextMenuItem(title: L10n.text("Copy Snippet", "复制摘录"),
                     action: #selector(copyContext(_:)), payload: context))
+                if let page, let pagePoint, let formula = pdfView.selectFormula(at: pagePoint, on: page) {
+                    context.selection = formula
+                    menu.addItem(contextMenuItem(title: ShortcutCommand.copyAsLaTeX.menuTitle, command: .copyAsLaTeX,
+                        action: #selector(copyAsLaTeX(_:)), payload: context))
+                }
             }
             if document.canAddAnnotations {
                 menu.addItem(contextMenuItem(title: L10n.text("Edit Comment", "编辑批注"), command: .addComment,
@@ -184,6 +189,9 @@ final class ReaderAnnotationInteractionController: NSObject {
                     action: #selector(copyImage(_:)), payload: image))
             } else {
                 if context.selection == nil, let page, let pagePoint {
+                    context.selection = pdfView.selectFormula(at: pagePoint, on: page)
+                }
+                if context.selection == nil, let page, let pagePoint {
                     let index = page.characterIndex(at: pagePoint)
                     if index >= 0, page.characterBounds(at: index).contains(pagePoint) {
                         context.selection = page.selectionForWord(at: pagePoint)?.copy() as? PDFSelection
@@ -197,6 +205,8 @@ final class ReaderAnnotationInteractionController: NSObject {
                     if document.canCopyContents {
                         menu.addItem(contextMenuItem(title: L10n.text("Copy", "复制"),
                             action: #selector(copyContext(_:)), payload: context))
+                        menu.addItem(contextMenuItem(title: ShortcutCommand.copyAsLaTeX.menuTitle, command: .copyAsLaTeX,
+                            action: #selector(copyAsLaTeX(_:)), payload: context))
                         menu.addItem(contextMenuItem(title: L10n.text("Translate…", "翻译…"), command: .translateSelection,
                             action: #selector(translateContext(_:)), payload: context))
                     }
@@ -237,6 +247,10 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     private func selectedText(at point: CGPoint, on page: PDFPage) -> PDFSelection? {
+        if let selection = pdfView.currentSelection as? MathPDFSelection {
+            guard selection.rects(on: page).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(point) }) else { return nil }
+            return selection.copy() as? PDFSelection
+        }
         guard let selection = pdfView.currentSelection, selection.pages.contains(where: { $0 === page }),
               selection.selectionsByLine().contains(where: {
                   $0.pages.contains(where: { $0 === page }) && $0.bounds(for: page).insetBy(dx: -2, dy: -2).contains(point)
@@ -656,6 +670,13 @@ final class ReaderAnnotationInteractionController: NSObject {
             pdfView.copy(sender)
             pdfView.currentSelection = previous
         }
+    }
+
+    @objc
+    private func copyAsLaTeX(_ sender: NSMenuItem) {
+        guard let context = sender.representedObject as? MenuContext, isCurrent(context),
+              let selection = context.selection else { return }
+        pdfView.copyAsLaTeX(selection)
     }
 
     @objc

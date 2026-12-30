@@ -494,6 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .exportCleanCopy: { [weak self] in self?.exportCleanCopy(nil) },
             .copyHighlightsMarkdown: { [weak self] in self?.copyHighlightsMarkdown(nil) },
             .copyCurrentPDFPath: { [weak self] in self?.copyCurrentPDFPath(nil) },
+            .copyAsLaTeX: { [weak self] in self?.copyAsLaTeX(nil) },
             .copyCurrentPageAsImage: { [weak self] in self?.copyCurrentPageAsImage(nil) },
             .sendContextToCodex: { [weak self] in self?.sendContextToCodex(nil) },
             .sendCurrentPDFToCodex: { [weak self] in self?.sendCurrentPDFToCodex(nil) },
@@ -821,6 +822,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc func translateSelection(_ sender: Any?) { mainWindowController?.translateSelection() }
+    @objc func copyAsLaTeX(_ sender: Any?) { mainWindowController?.copyAsLaTeX() }
     @objc func showQuickOutline(_ sender: Any?) { mainWindowController?.showQuickOutline() }
     @objc func splitCurrentPDFRight(_ sender: Any?) {
         mainWindowController?.showSplitPicker(layout: .sideBySide)

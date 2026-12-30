@@ -164,6 +164,7 @@ final class ReaderViewController: NSViewController {
         self.windowID = windowID
         self.readingFocusSettings = documentStore.appConfiguration.reader.readingFocus
         super.init(nibName: nil, bundle: nil)
+        pdfView.mathPages = documentStore.mathPages
         title = L10n.text("Reader", "阅读器")
     }
 
@@ -244,6 +245,13 @@ final class ReaderViewController: NSViewController {
         }
         pdfView.contextMenuProvider = { [weak self] event in
             self?.annotationInteraction.makeContextMenu(for: event)
+        }
+        pdfView.onMathCopyCompleted = { [weak self] result in
+            if result.recognized == 0 {
+                self?.showSwitchTitleToast(L10n.text("No formula recognized. Copied original text.", "未识别到公式，已复制原文"))
+            } else if result.preserved > 0 {
+                self?.showSwitchTitleToast(L10n.text("Uncertain parts kept as text", "无法确定的部分已保留原文"))
+            }
         }
         annotationInteraction.onTranslateSelectionRequested = { [weak self] selection in
             guard let self, let sessionID = self.displayedSessionID else { return }

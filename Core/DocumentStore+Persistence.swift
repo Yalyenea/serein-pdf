@@ -7,6 +7,7 @@ extension DocumentStore {
         for operation in searchOperations.values { operation.cancel() }
         searchOperations.removeAll()
         sessions = []
+        mathPages.invalidate()
         pdfDocumentCache.removeAll()
         pdfDocumentRecency.removeAll()
         searchSnapshots.removeAll()

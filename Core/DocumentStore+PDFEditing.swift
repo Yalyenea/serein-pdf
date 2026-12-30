@@ -24,6 +24,7 @@ extension DocumentStore {
         NotificationCenter.default.post(name: .pdfPagesWillChange, object: document, userInfo: [
             "mapping": mapping, DocumentStoreChange.sessionIDsUserInfoKey: affected
         ])
+        mathPages.invalidate(document)
         edit.apply(to: document, undo: undo, mapping: mapping)
         sessions[index].edits.pageRevision = undo ? edit.previousRevision : edit.revision
         sessions[index].edits.dirtySince = sessions[index].isDirty ? (sessions[index].dirtySince ?? Date()) : nil

@@ -266,6 +266,8 @@ extension AppDelegate {
             openContainingFolderItem,
             menus.openWithItem,
             copyCurrentPDFPathItem,
+            makeConfiguredMenuItem(title: ShortcutCommand.copyAsLaTeX.menuTitle,
+                                   command: .copyAsLaTeX, action: #selector(copyAsLaTeX(_:))),
             copyCurrentPageAsImageItem,
             reopenClosedItem,
             findItem,
@@ -985,6 +987,8 @@ extension AppDelegate {
             return windowID.map { documentStore.recentDocumentEntries(in: $0).isEmpty == false } == true
         case #selector(translateSelection(_:)):
             return canUseReaderShortcuts && controller?.selectedReaderText != nil
+        case #selector(copyAsLaTeX(_:)):
+            return canUseReaderShortcuts && controller?.canCopyAsLaTeX == true
         case #selector(showQuickOutline(_:)), #selector(splitCurrentPDFRight(_:)), #selector(splitCurrentPDFDown(_:)):
             return canUseReaderShortcuts && activePDFSession != nil
         case #selector(focusPaneLeft(_:)), #selector(focusPaneDown(_:)),

@@ -115,6 +115,51 @@ final class ReaderMenuKeyboardTests: XCTestCase {
         XCTAssertFalse(delegate.validateMenuItem(item))
     }
 
+    func testLaTeXShortcutUsesTheNewSelectionBeforeOpeningFileMenu() throws {
+        let app = NSApplication.shared
+        let savedMenu = app.mainMenu, savedWindows = app.windowsMenu
+        let store = makeIsolatedDocumentStore()
+        let session = try store.open(documentAt: MathFixtures.url())
+        let controller = MainWindowController(documentStore: store)
+        let window = try XCTUnwrap(controller.window as? ReaderShortcutWindow)
+        let delegate = AppDelegate()
+        delegate.installMenuForTesting(documentStore: store, controllers: [controller])
+        defer {
+            NotificationCenter.default.removeObserver(delegate)
+            controller.close()
+            app.mainMenu = savedMenu
+            app.windowsMenu = savedWindows
+        }
+        let split = try XCTUnwrap(window.contentViewController as? SplitViewController)
+        window.layoutIfNeeded()
+        let view = split.readerWorkspaceViewController.activeReaderViewController().pdfView
+        let document = try store.pdfDocument(for: session.id)
+        let page = try XCTUnwrap(document.page(at: 0))
+        let copy = try XCTUnwrap(find(.copyAsLaTeX, in: XCTUnwrap(app.mainMenu)))
+        let shortcuts = ReaderShortcutsController(
+            shortcutsProvider: { store.appConfiguration.shortcuts.bindings },
+            handlerProvider: { [weak delegate] in delegate?.shortcutHandlerMap() ?? [:] }
+        )
+        controller.installPlainShortcutHandler { shortcuts.handleShortcutEvent(for: $0, in: $1) }
+        let event = makeKeyEvent(characters: "Ç", keyCode: 8, charactersIgnoringModifiers: "C",
+                                 modifierFlags: [.command, .option, .shift], window: window)
+        let selection = try MathFixtures.whole(page)
+        delegate.withCommandWindowContext(controller.windowID) {
+            delegate.refreshManagedMenuState()
+            XCTAssertFalse(copy.isEnabled)
+            view.currentSelection = selection
+            XCTAssertTrue(delegate.validateMenuItem(copy))
+            // Cancel synchronously before the copy can touch the system clipboard.
+            defer { view.mathCopyTask?.cancel() }
+            XCTAssertTrue(window.performKeyEquivalent(with: event))
+            XCTAssertNotNil(view.mathCopyTask)
+        }
+        let editor = NSTextView()
+        window.contentView?.addSubview(editor)
+        XCTAssertTrue(window.makeFirstResponder(editor))
+        XCTAssertFalse(shortcuts.handleShortcutEvent(for: event, in: window))
+    }
+
     func testAuxiliaryEditorsKeepControlBindingsWithSplitReaderOpen() throws {
         guard ProcessInfo.processInfo.environment["SEREIN_KEYBOARD_TEST_CHILD"] == "1" else {
             try runInIsolatedApplication()

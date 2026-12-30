@@ -34,6 +34,7 @@ Requires an Apple silicon Mac running macOS 14 or later. Selection translation r
 - **PDF copies.** Export an editable copy to keep working, a flattened copy to keep marks visible when annotations are hidden, or a clean copy to remove annotations. Flattening a form makes its displayed values permanent in the copy.
 - **Link previews.** Preview internal references in a resizable window, pin them, or open them in a split.
 - **Reading tools.** Fit to text width, lock horizontal panning, and follow the cursor with a reading focus band.
+- **Copy as LaTeX.** Double-click an equation or select a passage that includes math, then press `⇧⌥⌘C`. Serein keeps the surrounding prose and converts recognized formulas to LaTeX on your Mac.
 - **Image copying.** Right-click an embedded image to copy it, or choose Copy Area and drag around a chart, text, or annotations. Release to copy; press Escape to cancel.
 - **Themes.** Press `⌘K` then `T` to search the presets. Preview with ↑ and ↓, press Return to save, or press Escape to cancel. Customize the page and window colors separately.
 - **Translation.** Translate Chinese and English selections, look up words, and save translations as comments.
@@ -65,6 +66,7 @@ Choose **Export Editable Copy** to keep editing. Choose **Export Flattened Copy*
 | Open PDFs | `⌘O` |
 | All Pages Overview | `⇧⌘O` |
 | Find in current PDF / open PDFs | `⌘F` / `⇧⌘F` |
+| Copy selection as LaTeX | `⇧⌥⌘C` |
 | Highlight / underline / strikethrough | `A` / `U` / `S` |
 | Choose a color with the palette open or in continuous markup | `1`–`6` |
 | Save an inline comment | `⌘Return` |
@@ -121,6 +123,10 @@ After `just test` and local package checks pass, push a `vX.Y.Z` tag matching `R
 To build a DMG without publishing it, run **Release** manually with `release_tag` blank. To recover a failed tag build using the current workflow, select `main` and enter the existing tag. The build uses that tag’s source.
 
 See [PROJECT.md](PROJECT.md) for architecture and behavior, [TASKS.md](TASKS.md) for planned work, and [REVIEW.md](REVIEW.md) for engineering debt.
+
+## Acknowledgments
+
+Thanks to Ondřej Pulc for [Textglide](https://github.com/exezbcz/textglide), which inspired Serein’s Copy as LaTeX feature.
 
 ## License
 

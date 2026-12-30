@@ -23,6 +23,7 @@ final class ReaderShortcutsController {
     static let windowRoutedCommands: [ShortcutCommand] = [
         .navigateBack,
         .navigateForward,
+        .copyAsLaTeX,
         .translateSelection,
         .quickOutline,
         .splitCurrentPDFRight,

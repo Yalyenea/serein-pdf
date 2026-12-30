@@ -127,6 +127,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case exportCleanCopy = "export_clean_copy"
     case copyHighlightsMarkdown = "copy_highlights_markdown"
     case copyCurrentPDFPath = "copy_current_pdf_path"
+    case copyAsLaTeX = "copy_as_latex"
     case copyCurrentPageAsImage = "copy_current_page_as_image"
     case sendContextToCodex = "send_context_to_codex"
     case sendCurrentPDFToCodex = "send_current_pdf_to_codex"
@@ -273,6 +274,8 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             L10n.text("Copy Highlights as Markdown", "将高亮复制为 Markdown")
         case .copyCurrentPDFPath:
             L10n.text("Copy Current PDF Path", "复制当前 PDF 路径")
+        case .copyAsLaTeX:
+            L10n.text("Copy as LaTeX", "复制为 LaTeX")
         case .copyCurrentPageAsImage:
             L10n.text("Copy Page as Image", "将当前页复制为图片")
         case .sendContextToCodex:
@@ -491,7 +494,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .openLibraryPDF, .refreshLibraryIndex, .openLibrarySettings,
              .openShortcutSettings, .shareDocument, .printDocument, .mergePDFs, .organizePages,
              .exportEditableCopy, .exportFixedCopy, .exportCleanCopy,
-             .copyCurrentPDFPath, .copyCurrentPageAsImage, .sendContextToCodex,
+             .copyCurrentPDFPath, .copyAsLaTeX, .copyCurrentPageAsImage, .sendContextToCodex,
              .sendCurrentPDFToCodex, .showRecentFilesPalette, .openContainingFolder,
              .reopenLastClosed, .newBlankTab:
             .documents

@@ -274,13 +274,21 @@ final class PDFReaderClipView: NSClipView {
 
 final class ReaderPDFView: PDFView {
     let commentIcons = CommentIconPlacement()
+    lazy var mathPages = MathPageCache()
+    var onMathCopyCompleted: ((MathCopyResult) -> Void)?
+    var mathCopyTask: Task<Void, Never>?
     // PDFKit reads its native document getter from the form-filling queue.
     // Clear our UI cache explicitly without overriding that getter in Swift.
     func setReaderDocument(_ document: PDFDocument?) {
+        mathCopyTask?.cancel()
+        mathCopyTask = nil
         areaSelectionOverlay?.cancel()
         commentIcons.retainPages([])
+        unindexedSelection = nil
         textSelectionAnchor = nil
-        markupPress = nil
+        selectionPress = nil
+        selectionOverlay?.removeFromSuperview()
+        selectionOverlay = nil
         self.document = document
     }
     var onLayoutCompleted: (() -> Void)?
@@ -305,17 +313,72 @@ final class ReaderPDFView: PDFView {
 
     private var pointerTrackingArea: NSTrackingArea?
     private var textSelectionAnchor: (page: PDFPage, point: NSPoint)?
-    private var markupPress: (click: AnnotationClick, dragged: Bool)?
+    private var selectionPress: (click: AnnotationClick, annotation: Bool, dragged: Bool)? {
+        didSet {
+            if selectionPress == nil {
+                selectionAutoscroll?.cancel()
+                selectionAutoscroll = nil
+            }
+        }
+    }
+    private var selectionAutoscroll: Task<Void, Never>?
+    private var unindexedSelection: MathPDFSelection?
+    private var observesSelection = false
+    var selectionOverlay: ReaderSelectionOverlay?
     nonisolated(unsafe) private var textSelectionMouseMonitor: Any?
+
+    // PDFView discards a selection with no text ranges. A standalone glyph
+    // without a Unicode mapping can still have a known shape and position.
+    override var currentSelection: PDFSelection? {
+        get { super.currentSelection ?? unindexedSelection }
+        set {
+            let wasUnindexed = unindexedSelection != nil
+            unindexedSelection = nil
+            super.currentSelection = newValue
+            if let selection = newValue as? MathPDFSelection, !selection.hasNativeRanges {
+                unindexedSelection = selection
+            }
+            if wasUnindexed || unindexedSelection != nil { refreshTextSelection() }
+        }
+    }
+
+    override func clearSelection() {
+        unindexedSelection = nil
+        super.clearSelection()
+        if selectionOverlay != nil { refreshTextSelection() }
+    }
+
+    override func copy(_ sender: Any?) {
+        guard let selection = currentSelection as? MathPDFSelection, selection.hasCorrectedText else {
+            super.copy(sender)
+            return
+        }
+        guard document?.canCopyContents == true, let text = selection.string else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if !observesSelection && window != nil {
+            for name: Notification.Name in [.PDFViewSelectionChanged, .PDFViewScaleChanged, .PDFViewVisiblePagesChanged] {
+                NotificationCenter.default.addObserver(self, selector: #selector(refreshTextSelection), name: name, object: self)
+            }
+            NotificationCenter.default.addObserver(self, selector: #selector(endWindowDrag(_:)),
+                                                   name: NSWindow.didResignKeyNotification, object: nil)
+            observesSelection = true
+        }
+        selectionPress = nil
+        refreshTextSelection()
         if let textSelectionMouseMonitor {
             NSEvent.removeMonitor(textSelectionMouseMonitor)
             self.textSelectionMouseMonitor = nil
         }
         textSelectionAnchor = nil
-        guard window != nil else { return }
+        guard window != nil else {
+            mathCopyTask?.cancel()
+            return
+        }
         textSelectionMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             let handled = MainActor.assumeIsolated {
                 guard let self, event.window === self.window,
@@ -350,11 +413,13 @@ final class ReaderPDFView: PDFView {
 
     override func layout() {
         super.layout()
+        if selectionOverlay != nil { refreshTextSelection() }
         onLayoutCompleted?()
     }
 
     override func layoutDocumentView() {
         super.layoutDocumentView()
+        if selectionOverlay != nil { refreshTextSelection() }
         onLayoutCompleted?()
     }
 
@@ -406,6 +471,7 @@ final class ReaderPDFView: PDFView {
         if let event = NSApp.currentEvent,
            event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)),
            bounds.contains(localPoint) { return self }
+        if let press = selectionPress, press.click.event === NSApp.currentEvent, bounds.contains(localPoint) { return self }
         if bounds.contains(localPoint), managedAnnotation(at: localPoint) != nil {
             return self
         }
@@ -420,6 +486,7 @@ final class ReaderPDFView: PDFView {
     }
 
     private func handleTextSelectionMouseDown(_ event: NSEvent) -> Bool {
+        selectionPress = nil
         guard !event.modifierFlags.contains(.control) else { return false }
         let point = convert(event.locationInWindow, from: nil)
         let endpoint = textEndpoint(at: point)
@@ -427,15 +494,27 @@ final class ReaderPDFView: PDFView {
            let anchor = textSelectionAnchor, let endpoint,
            let selection = textSelection(from: anchor, to: endpoint) {
             window?.makeFirstResponder(self)
-            setCurrentSelection(selection, animate: false)
+            currentSelection = selection
             return true
         }
         textSelectionAnchor = internalLink(at: event) == nil && managedAnnotation(at: point) == nil ? endpoint : nil
+        guard let start = textSelectionAnchor, event.clickCount == 1 || event.clickCount == 2,
+              event.modifierFlags.intersection([.command, .option, .shift]).isEmpty,
+              start.page.annotation(at: start.point) == nil,
+              let layout = mathPages.layoutForHitTesting(start.page), layout.improvesSelection,
+              layout.nearText(start.point) else { return false }
+        if event.clickCount == 2 && layout.formula(at: start.point) == nil { return false }
+        selectionPress = (AnnotationClick(event: event, page: start.page, point: start.point), false, false)
         return false
     }
 
     override func mouseDown(with event: NSEvent) {
-        markupPress = nil
+        if let press = selectionPress, press.click.event === event {
+            window?.makeFirstResponder(self)
+            currentSelection = event.clickCount == 2 ? selectFormula(at: press.click.point, on: press.click.page) : nil
+            return
+        }
+        selectionPress = nil
         if event.modifierFlags.contains(.control) {
             rightMouseDown(with: event)
             return
@@ -459,7 +538,7 @@ final class ReaderPDFView: PDFView {
                HighlightService.highlightAnnotation(at: start.point, on: start.page) != nil {
                 window?.makeFirstResponder(self)
                 currentSelection = nil
-                markupPress = (click, false)
+                selectionPress = (click, true, false)
                 return
             }
             if onAnnotationActivationRequested(click) { return }
@@ -468,27 +547,50 @@ final class ReaderPDFView: PDFView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let press = markupPress else { super.mouseDragged(with: event); return }
+        guard let press = selectionPress else { super.mouseDragged(with: event); return }
         let point = event.locationInWindow, start = press.click.event.locationInWindow
         guard press.dragged || hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
-        markupPress?.dragged = true
-        _ = documentView?.autoscroll(with: event)
-        guard let end = textEndpoint(at: convert(point, from: nil)) else { return }
+        selectionPress?.dragged = true
+        selectionAutoscroll?.cancel()
+        guard extendDrag(with: event) else { return }
+        // AppKit stops delivering drag events when the pointer rests past
+        // the edge. Keep using the last position until the next event.
+        selectionAutoscroll = Task { [weak self] in
+            repeat {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            } while !Task.isCancelled && self?.extendDrag(with: event) == true
+        }
+    }
+
+    @objc private func endWindowDrag(_ note: Notification) {
+        if note.object as? NSWindow === window { selectionPress = nil }
+    }
+
+    private func extendDrag(with event: NSEvent) -> Bool {
+        guard let press = selectionPress, press.click.page.document === document, let documentView,
+              window === event.window, !isHiddenOrHasHiddenAncestor else { return false }
+        let prior = documentView.visibleRect.origin
+        let scrolled = documentView.autoscroll(with: event)
+        let local = convert(event.locationInWindow, from: nil)
+        guard let page = page(for: local, nearest: true) else { return false }
+        let end = (page, convert(local, to: page))
         currentSelection = textSelection(from: (press.click.page, press.click.point), to: end)
+        return scrolled && documentView.visibleRect.origin != prior
     }
 
     private func textSelection(from anchor: (page: PDFPage, point: NSPoint),
                                to end: (page: PDFPage, point: NSPoint)) -> PDFSelection? {
         guard let document, anchor.page.document === document, end.page.document === document else { return nil }
+        if let selection = geometricSelection(from: anchor, to: end) { return selection }
         let forward = document.index(for: anchor.page) <= document.index(for: end.page)
         let (first, last) = forward ? (anchor, end) : (end, anchor)
         return document.selection(from: first.page, at: first.point, to: last.page, at: last.point)
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let press = markupPress else { super.mouseUp(with: event); return }
-        markupPress = nil
-        if !press.dragged, press.click.page.document === document {
+        guard let press = selectionPress else { super.mouseUp(with: event); return }
+        selectionPress = nil
+        if press.annotation, !press.dragged, press.click.page.document === document {
             _ = onAnnotationActivationRequested?(press.click)
         }
     }

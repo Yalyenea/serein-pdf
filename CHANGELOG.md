@@ -4,6 +4,8 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+- Double-click an equation to select it, or drag across text and math. Press `⇧⌥⌘C` or choose **Copy as LaTeX** from the context menu to copy recognized formulas with the surrounding text.
+
 ## [0.11.0] - 2026-12-28
 
 ### Highlights and comments

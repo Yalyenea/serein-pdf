@@ -772,6 +772,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         splitViewController.readerWorkspaceViewController.activeReaderViewController().translateSelection()
     }
 
+    var canCopyAsLaTeX: Bool {
+        readerWorkspace.activeReaderViewController().pdfView.canCopyAsLaTeX
+    }
+
+    func copyAsLaTeX() {
+        readerWorkspace.activeReaderViewController().pdfView.copyAsLaTeX()
+    }
+
     var isReaderSplitEnabled: Bool {
         documentStore.isSplitEnabled(in: windowID)
     }

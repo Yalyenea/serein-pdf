@@ -48,9 +48,8 @@ enum HighlightService {
         var records: [HighlightAnnotationRecord] = []
         let groupID = UUID().uuidString
 
-        for lineSelection in explodedSelections(selection) {
-            for page in lineSelection.pages {
-                let bounds = lineSelection.bounds(for: page)
+        for (page, rects) in selectionRects(selection) {
+            for bounds in rects {
                 guard bounds.isNull == false, bounds.isEmpty == false else { continue }
 
                 let annotation = PDFAnnotation(bounds: bounds, forType: type.pdfSubtype, withProperties: nil)
@@ -247,9 +246,14 @@ enum HighlightService {
         Set(records.map { resolvedGroupID(for: $0.annotation) })
     }
 
-    private static func explodedSelections(_ selection: PDFSelection) -> [PDFSelection] {
+    private static func selectionRects(_ selection: PDFSelection) -> [(PDFPage, [CGRect])] {
+        if let math = selection as? MathPDFSelection {
+            return math.pages.map { ($0, math.rects(on: $0)) }
+        }
         let lineSelections = selection.selectionsByLine()
-        return lineSelections.isEmpty ? [selection] : lineSelections
+        return (lineSelections.isEmpty ? [selection] : lineSelections).flatMap { line in
+            line.pages.map { ($0, [line.bounds(for: $0)]) }
+        }
     }
 
     static func isMarkupAnnotation(_ annotation: PDFAnnotation) -> Bool {

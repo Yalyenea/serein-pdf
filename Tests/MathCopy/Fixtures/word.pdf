@@ -1,0 +1,65 @@
+%PDF-2.0
+1 0 obj
+<</Type /Catalog /Pages 2 0 R /MarkInfo <</Marked true>> /StructTreeRoot 7 0 R>>
+endobj
+2 0 obj
+<</Type /Pages /Kids [3 0 R] /Count 1>>
+endobj
+3 0 obj
+<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /StructParents 0 /Resources <</Font <</F1 5 0 R /F2 6 0 R>>>>>>
+endobj
+4 0 obj
+<< /Length 218>>
+stream
+/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (The slope is ) Tj ET EMC
+/Formula <</MCID 1>> BDC BT /F2 12 Tf 150 700 Td (dy dx) Tj ET EMC
+/P <</MCID 2>> BDC BT /F1 12 Tf 184 700 Td (at every point of the curve.) Tj ET EMC
+endstream
+endobj
+5 0 obj
+<</Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding>>
+endobj
+6 0 obj
+<</Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding>>
+endobj
+7 0 obj
+<</Type /StructTreeRoot /K 8 0 R /ParentTree <</Nums [0 [9 0 R 10 0 R 9 0 R]]>>>>
+endobj
+8 0 obj
+<</Type /StructElem /S /Document /P 7 0 R /K 9 0 R>>
+endobj
+9 0 obj
+<</Type /StructElem /S /P /P 8 0 R /Pg 3 0 R /K [0 10 0 R 2]>>
+endobj
+10 0 obj
+<</Type /StructElem /S /Formula /P 9 0 R /Pg 3 0 R /K 1 /A <</O /MSFT_Office /MSFT_MathML <feff003c006d00610074006800200078006d006c006e0073003d00220068007400740070003a002f002f007700770077002e00770033002e006f00720067002f0031003900390038002f004d006100740068002f004d006100740068004d004c0022003e003c006d0066007200610063003e003c006d0072006f0077003e003c006d0069003e0064003c002f006d0069003e003c006d0069003e0079003c002f006d0069003e003c002f006d0072006f0077003e003c006d0072006f0077003e003c006d0069003e0064003c002f006d0069003e003c006d0069003e0078003c002f006d0069003e003c002f006d0072006f0077003e003c002f006d0066007200610063003e003c002f006d006100740068003e>>>>>
+endobj
+11 0 obj
+<</Type /Filespec /F (formula.xml) /UF (formula.xml) /AFRelationship /Supplement /EF <</F 12 0 R>>>>
+endobj
+12 0 obj
+<</Type /EmbeddedFile /Subtype /application#2Fmathml+xml /Length 137>>
+stream
+<math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mrow><mi>d</mi><mi>y</mi></mrow><mrow><mi>d</mi><mi>x</mi></mrow></mfrac></math>
+endstream
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000105 00000 n 
+0000000160 00000 n 
+0000000307 00000 n 
+0000000575 00000 n 
+0000000672 00000 n 
+0000000770 00000 n 
+0000000867 00000 n 
+0000000935 00000 n 
+0000001013 00000 n 
+0000001678 00000 n 
+0000001795 00000 n 
+trailer
+<</Size 13 /Root 1 0 R>>
+startxref
+2037
+%%EOF

@@ -324,6 +324,7 @@ struct AppConfiguration: Equatable, Sendable {
             .printDocument: KeyboardShortcut(key: "p", modifiers: [.command]),
             .copyHighlightsMarkdown: KeyboardShortcut(key: "e", modifiers: [.command, .shift]),
             .copyCurrentPDFPath: KeyboardShortcut(key: "c", modifiers: [.command, .shift]),
+            .copyAsLaTeX: KeyboardShortcut(key: "c", modifiers: [.command, .option, .shift]),
             .copyCurrentPageAsImage: KeyboardShortcut(key: "c", modifiers: [.command, .option]),
             .sendContextToCodex: KeyboardShortcut(key: "c", modifiers: [.command, .control]),
             .sendCurrentPDFToCodex: KeyboardShortcut(key: "c", modifiers: [.command, .control, .shift]),

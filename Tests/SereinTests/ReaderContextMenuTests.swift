@@ -23,12 +23,15 @@ final class ReaderContextMenuTests: XCTestCase {
         let selection = try fixture.selection("alpha")
         fixture.reader.pdfView.currentSelection = selection
         let menu = try fixture.menu(over: selection)
-        XCTAssertEqual(titles(menu), ["Copy", "Translate…", "Mark Up", "Add Comment", "Copy Area…", "Send Selection to Codex"])
+        XCTAssertEqual(titles(menu), ["Copy", "Copy as LaTeX", "Translate…", "Mark Up", "Add Comment", "Copy Area…", "Send Selection to Codex"])
         let markup = try XCTUnwrap(menu.item(withTitle: "Mark Up")?.submenu)
         XCTAssertEqual(titles(markup), ["Highlight", "Underline", "Strikethrough"])
         let copy = try XCTUnwrap(menu.item(withTitle: "Copy"))
         XCTAssertEqual(copy.keyEquivalent, "c")
         XCTAssertEqual(copy.keyEquivalentModifierMask, [.command])
+        let latex = try XCTUnwrap(menu.item(withTitle: "Copy as LaTeX"))
+        XCTAssertEqual(latex.keyEquivalent, "c")
+        XCTAssertEqual(latex.keyEquivalentModifierMask, [.command, .option, .shift])
         fixture.reader.pdfView.currentSelection = try fixture.selection("beta")
         preservingClipboard {
             menu.performActionForItem(at: menu.index(of: copy))
@@ -48,7 +51,7 @@ final class ReaderContextMenuTests: XCTestCase {
         // PDF permission flags: commenting (bit 6) and content copying (bit 4).
         for (permissions, expected) in [
             (1 << 6, ["Mark Up", "Add Comment"]),
-            (1 << 4, ["Copy", "Translate…", "Copy Area…", "Send Selection to Codex"]),
+            (1 << 4, ["Copy", "Copy as LaTeX", "Translate…", "Copy Area…", "Send Selection to Codex"]),
         ] {
             let fixture = try Fixture(permissions: permissions)
             defer { fixture.window.close() }
@@ -303,6 +306,9 @@ final class ReaderContextMenuTests: XCTestCase {
         let replacement = try EmbeddedImagePDFFixture.document(content: "")
         fixture.reader.pdfView.setReaderDocument(replacement)
         markup.performActionForItem(at: 0)
+        let latex = try XCTUnwrap(menu.item(withTitle: "Copy as LaTeX"))
+        menu.performActionForItem(at: menu.index(of: latex))
+        XCTAssertNil(fixture.reader.pdfView.mathCopyTask)
         menu.performActionForItem(at: menu.index(of: translate))
         let area = try XCTUnwrap(menu.item(withTitle: "Copy Area…"))
         menu.performActionForItem(at: menu.index(of: area))

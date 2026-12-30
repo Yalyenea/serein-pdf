@@ -120,6 +120,7 @@ final class DocumentStore {
     /// the first session opens (which restores the pane).
     var outlineAutoHiddenWindowIDs: Set<UUID> = []
     var pdfDocumentCache: [UUID: PDFDocument] = [:]
+    let mathPages = MathPageCache()
     var pdfDocumentRecency: [UUID] = []
     var searchSnapshots: [UUID: SearchSnapshot] = [:]
     var searchOperations: [UUID: DocumentSearchOperation] = [:]
@@ -162,6 +163,7 @@ final class DocumentStore {
             queue: .main
         )
         memoryPressureSource.setEventHandler { [weak self] in
+            self?.mathPages.invalidate()
             self?.discardCleanBackgroundDocuments()
         }
         memoryPressureSource.resume()
@@ -853,7 +855,9 @@ final class DocumentStore {
     }
 
     func discardPDFDocumentCache(for sessionID: UUID) {
-        pdfDocumentCache.removeValue(forKey: sessionID)
+        if let document = pdfDocumentCache.removeValue(forKey: sessionID) {
+            mathPages.invalidate(document)
+        }
         pdfDocumentRecency.removeAll { $0 == sessionID }
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[index].searchCache.clear()

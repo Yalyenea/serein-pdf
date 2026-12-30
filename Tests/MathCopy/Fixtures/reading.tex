@@ -1,0 +1,72 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\pagestyle{empty}
+\setlength{\textwidth}{470pt}
+\setlength{\textheight}{680pt}
+\setlength{\oddsidemargin}{-8pt}
+\setlength{\topmargin}{-34pt}
+\setlength{\parindent}{0pt}
+\begin{document}
+\textbf{1 \quad An empirical estimate}\par\medskip
+We record the samples $x_1,\dots,x_n$ and denote their mean by $\mu$.
+We can evaluate the variance in two passes.
+\begin{align*}
+\mu &= \frac{1}{n}\sum_{i=1}^{n}x_i,\\
+\sigma^2 &= \frac{1}{n}\sum_{i=1}^n(x_i-\mu)^2.
+\end{align*}
+The square root $\sigma=\sqrt{\sigma^2}$ is measured in the original units.
+\bigskip\bigskip
+
+\textbf{2 \quad Working in two columns}\par\medskip
+\begin{minipage}[t]{221pt}
+Consider a sequence of observations.\\
+For each $x_i$ we define $z_i=x_i-\mu$.\\
+The centered data have zero mean.\\
+An independent check gives
+\[
+  \frac{1}{n}\sum_{i=1}^{n} z_i = 0.
+\]
+This completes the first calculation.\\
+We now turn to the noisy setting.
+\end{minipage}\hfill
+\begin{minipage}[t]{221pt}
+A second sample is collected at noon.\\
+Let $y_i$ be the new observations.\\
+The instruments report an offset.\\
+We estimate that quantity by
+\[
+  \delta = \frac{1}{n}\sum_{i=1}^{n}(y_i-x_i).
+\]
+The correction is applied only once.\\
+These two cases agree when $\delta=0$.
+\end{minipage}
+\bigskip\bigskip
+
+\textbf{3 \quad A change of basis}\par\medskip
+The map acts on the first two coordinates of the vector.
+\[
+R(\theta)\begin{bmatrix}x\\y\end{bmatrix} =
+\begin{bmatrix}
+\cos\theta & -\sin\theta\\
+\sin\theta & \cos\theta
+\end{bmatrix}
+\begin{bmatrix}x\\y\end{bmatrix}.
+\]
+An incomplete selection of the quotient $\frac{x+1}{y-1}$ has no unique interpretation.
+\bigskip
+
+\textbf{4 \quad A formula continued on the next line}\par\medskip
+\makebox[\linewidth][s]{With the same two estimates we can refine the approximation once more to get $S_h=T_h+(T_h-$}\\
+$T_{2h})/3$ before rounding the answer.
+\bigskip
+
+\begin{center}
+\begin{tabular}{lrrrrrr}
+Method & 8 & 16 & 32 & 64 & 128 & 256 \\
+\hline
+Sample & 5 & 10 & 17 & 38 & 72 & 143 \\
+\end{tabular}
+\end{center}
+Consider $u_i,\ v_i$ in one expression and $s=x+y,$ $t=x-y$ in two.
+The comma in $(x,y)$ belongs to the pair.
+\end{document}
