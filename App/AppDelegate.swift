@@ -150,10 +150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         updateRecentFilesMenu()
         startAutoSaveTimer()
         #if DEBUG
-        if ProcessInfo.processInfo.environment["SEREIN_BACKGROUND_PREVIEW"] != "1" { NSApp.activate() }
+        let backgroundPreview = ProcessInfo.processInfo.environment["SEREIN_BACKGROUND_PREVIEW"] == "1"
         #else
-        NSApp.activate()
+        let backgroundPreview = false
         #endif
+        if !backgroundPreview { NSApp.activate() }
         requestDefaultUsersAccessIfNeeded()
 
         if pendingOpenURLs.isEmpty == false {
@@ -186,7 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 self?.appConfiguration.updates.autoCheck ?? true
             }
         )
-        appUpdateCoordinator?.scheduleLaunchCheck()
+        // A modal release prompt prevents a background preview from quitting.
+        if !backgroundPreview { appUpdateCoordinator?.scheduleLaunchCheck() }
     }
 
     func startAutoSaveTimer() {

@@ -175,6 +175,8 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 配置文件:`~/Library/Application Support/Serein/config.toml` — schema 与默认值见 `Core/AppConfiguration.swift`;`access.root_bookmarks` 由 Serein 管理,默认用于跨重装保留 `/Users` 访问授权。`[updates]` 控制 GitHub Releases 自动更新(`auto_check` / 私有仓库所需的 `github_token`)。
 
+Debug 版以 `SEREIN_BACKGROUND_PREVIEW=1` 启动时不抢焦点，并跳过启动更新检查，避免更新对话框阻塞后台预览退出。正常启动和发布版沿用用户的更新设置。
+
 `Cmd+Shift+P` 打开命令面板。阅读窗口收到 `Cmd+K` 后等待第二段，超时 2 秒、按 Esc、点击鼠标或窗口失焦时取消。两组按键均保留。配置项只定义可选的单段入口，设为 `none` 不会移除内置两段式快捷键。
 
 **PDF 编辑与页面整理**
