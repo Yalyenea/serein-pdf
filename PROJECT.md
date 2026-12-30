@@ -177,7 +177,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 配置文件:`~/Library/Application Support/Serein/config.toml` — schema 与默认值见 `Core/AppConfiguration.swift`;`access.root_bookmarks` 由 Serein 管理,默认用于跨重装保留 `/Users` 访问授权。`[updates]` 控制 GitHub Releases 自动更新(`auto_check` / 私有仓库所需的 `github_token`)。
 
-启动检查发现新版时显示随主题与 Liquid Glass 刷新的非模态更新窗口，支持跳过当前版本。手动检查即使已是最新版也可查看发布亮点。下载支持进度、取消和重试，校验通过后关闭窗口会保留已下载 DMG 并在应用菜单提示安装，用户可稍后继续安装或主动丢弃。只有正常退出获准后才启动安装程序。Debug 版以 `SEREIN_BACKGROUND_PREVIEW=1` 启动时不抢焦点，并跳过启动更新检查。
+启动检查发现新版时显示随主题与 Liquid Glass 刷新的非模态更新窗口，支持跳过当前版本。手动检查即使已是最新版也可查看发布亮点。下载支持进度、取消和重试，校验通过后关闭窗口会保留已下载 DMG 并在应用菜单提示安装，用户可稍后继续安装或主动丢弃。只有正常退出获准后才安装：退出前完成 `-noverify` 挂载、可写性校验与同目录暂存拷贝，随后通过 `POSIX_SPAWN_SETSID` 启动脱离进程组的轻量脚本在退出后原子替换并重启。Debug 版以 `SEREIN_BACKGROUND_PREVIEW=1` 启动时不抢焦点，并跳过启动更新检查。
 
 发布流程把 `CHANGELOG.md` 中对应版本的内容写入 GitHub Release。用 `### What’s new` 与 `### 更新亮点` 分别列出英文和中文摘要，每条用加粗的功能名开头，紧跟操作方法。应用按界面语言展示至多 5 条，引用块作为升级提醒置顶。没有摘要的版本从各节首条提取亮点。
 

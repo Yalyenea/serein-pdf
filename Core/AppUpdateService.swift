@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Darwin
 
 /// GitHub Releases based updater for direct-distributed Serein builds.
 struct AppUpdateService: Sendable {
@@ -31,6 +32,7 @@ struct AppUpdateService: Sendable {
         case noReleaseAsset
         case invalidVersion(String)
         case downloadFailed(String)
+        case installFailed(String)
         case missingGitHubToken
 
         var errorDescription: String? {
@@ -49,6 +51,8 @@ struct AppUpdateService: Sendable {
                 L10n.text("Invalid version string: \(value)", "版本号无效：\(value)")
             case let .downloadFailed(detail):
                 L10n.text("Download failed: \(detail)", "下载失败：\(detail)")
+            case let .installFailed(detail):
+                L10n.text("Installation failed: \(detail)", "安装失败：\(detail)")
             case .missingGitHubToken:
                 L10n.text("This repository is private. Add a GitHub token under [updates] github_token.", "此仓库为私有仓库。请在 [updates] github_token 中添加 GitHub 令牌。")
             }
@@ -258,62 +262,122 @@ struct AppUpdateService: Sendable {
 
     // MARK: - Install
 
-    /// Writes a helper script that waits for this process to exit, then installs and relaunches.
+    /// Mounts the validated DMG and copies `Serein.app` beside the destination before quitting.
+    /// Staging in-process avoids slow DMG work after exit, where macOS may reap subordinate processes,
+    /// and surfaces permission or mount errors while the app can still show an alert.
+    func stageApp(fromDMG dmgURL: URL, destinationAppURL: URL) throws -> URL {
+        let fileManager = FileManager.default
+        let parentURL = destinationAppURL.deletingLastPathComponent()
+        guard destinationAppURL.pathExtension == "app",
+              fileManager.isWritableFile(atPath: parentURL.path) else {
+            throw ServiceError.installFailed(L10n.text(
+                "Cannot update Serein at this location. Move Serein.app to Applications and try again.",
+                "无法在此位置更新 Serein。请将 Serein.app 移至「应用程序」后重试。"
+            ))
+        }
+
+        let mountURL = fileManager.temporaryDirectory
+            .appendingPathComponent("SereinUpdateMount-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: mountURL, withIntermediateDirectories: true)
+        var mounted = false
+        defer {
+            if mounted {
+                _ = try? Self.runTool(
+                    executable: "/usr/bin/hdiutil",
+                    arguments: ["detach", mountURL.path, "-force"]
+                )
+            }
+            try? fileManager.removeItem(at: mountURL)
+        }
+
+        // The DMG's size and SHA-256 digest were already verified by validateDownload.
+        try Self.runTool(
+            executable: "/usr/bin/hdiutil",
+            arguments: ["attach", dmgURL.path, "-nobrowse", "-readonly", "-noverify", "-mountpoint", mountURL.path]
+        )
+        mounted = true
+
+        guard let sourceAppURL = Self.locateAppBundle(in: mountURL) else {
+            throw ServiceError.installFailed(L10n.text(
+                "Serein.app was not found in the disk image.",
+                "磁盘映像中未找到 Serein.app。"
+            ))
+        }
+
+        let stagingURL = parentURL
+            .appendingPathComponent(".SereinUpdateStaging-\(UUID().uuidString).app", isDirectory: true)
+        var staged = false
+        defer {
+            if !staged {
+                try? fileManager.removeItem(at: stagingURL)
+            }
+        }
+
+        try Self.runTool(
+            executable: "/usr/bin/ditto",
+            arguments: [sourceAppURL.path, stagingURL.path]
+        )
+        _ = try? Self.runTool(
+            executable: "/usr/bin/xattr",
+            arguments: ["-dr", "com.apple.quarantine", stagingURL.path]
+        )
+        staged = true
+        return stagingURL
+    }
+
+    /// Stages the new bundle before exit, then spawns a detached helper to swap and relaunch once this PID exits.
     func scheduleInstallAndRelaunch(
         dmgURL: URL,
         destinationAppURL: URL,
-        currentPID: Int32 = ProcessInfo.processInfo.processIdentifier
+        currentPID: Int32 = ProcessInfo.processInfo.processIdentifier,
+        relaunchExecutable: String = "/usr/bin/open"
     ) throws -> URL {
         let fileManager = FileManager.default
+        let stagingURL = try stageApp(fromDMG: dmgURL, destinationAppURL: destinationAppURL)
         let workDir = fileManager.temporaryDirectory
             .appendingPathComponent("SereinUpdate-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: workDir, withIntermediateDirectories: true)
         var launched = false
         defer {
             if launched == false {
+                try? fileManager.removeItem(at: stagingURL)
                 try? fileManager.removeItem(at: workDir)
             }
         }
 
+        let backupURL = destinationAppURL.deletingLastPathComponent()
+            .appendingPathComponent(".SereinUpdateBackup-\(UUID().uuidString).app", isDirectory: true)
         let scriptURL = workDir.appendingPathComponent("install-and-relaunch.sh", isDirectory: false)
         let logURL = workDir.appendingPathComponent("install.log", isDirectory: false)
 
         let script = """
         #!/bin/bash
         set -euo pipefail
+        trap '' HUP TERM
         LOG=\(shellEscape(logURL.path))
         exec >>"$LOG" 2>&1
         echo "Serein updater starting $(date)"
         PID=\(currentPID)
+        WAIT_STEPS=0
         while kill -0 "$PID" 2>/dev/null; do
-          sleep 0.2
+          sleep 0.05
+          WAIT_STEPS=$((WAIT_STEPS + 1))
+          if [[ "$WAIT_STEPS" -ge 600 ]]; then
+            echo "Timed out waiting for Serein (PID $PID) to exit"
+            exit 1
+          fi
         done
-        sleep 0.4
 
-        DMG=\(shellEscape(dmgURL.path))
         DEST=\(shellEscape(destinationAppURL.path))
-        PARENT="$(dirname "$DEST")"
-        STAGING="$PARENT/.SereinUpdateStaging-$$.app"
-        BACKUP="$PARENT/.SereinUpdateBackup-$$.app"
-        MOUNT="$(mktemp -d -t SereinUpdateMount)"
+        STAGING=\(shellEscape(stagingURL.path))
+        BACKUP=\(shellEscape(backupURL.path))
         cleanup() {
-          hdiutil detach "$MOUNT" -force >/dev/null 2>&1 || true
-          rm -rf "$MOUNT" "$STAGING"
-          rm -f "$DMG"
-          rmdir \(shellEscape(dmgURL.deletingLastPathComponent().path)) 2>/dev/null || true
+          rm -rf "$STAGING"
         }
         trap cleanup EXIT
 
-        hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MOUNT"
-        SOURCE="$(find "$MOUNT" -maxdepth 3 -name 'Serein.app' -type d | head -n 1)"
-        if [[ -z "${SOURCE:-}" || ! -d "$SOURCE" ]]; then
-          echo "Serein.app not found in DMG"
-          exit 1
-        fi
-
         \(Self.installationReplacementScript)
-        /usr/bin/xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-        /usr/bin/open "$DEST"
+        \(shellEscape(relaunchExecutable)) "$DEST"
         echo "Serein updater finished $(date)"
         rm -rf \(shellEscape(workDir.path))
         """
@@ -321,18 +385,16 @@ struct AppUpdateService: Sendable {
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [scriptURL.path]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
+        try Self.spawnDetached(executable: "/bin/bash", arguments: [scriptURL.path])
         launched = true
+
+        // Staging succeeded and the swap helper is running; clean up the downloaded DMG now.
+        try? fileManager.removeItem(at: dmgURL)
+        try? fileManager.removeItem(at: dmgURL.deletingLastPathComponent())
         return scriptURL
     }
 
     static let installationReplacementScript = """
-    /bin/cp -R "$SOURCE" "$STAGING"
     if [[ -d "$DEST" ]]; then
       /bin/mv "$DEST" "$BACKUP"
     fi
@@ -344,6 +406,90 @@ struct AppUpdateService: Sendable {
     fi
     rm -rf "$BACKUP"
     """
+
+    private static func locateAppBundle(in mountURL: URL) -> URL? {
+        let fileManager = FileManager.default
+        let direct = mountURL.appendingPathComponent("Serein.app", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        if fileManager.fileExists(atPath: direct.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            return direct
+        }
+        guard let enumerator = fileManager.enumerator(
+            at: mountURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+        for case let candidate as URL in enumerator {
+            if candidate.lastPathComponent == "Serein.app",
+               (try? candidate.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                return candidate
+            }
+            if enumerator.level >= 3 {
+                enumerator.skipDescendants()
+            }
+        }
+        return nil
+    }
+
+    private static func runTool(executable: String, arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        let errorPipe = Pipe()
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = errorPipe
+        try process.run()
+        let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let detail = String(data: errorData, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let fallback = "\(URL(fileURLWithPath: executable).lastPathComponent) exited with status \(process.terminationStatus)"
+            throw ServiceError.installFailed(detail.isEmpty ? fallback : detail)
+        }
+    }
+
+    /// Launches a process in its own session and process group so loginwindow's app-exit cleanup
+    /// (`quitOrKillSubordinateProcesses`) does not interrupt the post-exit bundle swap.
+    private static func spawnDetached(executable: String, arguments: [String]) throws {
+        var attr: posix_spawnattr_t?
+        guard posix_spawnattr_init(&attr) == 0 else {
+            throw ServiceError.installFailed("posix_spawnattr_init failed (\(errno))")
+        }
+        defer { posix_spawnattr_destroy(&attr) }
+
+        let flags = Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT)
+        guard posix_spawnattr_setflags(&attr, flags) == 0 else {
+            throw ServiceError.installFailed("posix_spawnattr_setflags failed (\(errno))")
+        }
+
+        var fileActions: posix_spawn_file_actions_t?
+        guard posix_spawn_file_actions_init(&fileActions) == 0 else {
+            throw ServiceError.installFailed("posix_spawn_file_actions_init failed (\(errno))")
+        }
+        defer { posix_spawn_file_actions_destroy(&fileActions) }
+        posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
+
+        let argv = ([executable] + arguments).map { strdup($0) }
+        defer { argv.forEach { free($0) } }
+        var cArgs: [UnsafeMutablePointer<CChar>?] = argv + [nil]
+
+        let envStrings = ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }
+        let envp = envStrings.map { strdup($0) }
+        defer { envp.forEach { free($0) } }
+        var cEnv: [UnsafeMutablePointer<CChar>?] = envp + [nil]
+
+        var childPID: pid_t = 0
+        let status = posix_spawn(&childPID, executable, &fileActions, &attr, &cArgs, &cEnv)
+        guard status == 0 else {
+            throw ServiceError.installFailed("posix_spawn failed (\(status))")
+        }
+    }
 
     // MARK: - Version helpers
 

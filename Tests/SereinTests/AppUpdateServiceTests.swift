@@ -13,11 +13,10 @@ final class AppUpdateServiceTests: XCTestCase {
     private func checkInstallationReplacement(failReplacement: Bool) throws {
         let directory = try makeDownloadDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let source = directory.appendingPathComponent("source.app")
         let destination = directory.appendingPathComponent("destination.app")
         let staging = directory.appendingPathComponent("staging.app")
         let backup = directory.appendingPathComponent("backup.app")
-        for (url, version) in [(source, "new"), (destination, "original")] {
+        for (url, version) in [(staging, "new"), (destination, "original")] {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             try version.write(to: url.appendingPathComponent("version"), atomically: true, encoding: .utf8)
         }
@@ -34,7 +33,7 @@ final class AppUpdateServiceTests: XCTestCase {
         process.arguments = ["-c", "set -euo pipefail\n" + AppUpdateService.installationReplacementScript
             .replacingOccurrences(of: "/bin/mv", with: "\"$MOVE_COMMAND\"")]
         process.environment = ProcessInfo.processInfo.environment.merging([
-            "SOURCE": source.path, "DEST": destination.path, "STAGING": staging.path,
+            "DEST": destination.path, "STAGING": staging.path,
             "BACKUP": backup.path, "MOVE_COMMAND": moveCommand.path,
             "FAIL_REPLACEMENT": failReplacement ? "1" : "0",
         ]) { _, value in value }
@@ -45,6 +44,98 @@ final class AppUpdateServiceTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("version"), encoding: .utf8),
                        failReplacement ? "original" : "new")
         XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+    }
+
+    func testStageAppRejectsUnwritableDestinationWithoutLeavingArtifacts() throws {
+        let directory = try makeDownloadDirectory()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let readOnlyDir = directory.appendingPathComponent("ReadOnly", isDirectory: true)
+        try FileManager.default.createDirectory(at: readOnlyDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: readOnlyDir.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: readOnlyDir.path)
+        }
+
+        let service = AppUpdateService(currentVersion: "0.11.0")
+        let fakeDMG = directory.appendingPathComponent("Serein-0.12.1.dmg")
+        try Data("not-a-dmg".utf8).write(to: fakeDMG)
+        XCTAssertThrowsError(try service.stageApp(
+            fromDMG: fakeDMG,
+            destinationAppURL: readOnlyDir.appendingPathComponent("Serein.app")
+        )) { error in
+            guard case AppUpdateService.ServiceError.installFailed = error else {
+                return XCTFail("Expected installFailed, got \(error)")
+            }
+        }
+    }
+
+    func testScheduleInstallAndRelaunchStagesDMGAndReplacesAppInDetachedSession() throws {
+        let directory = try makeDownloadDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        // Build a minimal real DMG containing Serein.app with a version marker.
+        let dmgSource = directory.appendingPathComponent("dmg-source", isDirectory: true)
+        let newApp = dmgSource.appendingPathComponent("Serein.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: newApp.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        try "0.12.1".write(to: newApp.appendingPathComponent("Contents/version"), atomically: true, encoding: .utf8)
+
+        let downloadDir = directory.appendingPathComponent("download", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloadDir, withIntermediateDirectories: true)
+        let dmgURL = downloadDir.appendingPathComponent("Serein-0.12.1.dmg")
+        let createDMG = Process()
+        createDMG.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        createDMG.arguments = ["create", "-volname", "Serein", "-srcfolder", dmgSource.path, "-ov", "-format", "UDZO", dmgURL.path]
+        createDMG.standardOutput = FileHandle.nullDevice
+        createDMG.standardError = FileHandle.nullDevice
+        try createDMG.run()
+        createDMG.waitUntilExit()
+        XCTAssertEqual(createDMG.terminationStatus, 0)
+
+        let destination = directory.appendingPathComponent("Serein.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        try "0.12.0".write(to: destination.appendingPathComponent("Contents/version"), atomically: true, encoding: .utf8)
+
+        // Capture relaunch invocation and process session ID from the detached helper.
+        let markerFile = directory.appendingPathComponent("relaunched.txt")
+        let fakeOpen = directory.appendingPathComponent("fake-open")
+        try """
+        #!/bin/bash
+        printf '%s\\n%s\\n' "$1" "$(ps -o sess= -p $$ | tr -d ' ')" > "\(markerFile.path)"
+        """.write(to: fakeOpen, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeOpen.path)
+
+        // Spawn a short-lived dummy process standing in for the exiting Serein PID.
+        let dummy = Process()
+        dummy.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        dummy.arguments = ["0.2"]
+        try dummy.run()
+
+        let service = AppUpdateService(currentVersion: "0.12.0")
+        let scriptURL = try service.scheduleInstallAndRelaunch(
+            dmgURL: dmgURL,
+            destinationAppURL: destination,
+            currentPID: dummy.processIdentifier,
+            relaunchExecutable: fakeOpen.path
+        )
+
+        // DMG was already mounted, staged, and cleaned up before the dummy process exited.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dmgURL.path))
+
+        dummy.waitUntilExit()
+        let deadline = Date().addingTimeInterval(5)
+        while !FileManager.default.fileExists(atPath: markerFile.path), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: markerFile.path), "Detached helper did not finish relaunch")
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Contents/version"), encoding: .utf8), "0.12.1")
+        let markerLines = try String(contentsOf: markerFile, encoding: .utf8)
+            .split(whereSeparator: \.isNewline).map(String.init)
+        XCTAssertEqual(markerLines.first, destination.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: scriptURL.deletingLastPathComponent().path))
     }
 
     func testDownloadMovesValidatedFileAndUsesAuthenticatedAssetEndpoint() async throws {
