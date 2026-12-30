@@ -205,6 +205,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         tickInterval: 90
     )
     private let floatingOutlineHeightValueLabel = NSTextField(labelWithString: "360 pt")
+    private let blankPageSwitch = SettingsSwitch(frame: .zero)
+    private let blankPageCount = SettingsPopUpButton()
     private let autoCheckUpdatesSwitch = SettingsSwitch(frame: .zero)
     private let codexIntegrationSwitch = SettingsSwitch(frame: .zero)
     private var shortcutRows: [ShortcutCommand: SettingsShortcutRow] = [:]
@@ -338,6 +340,9 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         refreshPreviews()
         applySidebarWidthControls(configuration.layout)
         applyFloatingOutlineHeightControls(configuration.layout)
+        blankPageSwitch.state = configuration.reader.showBlankPageActions ? .on : .off
+        blankPageCount.selectItem(at: configuration.reader.blankPageRecentCount)
+        blankPageCount.isEnabled = configuration.reader.showBlankPageActions
         autoCheckUpdatesSwitch.state = configuration.updates.autoCheck ? .on : .off
         codexIntegrationSwitch.state = configuration.integrations.codexEnabled ? .on : .off
         setShortcutError("")
@@ -434,6 +439,8 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         updatedConfiguration.layout.floatingOutlineHeight = normalizedFloatingOutlineHeight(
             from: floatingOutlineHeightSlider
         )
+        updatedConfiguration.reader.showBlankPageActions = blankPageSwitch.state == .on
+        updatedConfiguration.reader.blankPageRecentCount = blankPageCount.indexOfSelectedItem
         updatedConfiguration.updates.autoCheck = autoCheckUpdatesSwitch.state == .on
         updatedConfiguration.integrations.codexEnabled = codexIntegrationSwitch.state == .on
         publishConfigurationIfChanged(updatedConfiguration)
@@ -596,11 +603,21 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             "私有仓库需在 config.toml 的 [updates] 中设置 github_token。"
         )
 
+        blankPageCount.identifier = .init("blankPageRecentCount")
+        blankPageCount.addItems(withTitles: AppConfiguration.Reader.blankPageRecentRange.map(String.init))
+        blankPageCount.target = self
+        blankPageCount.action = #selector(handleGeneralControlChanged(_:))
+
         pages[.general] = SettingsForm.page([
             SettingsForm.section(L10n.text("Application", "应用"), rows: [
                 SettingsForm.row(L10n.text("Language", "语言"), languagePopUp),
                 formSwitch(L10n.text("Check for updates on launch", "启动时检查更新"),
                            autoCheckUpdatesSwitch),
+            ]),
+            SettingsForm.section(L10n.text("Blank page", "空白页"), rows: [
+                formSwitch(L10n.text("Show Open PDF and recent files", "显示打开 PDF 和最近文件"),
+                           blankPageSwitch, identifier: "showBlankPageActions"),
+                SettingsForm.row(L10n.text("Number of recent PDFs", "最近 PDF 条数"), blankPageCount),
             ]),
             SettingsForm.section(L10n.text("Annotations", "批注"), rows: highlightColors.rows() + [
                 SettingsForm.row(L10n.text("Auto-save", "自动保存"), autoSavePopUp),

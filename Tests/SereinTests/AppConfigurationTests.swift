@@ -3,6 +3,24 @@ import XCTest
 @testable import Serein
 
 final class AppConfigurationTests: XCTestCase {
+    func testBlankPageActionsPersistAndValidate() throws {
+        try withTemporaryConfigRoot(self) { root in
+            let store = try AppConfigurationStore(fileURL: root.appendingPathComponent("config.toml"))
+            var config = try store.load()
+            XCTAssertTrue(config.reader.showBlankPageActions)
+            XCTAssertEqual(config.reader.blankPageRecentCount, 5)
+            for count in [0, 7, 20] {
+                config.reader.blankPageRecentCount = count
+                config.reader.showBlankPageActions.toggle()
+                try store.save(config)
+                XCTAssertEqual(try store.load(), config)
+            }
+        }
+        for value in ["-1", "21", "3.5"] {
+            XCTAssertThrowsError(try AppConfigurationParser().parse("[reader]\nblank_page_recent_count = \(value)"))
+        }
+    }
+
     func testPaneStylePersistsAndValidates() throws {
         try withTemporaryConfigRoot(self) { rootURL in
             let store = try AppConfigurationStore(fileURL: rootURL.appendingPathComponent("config.toml"))

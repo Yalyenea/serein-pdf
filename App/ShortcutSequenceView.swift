@@ -2,10 +2,10 @@ import AppKit
 
 @MainActor
 final class ShortcutSequenceView: NSStackView {
-    static let symbolSize: CGFloat = 14
-    static let labelFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+    private let compact: Bool
 
-    init() {
+    init(compact: Bool = false) {
+        self.compact = compact
         super.init(frame: .zero)
         orientation = .horizontal
         alignment = .centerY
@@ -34,7 +34,7 @@ final class ShortcutSequenceView: NSStackView {
                 let keys = NSStackView()
                 keys.orientation = .horizontal
                 keys.alignment = .centerY
-                keys.spacing = 3
+                keys.spacing = compact ? 1 : 3
                 keys.translatesAutoresizingMaskIntoConstraints = false
                 keys.heightAnchor.constraint(equalToConstant: 22).isActive = true
                 if let side = stroke.commandSideLabel {
@@ -82,7 +82,8 @@ final class ShortcutSequenceView: NSStackView {
         subviews.forEach(refresh)
     }
 
-    private func makeSymbol(_ name: String, size: CGFloat = ShortcutSequenceView.symbolSize) -> NSImageView {
+    private func makeSymbol(_ name: String, size: CGFloat? = nil) -> NSImageView {
+        let size = size ?? (compact ? 12 : 14)
         let view = NSImageView()
         view.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: .medium))
@@ -97,7 +98,7 @@ final class ShortcutSequenceView: NSStackView {
 
     private func makeLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = Self.labelFont
+        label.font = .systemFont(ofSize: compact ? 11 : 13, weight: .medium)
         label.lineBreakMode = .byClipping
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         return label

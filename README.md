@@ -18,10 +18,13 @@ Download the latest DMG from [Releases](https://github.com/Yalyenea/serein-pdf/r
 
 Requires an Apple silicon Mac running macOS 14 or later. Selection translation requires macOS 15 or later.
 
+Choose **Serein → Check for Updates** to see release highlights and instructions, even when you’re up to date. You can keep reading during a download and choose **Install and Restart** when ready.
+
 ## Features
 
 ![Serein reading a PDF with an outline in the sidebar](Website/assets/serein-reader-light.webp)
 
+- **Blank page.** Press `⌘T` to open a blank tab. Open a PDF or click a recent file beneath the wordmark. Hover over a filename to see its folder. Settings → General → Blank page lets you hide the actions or show up to 20 recent files.
 - **Tabs and windows.** Choose sidebar or titlebar tabs for each window in Settings → Layout. Put the navigator on either side, with vertical tabs opposite it or stacked above it. Drag tabs between windows. Hover over the document button to see hidden tabs, or search the titlebar overflow list when tabs no longer fit.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
 - **Split reading.** Drag a PDF tab to a pane’s edge to split it, or to its center to replace the PDF. To compare two parts of one PDF, press `B` or `⇧B`, then Return. Each pane keeps its own reading position and zoom. Drag the page counter onto another pane to swap them, or to an edge to move the pane. Press `⇧⌘Return` to expand a pane and again to restore the layout.

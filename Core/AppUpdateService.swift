@@ -16,10 +16,11 @@ struct AppUpdateService: Sendable {
         var browserDownloadURL: URL
         var size: Int64?
         var digest: String?
+        var body = ""
     }
 
     enum CheckResult: Equatable, Sendable {
-        case upToDate(current: String, latest: String)
+        case upToDate(ReleaseInfo)
         case updateAvailable(ReleaseInfo)
     }
 
@@ -53,9 +54,27 @@ struct AppUpdateService: Sendable {
         }
     }
 
+    typealias ProgressHandler = @Sendable (Double) -> Void
+
+    // Async download(for:) owns the download delegate callbacks. Observe its
+    // task instead. Each delegate is used for one request on the session queue.
+    private final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let report: ProgressHandler
+        private var observation: NSKeyValueObservation?
+
+        init(_ report: @escaping ProgressHandler) { self.report = report }
+
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            observation = task.progress.observe(\.fractionCompleted) { [weak task, report] _, _ in
+                guard let task, task.countOfBytesExpectedToReceive > 0 else { return }
+                report(min(1, Double(task.countOfBytesReceived) / Double(task.countOfBytesExpectedToReceive)))
+            }
+        }
+    }
+
     struct HTTPClient: Sendable {
-        var download: @Sendable (URLRequest) async throws -> (URL, URLResponse) = { request in
-            try await URLSession.shared.download(for: request)
+        var download: @Sendable (URLRequest, ProgressHandler?) async throws -> (URL, URLResponse) = { request, progress in
+            try await URLSession.shared.download(for: request, delegate: progress.map(DownloadProgress.init))
         }
         var data: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
@@ -94,7 +113,7 @@ struct AppUpdateService: Sendable {
         let release = try await fetchLatestRelease()
         let comparison = try Self.compareVersions(currentVersion, release.version)
         if comparison >= 0 {
-            return .upToDate(current: currentVersion, latest: release.version)
+            return .upToDate(release)
         }
         return .updateAvailable(release)
     }
@@ -155,7 +174,8 @@ struct AppUpdateService: Sendable {
             assetID: chosen.id,
             browserDownloadURL: chosen.url,
             size: chosen.size,
-            digest: chosen.digest
+            digest: chosen.digest,
+            body: root["body"] as? String ?? ""
         )
     }
 
@@ -164,7 +184,7 @@ struct AppUpdateService: Sendable {
     func downloadRelease(
         _ release: ReleaseInfo,
         to directory: URL,
-        progress: (@Sendable (Double) -> Void)? = nil
+        progress: ProgressHandler? = nil
     ) async throws -> URL {
         let fileManager = FileManager.default
         guard release.assetName.hasPrefix(Self.dmgNamePrefix),
@@ -188,7 +208,7 @@ struct AppUpdateService: Sendable {
             request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
         }
 
-        let (temporaryURL, response) = try await httpClient.download(request)
+        let (temporaryURL, response) = try await httpClient.download(request, progress)
         defer { try? fileManager.removeItem(at: temporaryURL) }
         try throwIfHTTPError(response)
         try Task.checkCancellation()

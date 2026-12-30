@@ -8,6 +8,21 @@ enum BookScrollAxis {
 }
 
 final class SereinWordmarkView: NSView {
+    private static let font: NSFont = {
+        let family = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 100), toFamily: "Baskerville")
+        return NSFontManager.shared.convert(family, toHaveTrait: .italicFontMask)
+    }()
+    private static let ink = NSAttributedString(string: "Serein", attributes: [.font: font])
+        .boundingRect(with: .zero, options: .usesDeviceMetrics)
+
+    static func height(forWidth width: CGFloat) -> CGFloat {
+        ceil(width * ink.height / ink.width)
+    }
+
+    var fitsInk = false {
+        didSet { if oldValue != fitsInk { needsDisplay = true } }
+    }
+
     var textColor: NSColor = .clear {
         didSet { needsDisplay = true }
     }
@@ -22,9 +37,18 @@ final class SereinWordmarkView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        let familyFont = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 100), toFamily: "Baskerville")
-        let font = NSFontManager.shared.convert(familyFont, toHaveTrait: .italicFontMask)
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
+        let attributes: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: textColor]
+        if fitsInk {
+            guard bounds.width > 0, let context = NSGraphicsContext.current?.cgContext else { return }
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: "Serein", attributes: attributes))
+            let scale = bounds.width / Self.ink.width
+            context.saveGState()
+            context.scaleBy(x: scale, y: scale)
+            context.textPosition = CGPoint(x: -Self.ink.minX, y: -Self.ink.minY)
+            CTLineDraw(line, context)
+            context.restoreGState()
+            return
+        }
         let text = "Serein" as NSString
         let size = text.size(withAttributes: attributes)
         let scale = min(bounds.width * 0.82 / size.width, bounds.height * 0.65 / size.height)

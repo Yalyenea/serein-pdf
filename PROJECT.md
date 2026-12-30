@@ -112,7 +112,7 @@ flowchart LR
 | 全览过渡 | 在侧栏收起前记录页面的窗口坐标，按重排后的页面位置计算缩放和平移。进出过渡为 360 ms，开启系统「减少动态效果」时跳过。退出时先恢复原阅读位置，确认跳页才记录导航历史。 |
 | 全览性能 | `OverviewGridView` 只为可视区及前后各一屏创建缩略图。后台最多同时渲染两页，长边上限 1200 像素，空格预览优先。`NSCache` 按字节成本回收，远端页释放位图，退出全览时清空缓存、取消排队任务并释放文档和渲染结果。导航栏 Pages 仅在面板可见时绑定 PDFView，原地整理和撤销后重新绑定缩略图。合并窗口与全览共用缩略图请求逻辑，输入页码后等 120 ms 再请求缩略图。 |
 | 书籍阅读 | 新增 `book` / `bookContinuous`,与既有 `twoUp` / `twoUpContinuous` 并存;两个书籍状态复用横向 `PDFView.twoUp + displaysAsBook` 布局,封面单页,后续按左右 spread 配对;封面与末尾孤页保留空槽以稳定页面尺寸;Fit Width 按实际页面框与固定安全边距同时约束宽高,手动缩小后只要完整可见也保持双轴居中;Continuous Turn 允许持续手势逐 spread 翻页 |
-| 空窗策略 | 无标签时隐藏两侧栏和标题栏工具，只显示随主题变化的 Serein 字标。打开标签后恢复布局偏好。 |
+| 空窗策略 | 无标签时隐藏两侧栏和标题栏工具，显示与空白标签页相同的字标和文件入口。打开标签后恢复布局偏好。 |
 | 导航栏无文档态 | 无文档或空白标签页时隐藏模式按钮与内容。无批注时列表留空。保留搜索无结果和打开失败的反馈。 |
 | 侧栏外观 | 文档栏、导航栏与阅读区共用主题背景。可选玻璃材质覆盖窗口与侧栏，PDF 保留独立纸面色。文档侧栏空白处可拖动窗口。 |
 | 高亮撤销 | 同一 PDF 的窗口 / pane 共享 undo 与 redo,撤销栈上限 50 |
@@ -167,7 +167,8 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - 评论预览卡与导航栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),导航栏行内不重复 section 的 Page 文案
 - 切换 PDF 后在阅读区顶部短暂显示当前文件名,帮助快速定位但不常驻占位
 - 阅读聚焦使用单一圆角矩形镂空与统一外围压暗,禁止多方向渐变拼接;轻描边 / 阴影只强化焦点边界,不得污染框内文字
-- 空窗 / 空白 tab 时中栏显示淡色 Baskerville 衬线斜体 `Serein`，按阅读区宽度 82% 缩放并受高度 65% 限制，居中略偏上、随主题换色；打开 PDF 或加载错误时隐藏。
+- 空窗和空白标签页共用 `BlankPageView`。淡色 Baskerville 斜体字标下横排「打开 PDF」和「最近打开」，快捷键用紧凑的系统符号。列表和入口收在字标宽度内，悬停时文件名右侧显示所在目录。最近记录跨窗口刷新，打开操作指向点击所在窗口。打开 PDF 或加载错误时隐藏空白页。
+- 「设置 → 通用 → 空白页」对应 `[reader]` 下的 `show_blank_page_actions = true` 和 `blank_page_recent_count = 5`。条数范围为 0–20，设为 0 或无记录时只显示打开入口。关闭开关恢复原来的大字标，保留条数和最近记录。
 - 默认高亮色:偏轻、低饱和但清晰的粉色
 
 Settings → General → Language 支持 Automatic / English / 中文。`appearance.language` 保存 `automatic`、`en` 或 `zh`。菜单、设置和阅读窗口随语言选择即时更新。
@@ -176,7 +177,9 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 配置文件:`~/Library/Application Support/Serein/config.toml` — schema 与默认值见 `Core/AppConfiguration.swift`;`access.root_bookmarks` 由 Serein 管理,默认用于跨重装保留 `/Users` 访问授权。`[updates]` 控制 GitHub Releases 自动更新(`auto_check` / 私有仓库所需的 `github_token`)。
 
-Debug 版以 `SEREIN_BACKGROUND_PREVIEW=1` 启动时不抢焦点，并跳过启动更新检查，避免更新对话框阻塞后台预览退出。正常启动和发布版沿用用户的更新设置。
+启动检查发现新版时显示非模态更新窗口。手动检查即使已是最新版也可查看发布亮点。下载支持进度、取消和重试，校验通过后由用户选择安装并重启。只有正常退出获准后才启动安装程序。Debug 版以 `SEREIN_BACKGROUND_PREVIEW=1` 启动时不抢焦点，并跳过启动更新检查。
+
+发布流程把 `CHANGELOG.md` 中对应版本的内容写入 GitHub Release。用 `### What’s new` 与 `### 更新亮点` 分别列出英文和中文摘要，每条用加粗的功能名开头，紧跟操作方法。应用按界面语言展示至多 5 条，引用块作为升级提醒置顶。没有摘要的版本从各节首条提取亮点。
 
 `Cmd+Shift+P` 打开命令面板。阅读窗口收到 `Cmd+K` 后等待第二段，超时 2 秒、按 Esc、点击鼠标或窗口失焦时取消。两组按键均保留。配置项只定义可选的单段入口，设为 `none` 不会移除内置两段式快捷键。
 
@@ -388,6 +391,7 @@ App/                                      # AppKit 入口、窗口与设置/启�
   AppDelegate+Palettes.swift              # 命令面板、最近文件、PDF 库与标签切换面板编排
   AppDelegate+ExportAndShare.swift        # 打印、分享、纯净副本、高亮导出、Codex 与外部打开
   AppUpdateCoordinator.swift              # GitHub 更新:启动检查、菜单、下载进度、安装重启
+  AppUpdateWindowController.swift        # 版本亮点、下载和重启操作
   MainWindowController.swift              # 主窗口控制器:工具栏、titlebar tabs 宿主、demo/immersive 模式
   ReaderShortcutWindow.swift              # 自定义 NSWindow,拦截 keyDown 分发 reader 快捷键
   SidebarHostController.swift             # 按窗口偏好装载侧栏与上下分区
@@ -413,6 +417,7 @@ App/                                      # AppKit 入口、窗口与设置/启�
 Core/                                     # 文档 / 窗口 / 配置 / 持久化 核心模型
   AppConfiguration.swift                  # config.toml schema、默认值与 AppConfigurationStore 读写
   AppUpdateService.swift                  # GitHub Releases 检测 / 下载 DMG / 安装替换
+  ReleaseNotes.swift                      # 从发布说明提取双语亮点与升级提醒
   Localization.swift                      # L10n 中英双语文案解析
   SecurityScopedAccessController.swift    # `/Users` 等访问 root 的 security-scoped bookmark 持久访问
   PDFLibrary.swift                        # PDF 库扫描、root / folder / item catalog
@@ -461,6 +466,7 @@ UI/CenterReader/                          # 中栏阅读区
   FloatingOutlineViewController.swift     # 导航栏隐藏时的 Notion 式目录 rail + hover / 高度拖拽 overlay
   ReaderViewController.swift              # 单 Reader 生命周期、刷新、查找条与批注入口
   ReaderPDFView.swift                     # ReaderPDFView、PDFReaderClipView、空态字标与拖放视图
+  BlankPageView.swift                     # 空白页文件入口、最近列表与悬停路径
   ReaderViewController+NavigationAndHistory.swift # 翻页、跳转、跨会话导航历史与内链路由
   ReaderViewController+ScaleAndViewport.swift # 缩放适配、侧栏过渡预览、视口锚点与私图几何
   ReaderViewController+OverviewAndInput.swift # 全览网格、触控板翻页/缩放改写与水平锁定
@@ -652,7 +658,7 @@ GitHub 的 macOS 27.0.1 环境触发了两项几何差异。`ReaderPageCounterIn
 
 ### 8.2 M12 空窗体验收尾 ✅
 
-- `M12-010`–`M12-014` 已完成。当前空窗仅显示 Serein 字标，打开文档后恢复侧栏和标题栏布局。
+- `M12-010`–`M12-014` 已完成。空窗隐藏侧栏和标题栏工具，打开文档后恢复布局。
 - 暂缓项(`M12-D002`–`D006`)见 TASKS,有明确触发条件再开
 
 ### 8.3 Milestone 13.1 网站后续

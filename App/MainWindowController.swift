@@ -948,15 +948,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         documentStore.activateTab(sessionID: sessionID, in: windowID)
     }
 
-    func installReaderOpenURLsHandler(_ handler: @escaping ([URL], UUID) -> Void) {
-        installReaderInteraction { [weak self] reader in
-            reader.onOpenURLsRequested = { [weak self] urls in
-                guard let self else { return }
-                handler(urls, self.windowID)
-            }
-        }
-    }
-
     func installCodexShareHandlers(
         selectionHandler: @escaping (String, UUID) -> Void,
         pageImageHandler: @escaping (NSImage, Int, UUID) -> Void
@@ -973,7 +964,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func installReaderInteraction(_ installer: @escaping (ReaderViewController) -> Void) {
+    func installReaderInteraction(_ installer: @escaping (ReaderViewController) -> Void) {
         readerInteractionInstallers.append(installer)
         splitViewController.readerWorkspaceViewController.allReaderViewControllers.forEach(installer)
     }

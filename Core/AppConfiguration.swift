@@ -200,6 +200,9 @@ struct AppConfiguration: Equatable, Sendable {
     struct Reader: Equatable, Sendable {
         var defaultDisplayMode: ReaderDisplayMode
         var fitWidthOnOpen: Bool
+        static let blankPageRecentRange = 0...20
+        var showBlankPageActions = true
+        var blankPageRecentCount = 5
         var showPageCounter = true
         var seamlessPages = false
         var scrollSpeed: CGFloat = 1
@@ -653,6 +656,7 @@ enum AppConfigurationError: LocalizedError {
     case invalidAnnotationSavePolicy(String)
     case invalidHighlightPreference(String)
     case invalidWidth(String)
+    case invalidBlankPageRecentCount(String)
     case invalidScrollSpeed(String)
     case invalidPaneStyle(String)
     case invalidToolbarOption(String)
@@ -690,6 +694,8 @@ enum AppConfigurationError: LocalizedError {
             L10n.text("Invalid highlight palette or color slot “\(value)”.", "无效的高亮色板或色位「\(value)」。")
         case let .invalidAnnotationSavePolicy(value):
             L10n.text("Invalid annotation auto-save policy in config: \(value)", "配置中的批注自动保存策略无效：\(value)")
+        case let .invalidBlankPageRecentCount(value):
+            L10n.text("Invalid recent PDF count '\(value)'. Enter an integer from 0 to 20.", "最近 PDF 条数 \(value) 无效，请输入 0 到 20 的整数。")
         case let .invalidScrollSpeed(value):
             L10n.text("Invalid scroll speed '\(value)'. Expected a number from 0.5 to 3.", "滚动速度 \(value) 无效，应在 0.5 到 3 之间。")
         case let .invalidWidth(value):
@@ -741,6 +747,8 @@ dark_window_background = "\(configuration.appearance.darkBackground.window?.hexS
 [reader]
 default_display_mode = "\(configuration.reader.defaultDisplayMode.rawValue)"
 fit_width_on_open = \(configuration.reader.fitWidthOnOpen ? "true" : "false")
+show_blank_page_actions = \(configuration.reader.showBlankPageActions ? "true" : "false")
+blank_page_recent_count = \(configuration.reader.blankPageRecentCount)
 show_page_counter = \(configuration.reader.showPageCounter ? "true" : "false")
 seamless_pages = \(configuration.reader.seamlessPages ? "true" : "false")
 scroll_speed = \(serializedDecimal(configuration.reader.scrollSpeed))
@@ -973,6 +981,13 @@ struct AppConfigurationParser {
             configuration.reader.autoLockAfterFitTextWidth = try parseBool(rawValue)
         case ("reader", "fit_width_on_open"):
             configuration.reader.fitWidthOnOpen = try parseBool(rawValue)
+        case ("reader", "show_blank_page_actions"):
+            configuration.reader.showBlankPageActions = try parseBool(rawValue)
+        case ("reader", "blank_page_recent_count"):
+            guard let count = Int(rawValue), AppConfiguration.Reader.blankPageRecentRange.contains(count) else {
+                throw AppConfigurationError.invalidBlankPageRecentCount(rawValue)
+            }
+            configuration.reader.blankPageRecentCount = count
         case ("reader", "show_page_counter"):
             configuration.reader.showPageCounter = try parseBool(rawValue)
         case ("reader", "seamless_pages"):

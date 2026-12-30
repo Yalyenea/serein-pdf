@@ -54,7 +54,7 @@ final class ReaderViewController: NSViewController {
     let pdfContainerView = PDFContainerView()
     var presentationOverlay: PresentationAnnotationOverlayView { pdfContainerView.presentationOverlay }
     let emptyStateContainer = NSStackView()
-    let emptyStateWordmark = SereinWordmarkView()
+    let blankPage = BlankPageView()
     let emptyStateErrorLabel = NSTextField(wrappingLabelWithString: "")
     private let highlightModeIndicator = ReaderNoticeView()
     private let switchTitleToastView = ReaderNoticeView()
@@ -573,9 +573,8 @@ final class ReaderViewController: NSViewController {
         container.addSubview(pdfContainerView)
         annotationInteraction.install(in: container)
         container.addSubview(emptyStateContainer)
-        emptyStateWordmark.translatesAutoresizingMaskIntoConstraints = false
-        emptyStateWordmark.setAccessibilityElement(false)
-        container.addSubview(emptyStateWordmark)
+        blankPage.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(blankPage)
         container.addSubview(highlightModeIndicator)
         container.addSubview(switchTitleToastView)
         container.addSubview(overviewGridView)
@@ -585,10 +584,10 @@ final class ReaderViewController: NSViewController {
         pdfContainerTopConstraint = pdfTop
 
         NSLayoutConstraint.activate([
-            emptyStateWordmark.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            emptyStateWordmark.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            emptyStateWordmark.topAnchor.constraint(equalTo: container.topAnchor),
-            emptyStateWordmark.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            blankPage.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            blankPage.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            blankPage.topAnchor.constraint(equalTo: container.topAnchor),
+            blankPage.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             pdfContainerView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             pdfContainerView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             pdfTop,
@@ -750,6 +749,7 @@ final class ReaderViewController: NSViewController {
     func refreshLanguage() {
         title = L10n.text("Reader", "阅读器")
         findBarView.refreshLanguage()
+        if !blankPage.isHidden { refreshBlankPage() }
         updateHighlightModeIndicator()
         pdfContainerView.refreshStatusLanguage()
         presentationOverlay.refreshLanguage()
@@ -883,7 +883,11 @@ final class ReaderViewController: NSViewController {
 
     @objc
     func handleDocumentStoreDidChange(_ notification: Notification) {
-        guard notification.affects(windowID: windowID) else { return }
+        guard notification.affects(windowID: windowID) else {
+            // Recent files are shared even when the document opened in another window.
+            if !blankPage.isHidden, notification.documentStoreChange.contains(.recentFiles) { refreshBlankPage() }
+            return
+        }
         if notification.documentStoreChange.containsOnly([.readingPosition, .annotations]),
            let sessionID = displayedSessionID ?? targetSessionID, !notification.affects(sessionID: sessionID) { return }
         if notification.documentStoreChange.containsOnly(.search) {
@@ -1107,8 +1111,13 @@ final class ReaderViewController: NSViewController {
         onFocusRequested?()
     }
 
+    private func refreshBlankPage() {
+        blankPage.update(configuration: documentStore.appConfiguration, recentURLs: documentStore.recentDocumentURLs)
+    }
+
     func showDefaultEmptyState() {
-        emptyStateWordmark.isHidden = false
+        refreshBlankPage()
+        blankPage.isHidden = false
         emptyStateErrorLabel.stringValue = ""
         emptyStateErrorLabel.isHidden = true
         emptyStateContainer.isHidden = true
@@ -1122,7 +1131,7 @@ final class ReaderViewController: NSViewController {
     }
 
     func setEmptyStateVisible(_ visible: Bool) {
-        emptyStateWordmark.isHidden = true
+        blankPage.isHidden = true
         emptyStateContainer.isHidden = !visible
         if visible {
             pdfView.isHidden = true
@@ -1512,7 +1521,7 @@ final class ReaderViewController: NSViewController {
             pdfView.backgroundColor = .clear
             pdfView.layer?.backgroundColor = NSColor.clear.cgColor
             emptyStateErrorLabel.textColor = NightModeStyle.secondaryTextColor
-            emptyStateWordmark.textColor = NightModeStyle.secondaryTextColor.withAlphaComponent(0.14)
+            blankPage.refreshTheme()
         }
         overviewGridView.refreshTheme()
         if emptyStateContainer.isHidden, pdfView.document != nil {
@@ -1664,7 +1673,7 @@ extension ReaderViewController {
         switchTitleToastView.isHidden == false && switchTitleToastView.alphaValue > 0
     }
 
-    var testingWordmarkIsVisible: Bool { !emptyStateWordmark.isHiddenOrHasHiddenAncestor }
+    var testingWordmarkIsVisible: Bool { !blankPage.wordmark.isHiddenOrHasHiddenAncestor }
 
     var testingEmptyStateIsVisible: Bool {
         emptyStateContainer.isHidden == false

@@ -290,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             $0.flushWindowFrame()
         }
         documentStore?.flushPersistence()
+        appUpdateCoordinator?.cancelDownload()
         cleanupTemporaryShareDirectories()
     }
 
@@ -598,8 +599,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                   let readerShortcutsController = self.readerShortcutsController else { return false }
             return readerShortcutsController.handleShortcutEvent(for: event, in: window)
         }
-        controller.installReaderOpenURLsHandler { [weak self] urls, windowID in
-            self?.openDroppedDocuments(urls, preferredWindowID: windowID)
+        controller.installReaderInteraction { [weak self] reader in
+            reader.onOpenURLsRequested = { [weak self] urls in
+                self?.openDroppedDocuments(urls, preferredWindowID: windowID)
+            }
+            reader.blankPage.onAction = { [weak self, weak reader] action in
+                guard let self, let reader else { return }
+                reader.onFocusRequested?()
+                self.withCommandWindowContext(windowID) {
+                    switch action {
+                    case .open: self.openDocument(nil)
+                    case .recent: self.showRecentFilesPalette(nil)
+                    case .file(let url): self.openRecentDocuments([url], preferredWindowID: windowID)
+                    }
+                }
+            }
         }
         controller.installCodexShareHandlers(
             selectionHandler: { [weak self] text, _ in
@@ -1335,6 +1349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applyLanguage(_ language: AppLanguage) {
         L10n.configure(language)
+        appUpdateCoordinator?.prompt?.refreshLanguage()
         menus = LocalizedMenus()
         installMainMenu()
         displayedRecentDocumentURLs = nil
@@ -1362,6 +1377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = effectiveMode.appAppearance
         settingsWindowController?.refreshChromeColors()
+        appUpdateCoordinator?.prompt?.refreshTheme()
         refreshPalettes()
     }
 
@@ -1371,6 +1387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainWindowControllers.values.forEach { $0.refreshThemeAppearance() }
         settingsWindowController?.window?.appearance = nil
         settingsWindowController?.refreshChromeColors()
+        appUpdateCoordinator?.prompt?.refreshTheme()
         refreshPalettes()
     }
 

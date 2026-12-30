@@ -53,7 +53,7 @@ final class AppUpdateServiceTests: XCTestCase {
         let source = directory.appendingPathComponent("temporary-download")
         try Data("abc".utf8).write(to: source)
         let response = downloadResponse()
-        let client = AppUpdateService.HTTPClient(download: { request in
+        let client = AppUpdateService.HTTPClient(download: { request, _ in
             XCTAssertEqual(request.url?.path, "/repos/Yalyenea/serein-pdf/releases/assets/42")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/octet-stream")
@@ -77,7 +77,7 @@ final class AppUpdateServiceTests: XCTestCase {
         let source = directory.appendingPathComponent("temporary-download")
         let output = directory.appendingPathComponent("output")
         let response = downloadResponse()
-        let client = AppUpdateService.HTTPClient(download: { _ in (source, response) }, data: { _ in
+        let client = AppUpdateService.HTTPClient(download: { _, _ in (source, response) }, data: { _ in
             throw AppUpdateService.ServiceError.invalidResponse
         })
         let service = AppUpdateService(currentVersion: "1", httpClient: client)
@@ -105,7 +105,7 @@ final class AppUpdateServiceTests: XCTestCase {
         let source = directory.appendingPathComponent("temporary-download")
         try Data("error".utf8).write(to: source)
         let response = downloadResponse(statusCode: 500)
-        let client = AppUpdateService.HTTPClient(download: { _ in (source, response) }, data: { _ in
+        let client = AppUpdateService.HTTPClient(download: { _, _ in (source, response) }, data: { _ in
             throw AppUpdateService.ServiceError.invalidResponse
         })
         let service = AppUpdateService(currentVersion: "1", httpClient: client)
@@ -193,6 +193,7 @@ final class AppUpdateServiceTests: XCTestCase {
         let payload = """
         {
           "tag_name": "v9.9.9",
+          "body": "- Double-click a formula.",
           "assets": [{
             "id": 7,
             "name": "Serein-9.9.9.dmg",
@@ -218,14 +219,14 @@ final class AppUpdateServiceTests: XCTestCase {
             return XCTFail("expected updateAvailable")
         }
         XCTAssertEqual(release.version, "9.9.9")
+        XCTAssertEqual(release.body, "- Double-click a formula.")
 
         let current = AppUpdateService(currentVersion: "9.9.9", httpClient: client)
         let upToDate = try await current.checkForUpdate()
-        guard case let .upToDate(currentVersion, latest) = upToDate else {
+        guard case let .upToDate(latest) = upToDate else {
             return XCTFail("expected upToDate")
         }
-        XCTAssertEqual(currentVersion, "9.9.9")
-        XCTAssertEqual(latest, "9.9.9")
+        XCTAssertEqual(latest, release)
     }
 
     func testMissingTokenSurfacesPrivateRepoError() async {

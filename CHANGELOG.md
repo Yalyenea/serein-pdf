@@ -4,7 +4,17 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
-- Double-click an equation to select it, or drag across text and math. Press `⇧⌥⌘C` or choose **Copy as LaTeX** from the context menu to copy recognized formulas with the surrounding text.
+### What’s new
+
+- **Copy as LaTeX** — Double-click an equation or select a passage with math, then press `⇧⌥⌘C`. You can also right-click an equation and choose Copy as LaTeX.
+- **Blank page** — Open a PDF or pick a recent file beneath the Serein wordmark. Hover over a name to see its folder. In Settings → General, choose how many files to show or hide both actions.
+- **Software updates** — Choose Serein → Check for Updates to see release highlights and instructions. Keep reading while the update downloads, then choose Install and Restart when ready.
+
+### 更新亮点
+
+- **复制为 LaTeX** 双击公式或选中带公式的段落，按 `⇧⌥⌘C` 复制。也可以右键点击公式，选择「复制为 LaTeX」。
+- **空白页** 在 Serein 字标下打开 PDF 或选择最近文件。悬停查看所在目录，在「设置 → 通用」调整显示条数或隐藏入口。
+- **软件更新** 选择「Serein → 检查更新」查看新版亮点和用法。下载时可以继续阅读，准备好后再点「安装并重启」。
 
 ## [0.11.0] - 2026-12-28
 

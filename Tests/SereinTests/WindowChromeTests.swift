@@ -4129,7 +4129,7 @@ struct WindowChromeTests {
     }
 
     @Test
-    func emptyReaderShowsOnlyWordmark() {
+    func emptyReaderShowsWordmarkWithoutSidebars() {
         _ = NSApplication.shared
         let controller = MainWindowController(documentStore: makeIsolatedDocumentStore())
         defer { controller.close() }
@@ -4142,6 +4142,8 @@ struct WindowChromeTests {
 
         let reader = splitController.readerViewController
         #expect(reader.testingWordmarkIsVisible)
+        #expect(findAllDescendants(of: BlankPageButton.self, in: reader.blankPage)
+            .contains { $0.command == .open && !$0.isHiddenOrHasHiddenAncestor })
         #expect(!reader.testingEmptyStateIsVisible)
         #expect(splitController.splitViewItems[0].isCollapsed)
         #expect(splitController.splitViewItems[2].isCollapsed)
@@ -4165,12 +4167,13 @@ struct WindowChromeTests {
 
         let reader = splitController.readerViewController
         #expect(!reader.testingWordmarkIsVisible)
+        #expect(reader.blankPage.isHidden)
         #expect(!reader.testingEmptyStateIsVisible)
         #expect(reader.testingPDFViewIsHidden == false)
     }
 
     @Test
-    func blankTabShowsOnlyWordmark() throws {
+    func blankTabShowsWordmarkWithoutPDF() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
         let controller = MainWindowController(documentStore: store)
