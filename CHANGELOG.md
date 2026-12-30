@@ -4,6 +4,16 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-31
+
+### What’s new
+
+- **Reliable update installation** — Stage the downloaded app bundle before quitting and run the swap-and-relaunch helper in a detached session so macOS does not interrupt `hdiutil` during app shutdown. Report mount or folder permission errors before Serein quits.
+
+### 更新亮点
+
+- **修复自动更新安装中断** 在退出应用前完成 DMG 挂载与新版本暂存，并让退出后的替换与重启助手脱离应用进程组运行，避免 macOS 清理附属进程时打断 `hdiutil`。挂载或目标目录权限异常会在退出前直接提示。
+
 ## [0.12.0] - 2026-12-31
 
 ### What’s new
