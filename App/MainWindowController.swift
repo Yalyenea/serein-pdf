@@ -41,7 +41,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     let documentStore: DocumentStore
     let windowID: UUID
-    private let splitViewController: SplitViewController
+    let splitViewController: SplitViewController
     private lazy var titlebar = ReaderTitlebarView(
         owner: self,
         tabs: splitViewController.titlebarTabsController,

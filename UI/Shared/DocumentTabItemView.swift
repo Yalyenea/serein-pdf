@@ -48,8 +48,8 @@ final class DocumentTabItemView: NSView {
     private var onRename: ((UUID, String) -> Void)?
     private var onContextMenu: ((UUID) -> Void)?
     private var onRevealInFinder: ((UUID) -> Void)?
-    private var onOpenWithMenu: ((UUID) -> NSMenu?)?
-    private var onMoveToWindowMenu: ((UUID) -> NSMenu?)?
+    private let destinationMenu: (ShortcutCommand, UUID) -> NSMenu?
+    private let configuration: () -> AppConfiguration
     private var onStartContinuousReading: ((UUID) -> Void)?
     private var onExitContinuousReading: ((UUID) -> Void)?
     private let onMergeSelected: (() -> Void)?
@@ -103,12 +103,12 @@ final class DocumentTabItemView: NSView {
         onClose: @escaping (UUID) -> Void,
         onRename: @escaping (UUID, String) -> Void,
         onContextMenu: @escaping (UUID) -> Void,
-        onRevealInFinder: @escaping (UUID) -> Void,
-        onOpenWithMenu: @escaping (UUID) -> NSMenu?,
+        onRevealInFinder: ((UUID) -> Void)?,
+        destinationMenu: @escaping (ShortcutCommand, UUID) -> NSMenu?,
+        configuration: @escaping () -> AppConfiguration,
         onStartContinuousReading: @escaping (UUID) -> Void,
         onExitContinuousReading: @escaping (UUID) -> Void,
-        onMergeSelected: (() -> Void)? = nil,
-        onMoveToWindowMenu: ((UUID) -> NSMenu?)? = nil
+        onMergeSelected: (() -> Void)? = nil
     ) {
         self.style = style
         self.sessionID = sessionID
@@ -122,8 +122,8 @@ final class DocumentTabItemView: NSView {
         self.onRename = onRename
         self.onContextMenu = onContextMenu
         self.onRevealInFinder = onRevealInFinder
-        self.onOpenWithMenu = onOpenWithMenu
-        self.onMoveToWindowMenu = onMoveToWindowMenu
+        self.destinationMenu = destinationMenu
+        self.configuration = configuration
         self.onStartContinuousReading = onStartContinuousReading
         self.onExitContinuousReading = onExitContinuousReading
         self.onMergeSelected = onMergeSelected
@@ -325,24 +325,27 @@ final class DocumentTabItemView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         onContextMenu?(sessionID)
         let menu = NSMenu()
-        if let windows = onMoveToWindowMenu?(sessionID) {
+        let config = configuration()
+        let visible = config.commandLayout.visible(.tabMenu)
+        if visible.contains(.moveToWindow), let windows = destinationMenu(.moveToWindow, sessionID) {
             let moveItem = NSMenuItem(title: L10n.text("Move to Window", "移至窗口"), action: nil, keyEquivalent: "")
             moveItem.submenu = windows
-            menu.addItem(moveItem)
+            menu.addItem(moveItem.bind(.moveToWindow))
         }
-        if let openWithMenu = onOpenWithMenu?(sessionID) {
+        if onRevealInFinder != nil {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             let revealItem = NSMenuItem(
-                title: L10n.text("Reveal in Finder", "在访达中显示"),
+                title: ShortcutCommand.openContainingFolder.menuTitle,
                 action: #selector(handleRevealInFinder),
                 keyEquivalent: ""
             )
             revealItem.target = self
-            menu.addItem(revealItem)
-
+            menu.addItem(revealItem.bind(.openContainingFolder))
+        }
+        if visible.contains(.openWith), let openWithMenu = destinationMenu(.openWith, sessionID) {
             let openWithItem = NSMenuItem(title: L10n.text("Open With", "打开方式"), action: nil, keyEquivalent: "")
             openWithItem.submenu = openWithMenu
-            menu.addItem(openWithItem)
+            menu.addItem(openWithItem.bind(.openWith))
         }
         // Right-clicking can replace the selection and rebuild tab views. Read
         // eligibility now so this menu reflects that selection rather than an old row.
@@ -356,20 +359,21 @@ final class DocumentTabItemView: NSView {
                 merge.target = self
                 merge.identifier = .init("mergeSelectedPDFs")
                 merge.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
-                menu.addItem(merge)
+                menu.addItem(merge.bind(.mergePDFs))
             }
-            let item = NSMenuItem(title: L10n.text("Start Continuous Reading", "开始连续阅读"),
+            let item = NSMenuItem(title: ShortcutCommand.startContinuousReading.menuTitle,
                                   action: #selector(handleStartContinuousReading), keyEquivalent: "")
             item.target = self
-            menu.addItem(item)
+            menu.addItem(item.bind(.startContinuousReading))
         }
         if canExit {
-            let item = NSMenuItem(title: L10n.text("Exit Continuous Reading", "退出连续阅读"),
+            let item = NSMenuItem(title: ShortcutCommand.exitContinuousReading.menuTitle,
                                   action: #selector(handleExitContinuousReading), keyEquivalent: "")
             item.target = self
-            menu.addItem(item)
+            menu.addItem(item.bind(.exitContinuousReading))
         }
-        return menu
+        config.arrange(menu, for: .tabMenu)
+        return menu.items.isEmpty ? nil : menu
     }
 
     @objc private func mergeSelected() { onMergeSelected?() }

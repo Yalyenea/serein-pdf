@@ -32,8 +32,6 @@ private final class AnnotationTableView: NSTableView {
             onBeginEditing?()
         case 51, 117: // delete / forward delete
             onDeleteSelection?()
-        case 2: // D
-            onDeleteSelection?()
         default:
             super.keyDown(with: event)
         }
@@ -777,61 +775,75 @@ final class AnnotationsViewController: NSViewController, NSTableViewDataSource, 
         NSPasteboard.general.setString(group.snippet, forType: .string)
     }
 
+    var hasContextFocus: Bool {
+        isViewLoaded && !tableView.isHiddenOrHasHiddenAncestor && tableView.window?.firstResponder === tableView
+    }
+
+    func canPerformContextCommand(_ command: ShortcutCommand) -> Bool {
+        guard let group = selectedGroup(), let document = group.document,
+              let id = documentStore.activeSessionID(in: windowID),
+              documentStore.loadedPDFDocument(for: id) === document else { return false }
+        switch command {
+        case .copySnippet: return document.canCopyContents && !group.snippet.isEmpty
+        case .addComment, .removeHighlight: return document.canAddAnnotations
+        case .chooseHighlightColor: return document.canAddAnnotations && !documentStore.appConfiguration.commandLayout[.colorMenu].isEmpty
+        default: return ShortcutCommand.highlightColors.contains(command) && document.canAddAnnotations
+        }
+    }
+
+    func performContextCommand(_ command: ShortcutCommand) {
+        guard canPerformContextCommand(command), let group = selectedGroup() else { return }
+        switch command {
+        case .addComment: beginEditingSelectedGroup()
+        case .copySnippet: copySelectedSnippet()
+        case .removeHighlight: deleteSelectedGroup()
+        case .chooseHighlightColor:
+            let menu = documentStore.appConfiguration.highlightColorMenu(
+                for: group.color, appearance: view.effectiveAppearance, target: self,
+                action: #selector(contextCommand(_:)), context: group
+            )
+            let row = tableView.rect(ofRow: tableView.selectedRow)
+            menu.popUp(positioning: nil, at: NSPoint(x: row.midX, y: row.midY), in: tableView)
+        default:
+            guard let index = ShortcutCommand.highlightColors.firstIndex(of: command) else { return }
+            let color = documentStore.appConfiguration.annotations.highlights.colors[index]
+            documentStore.selectHighlightColor(at: index)
+            onChangeHighlightColor?(group, color)
+        }
+    }
+
     private func makeContextMenu() -> NSMenu? {
         guard let group = selectedGroup(), let document = group.document,
               !document.isLocked else { return nil }
         let menu = NSMenu(title: L10n.text("Annotation", "批注"))
         menu.autoenablesItems = false
-
-        let editItem = NSMenuItem(title: L10n.text("Edit Comment", "编辑批注"), action: #selector(contextEditComment(_:)), keyEquivalent: "")
-        editItem.target = self
-        editItem.isEnabled = document.canAddAnnotations
-        menu.addItem(editItem)
-
-        let copyItem = NSMenuItem(title: L10n.text("Copy Snippet", "复制摘录"), action: #selector(contextCopySnippet(_:)), keyEquivalent: "")
-        copyItem.target = self
-        copyItem.isEnabled = document.canCopyContents && !group.snippet.isEmpty
-        menu.addItem(copyItem)
-
-        let colorItem = documentStore.appConfiguration.annotations.highlights.menuItem(
+        func add(_ title: String, _ command: ShortcutCommand) {
+            let item = menu.addItem(withTitle: title, action: #selector(contextCommand(_:)),
+                                    keyEquivalent: command == .copySnippet ? "c" : "")
+            item.target = self
+            item.representedObject = group
+            item.isEnabled = canPerformContextCommand(command)
+            item.bind(command)
+        }
+        add(L10n.text("Edit Comment", "编辑批注"), .addComment)
+        add(L10n.text("Copy Snippet", "复制摘录"), .copySnippet)
+        let colorItem = documentStore.appConfiguration.highlightColorItem(
             for: group.color, appearance: view.effectiveAppearance, target: self,
-            action: #selector(contextChangeColor(_:)), context: group.groupID
+            action: #selector(contextCommand(_:)), context: group
         )
         colorItem.isEnabled = document.canAddAnnotations
         menu.addItem(colorItem)
-
         menu.addItem(.separator())
-
-        let deleteItem = NSMenuItem(title: L10n.text("Delete", "删除"), action: #selector(contextDelete(_:)), keyEquivalent: "")
-        deleteItem.target = self
-        deleteItem.isEnabled = document.canAddAnnotations
-        menu.addItem(deleteItem)
-
-        return menu
+        add(L10n.text("Delete", "删除"), .removeHighlight)
+        documentStore.appConfiguration.arrange(menu, for: .sidebarAnnotationMenu)
+        return menu.items.isEmpty ? nil : menu
     }
 
     @objc
-    private func contextEditComment(_ sender: Any?) {
-        beginEditingSelectedGroup()
-    }
-
-    @objc
-    private func contextCopySnippet(_ sender: Any?) {
-        copySelectedSnippet()
-    }
-
-    @objc
-    private func contextChangeColor(_ sender: NSMenuItem) {
-        guard let group = selectedGroup(), group.document?.canAddAnnotations == true,
-              sender.representedObject as? String == group.groupID else { return }
-        let color = documentStore.appConfiguration.annotations.highlights.colors[sender.tag]
-        documentStore.selectHighlightColor(at: sender.tag)
-        onChangeHighlightColor?(group, color)
-    }
-
-    @objc
-    private func contextDelete(_ sender: Any?) {
-        deleteSelectedGroup()
+    private func contextCommand(_ sender: NSMenuItem) {
+        guard let command = sender.boundCommand, let source = sender.representedObject as? DocumentHighlightGroup,
+              let group = selectedGroup(), source.groupID == group.groupID, source.document === group.document else { return }
+        performContextCommand(command)
     }
 
     private func beginEditing(groupID: String) {

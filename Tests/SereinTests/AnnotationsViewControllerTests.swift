@@ -873,6 +873,24 @@ final class AnnotationsViewControllerTests: XCTestCase {
         let deleteAction = try XCTUnwrap(delete.action)
         _ = deleteTarget.perform(deleteAction, with: delete)
         XCTAssertEqual(deleted?.groupID, group.groupID)
+
+        var config = store.appConfiguration
+        config.commandLayout[.sidebarAnnotationMenu] = [.removeHighlight, .copySnippet]
+        config.shortcuts.bindings[.copySnippet] = KeyboardShortcut(key: "y", modifiers: [.command, .option])
+        store.updateAppConfiguration(config)
+        let reordered = try XCTUnwrap(tableView.menu(for: makeRightClickEvent(in: tableView)))
+        XCTAssertEqual(reordered.items.compactMap(\.boundCommand), [.removeHighlight, .copySnippet])
+        XCTAssertEqual(reordered.items.last?.keyEquivalent, "y")
+        XCTAssertEqual(reordered.items.last?.keyEquivalentModifierMask, [.command, .option])
+        XCTAssertTrue(controller.canPerformContextCommand(.highlightColorBlue))
+        controller.performContextCommand(.highlightColorBlue)
+        XCTAssertEqual(recolored?.0.groupID, group.groupID)
+        XCTAssertEqual(recolored?.1, .blue)
+        tableView.deselectAll(nil)
+        XCTAssertFalse(controller.canPerformContextCommand(.removeHighlight))
+        deleted = nil
+        _ = deleteTarget.perform(deleteAction, with: delete)
+        XCTAssertNil(deleted)
     }
 
     func testAnnotationsListDisablesHorizontalScrolling() throws {
@@ -1034,12 +1052,15 @@ final class AnnotationsViewControllerTests: XCTestCase {
         }
         let imageMenu = try menu(at: CGPoint(x: 80, y: 90))
         let item = try XCTUnwrap(imageMenu.item(withTitle: "Copy Image"))
+        let point = pdfView.convert(pdfView.convert(CGPoint(x: 80, y: 90), from: page), to: nil)
+        XCTAssertTrue(split.readerViewController.canPerformContextCommand(.copyImage, at: point))
         XCTAssertEqual(imageMenu.items.first, item)
         XCTAssertNil(imageMenu.item(withTitle: ShortcutCommand.copyCurrentPageAsImage.menuTitle))
         XCTAssertNil(try menu(at: CGPoint(x: 200, y: 250)).item(withTitle: "Copy Image"))
 
         // Keep the menu payload bound to its source even when the reader changes documents.
         pdfView.document = nil
+        XCTAssertFalse(split.readerViewController.canPerformContextCommand(.copyImage, at: point))
         let region = try XCTUnwrap(item.representedObject as? PDFEmbeddedImageService.Region)
         XCTAssertTrue(region.page === page)
         XCTAssertEqual(try XCTUnwrap(region.image()).size, NSSize(width: 160, height: 80))

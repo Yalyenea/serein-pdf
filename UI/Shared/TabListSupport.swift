@@ -56,6 +56,14 @@ final class TabListCoordinator {
         self.windowID = windowID
     }
 
+    func destinationMenu(_ command: ShortcutCommand, for sessionID: UUID) -> NSMenu? {
+        switch command {
+        case .moveToWindow: windowMenu.moveWindowMenu(for: sessionID)
+        case .openWith: onOpenWithMenuRequested?(sessionID)
+        default: nil
+        }
+    }
+
     func tabItems(in stackView: NSStackView) -> [DocumentTabItemView] {
         stackView.arrangedSubviews.compactMap { $0 as? DocumentTabItemView }
     }
@@ -138,12 +146,13 @@ final class TabListCoordinator {
                 onContextMenu: { [weak self] sessionID in
                     self?.selectForContextMenuIfNeeded(sessionID)
                 },
-                onRevealInFinder: { [weak self] sessionID in
+                onRevealInFinder: session.isBlank ? nil : { [weak self] sessionID in
                     self?.onRevealInFinderRequested?(sessionID)
                 },
-                onOpenWithMenu: { [weak self] sessionID in
-                    self?.onOpenWithMenuRequested?(sessionID)
+                destinationMenu: { [weak self] command, sessionID in
+                    self?.destinationMenu(command, for: sessionID)
                 },
+                configuration: { [documentStore] in documentStore.appConfiguration },
                 onStartContinuousReading: { [weak self] _ in
                     guard let self else { return }
                     _ = self.documentStore.startContinuousReadingFromSelectedSessions(in: self.windowID)
@@ -152,10 +161,7 @@ final class TabListCoordinator {
                     guard let self else { return }
                     self.documentStore.stopContinuousReading(in: self.windowID)
                 },
-                onMergeSelected: { [weak self] in self?.mergeSelection() },
-                onMoveToWindowMenu: { [weak self] sessionID in
-                    self?.windowMenu.moveWindowMenu(for: sessionID)
-                }
+                onMergeSelected: { [weak self] in self?.mergeSelection() }
             )
             if isReusedEditingItem {
                 itemView.updateState(

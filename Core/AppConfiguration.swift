@@ -310,6 +310,8 @@ struct AppConfiguration: Equatable, Sendable {
         var bindings: [ShortcutCommand: KeyboardShortcut]
 
         static let `default` = Shortcuts(bindings: [
+            .openPDF: KeyboardShortcut(key: "o", modifiers: [.command]),
+            .findInDocument: KeyboardShortcut(key: "f", modifiers: [.command]),
             .highlightSelection: KeyboardShortcut(key: "a", modifiers: []),
             .underlineSelection: KeyboardShortcut(key: "u", modifiers: []),
             .strikethroughSelection: KeyboardShortcut(key: "s", modifiers: []),
@@ -400,6 +402,7 @@ struct AppConfiguration: Equatable, Sendable {
     var reader: Reader
     var annotations: Annotations
     var shortcuts: Shortcuts
+    var commandLayout = CommandLayout()
     var layout: Layout
     var library: Library
     var access: Access
@@ -661,6 +664,7 @@ enum AppConfigurationError: LocalizedError {
     case invalidScrollSpeed(String)
     case invalidPaneStyle(String)
     case invalidToolbarOption(String)
+    case invalidCommandLayout(String, String)
     case invalidFloatingOutlineHeight(String)
 
     var errorDescription: String? {
@@ -701,6 +705,8 @@ enum AppConfigurationError: LocalizedError {
             L10n.text("Invalid scroll speed '\(value)'. Expected a number from 0.5 to 3.", "滚动速度 \(value) 无效，应在 0.5 到 3 之间。")
         case let .invalidWidth(value):
             L10n.text("Invalid sidebar width in config: \(value)", "配置中的侧栏宽度无效：\(value)")
+        case let .invalidCommandLayout(surface, action):
+            L10n.text("Invalid or duplicate action “\(action)” in \(surface).", "\(surface) 中操作「\(action)」无效或重复。")
         case let .invalidToolbarOption(value):
             L10n.text("Invalid PDF toolbar option: \(value)", "无效的 PDF 工具栏选项：\(value)")
         case let .invalidPaneStyle(value):
@@ -723,6 +729,9 @@ struct AppConfigurationFile {
             ? "# Required for private GitHub repos. classic PAT with repo scope, or fine-grained: Contents read + metadata.\n"
             : ""
         let highlightColors = configuration.annotations.highlights.colors.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
+        let layoutLines = CommandSurface.allCases.map { surface in
+            "\(surface.rawValue) = \(configuration.commandLayout.serialized(surface))"
+        }.joined(separator: "\n")
         let shortcutLines = ShortcutCommand.allCases.map { command in
             let assignment = "\(command.rawValue) = \"\(serializedShortcut(command, configuration: configuration))\""
             if includeComments, let chord = command.builtInChordDisplay {
@@ -792,6 +801,9 @@ auto_check = \(configuration.updates.autoCheck ? "true" : "false")
 [integrations]
 codex_enabled = \(configuration.integrations.codexEnabled ? "true" : "false")
 
+[command_layout]
+\(layoutLines)
+
 [shortcuts]
 \(shortcutLines)
 """
@@ -854,7 +866,8 @@ codex_enabled = \(configuration.integrations.codexEnabled ? "true" : "false")
         "github_token",
         "[integrations]",
         "codex_enabled",
-    ] + ShortcutCommand.allCases.map(\.rawValue)
+        "[command_layout]",
+    ] + CommandSurface.allCases.map(\.rawValue) + ShortcutCommand.allCases.map(\.rawValue)
 
     private static func serializedDecimal(_ value: CGFloat) -> String {
         String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), Double(value))
@@ -1077,6 +1090,11 @@ struct AppConfigurationParser {
             configuration.updates.autoCheck = try parseBool(rawValue)
         case ("updates", "github_token"):
             configuration.updates.githubToken = parseString(rawValue)
+        case ("command_layout", let name):
+            if let surface = CommandSurface(rawValue: name) {
+                let values = try parseStringArray(stripInlineComment(from: rawValue))
+                try configuration.commandLayout.parse(values, for: surface)
+            }
         case ("shortcuts", "toggle_left_tabs_mode"):
             try applyShortcut(rawValue, command: .toggleRightSidebarMode, to: &configuration)
         case ("shortcuts", let shortcutKey):

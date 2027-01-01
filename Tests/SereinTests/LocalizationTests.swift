@@ -102,6 +102,7 @@ final class LocalizationTests: XCTestCase {
             (.appearance, "Appearance", "外观"),
             (.reading, "Reading", "阅读"),
             (.layout, "Layout", "布局"),
+            (.tools, "Tools & Menus", "工具与菜单"),
             (.library, "Library", "资料库"),
             (.shortcuts, "Shortcuts", "快捷键"),
         ]

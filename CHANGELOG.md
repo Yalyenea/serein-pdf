@@ -4,6 +4,18 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+### What’s new
+
+- **Tools & Menus** Open Settings → Tools & Menus to reorder or hide actions on four toolbars and 14 context menus. Add your favorite editing tools to the reading toolbar. Restore one list at a time without changing shortcuts.
+- **Faster access** Choose text, images, signatures, shapes, and drawing tools directly from the Tools menu. Right-click selected text to highlight, underline, or strike it through in one step.
+- **Shortcuts** Assign shortcuts to 43 more actions, including copying an area, rotating selected pages, and docking the toolbar. Hidden actions keep their shortcuts.
+
+### 更新亮点
+
+- **工具与菜单** 在「设置 → 工具与菜单」分别调整 4 种工具栏和 14 种右键菜单的显示项与顺序。阅读工具栏也能放入常用编辑工具。恢复默认只还原当前列表，保留快捷键。
+- **常用操作** 从菜单栏「工具」直接添加文字、插图、签名或绘制形状。右键点击选中文字，即可高亮、加下划线或删除线。
+- **快捷键** 新增 43 项可配置操作，包括框选复制、旋转所选页面和调整工具栏停靠位置。隐藏操作后仍可使用快捷键。
+
 ## [0.12.1] - 2026-12-31
 
 ### What’s new

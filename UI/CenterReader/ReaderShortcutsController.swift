@@ -36,7 +36,7 @@ final class ReaderShortcutsController {
         .swapPaneDown,
         .swapPaneUp,
         .swapPaneRight,
-    ]
+    ] + ShortcutCommand.allCases.filter { $0.contextTarget != nil }
 
     private let shortcutsProvider: @MainActor () -> [ShortcutCommand: KeyboardShortcut]
     private let handlerProvider: @MainActor () -> [ShortcutCommand: ShortcutHandler]
@@ -116,6 +116,7 @@ final class ReaderShortcutsController {
             guard let shortcut = shortcuts[command],
                   shortcut.matches(event: event),
                   let handler = handlers[command] else { continue }
+            if event.isARepeat && [.deletePages, .deletePDFObject, .closePane].contains(command) { return true }
             handler()
             return true
         }

@@ -253,6 +253,7 @@ final class PDFContainerView: NSView {
 
     let pageCounterView = ReaderPageCounterView()
     let areaSelectionOverlay = ReaderAreaSelectionView()
+    var configureSplitMenu: ((NSMenu) -> Void)?
     var onRestoreSplitZoom: (() -> Void)?
     var onEqualizeSplit: (() -> Void)?
     var onClosePane: (() -> Void)?
@@ -436,7 +437,7 @@ final class PDFContainerView: NSView {
                 keyEquivalent: ""
             )
             restore.target = self
-            menu.addItem(restore)
+            menu.addItem(restore.bind(.togglePaneZoom))
         } else {
             let expand = NSMenuItem(
                 title: L10n.text("Expand Pane", "临时全展此窗格"),
@@ -444,7 +445,7 @@ final class PDFContainerView: NSView {
                 keyEquivalent: ""
             )
             expand.target = self
-            menu.addItem(expand)
+            menu.addItem(expand.bind(.togglePaneZoom))
 
             let equalize = NSMenuItem(
                 title: L10n.text("Equalize Split", "均分分屏比例"),
@@ -452,7 +453,7 @@ final class PDFContainerView: NSView {
                 keyEquivalent: ""
             )
             equalize.target = self
-            menu.addItem(equalize)
+            menu.addItem(equalize.bind(.equalizeSplit))
 
             menu.addItem(.separator())
 
@@ -462,7 +463,7 @@ final class PDFContainerView: NSView {
                 keyEquivalent: ""
             )
             closePane.target = self
-            menu.addItem(closePane)
+            menu.addItem(closePane.bind(.closePane))
         }
 
         let exitSplit = NSMenuItem(
@@ -471,8 +472,9 @@ final class PDFContainerView: NSView {
             keyEquivalent: ""
         )
         exitSplit.target = self
-        menu.addItem(exitSplit)
-        return menu
+        menu.addItem(exitSplit.bind(.toggleReaderSplit))
+        configureSplitMenu?(menu)
+        return menu.items.isEmpty ? nil : menu
     }
 
     @objc private func handleRestoreSplitZoom() { onRestoreSplitZoom?() }

@@ -21,7 +21,7 @@ enum PDFMarkupTool: String, CaseIterable {
         case .select: L10n.text("Select and Move", "选择与移动")
         case .text: L10n.text("Add Text", "添加文字")
         case .image: L10n.text("Insert Image…", "插入图片…")
-        case .signature: L10n.text("Handwritten Signature…", "手写签名…")
+        case .signature: L10n.text("Add Signature…", "手写签名…")
         case .rectangle: L10n.text("Rectangle", "矩形")
         case .ellipse: L10n.text("Ellipse", "椭圆")
         case .arrow: L10n.text("Arrow", "箭头")

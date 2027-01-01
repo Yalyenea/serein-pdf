@@ -7,19 +7,21 @@ final class PDFPageOrganizer: NSObject {
     enum Command: Int, CaseIterable {
         case rotateLeft, rotateRight, insertBlank, insertPDF, extract, delete, undo, redo, done
 
-        var label: String {
+        var shortcut: ShortcutCommand {
             switch self {
-            case .rotateLeft: L10n.text("Rotate Left", "向左旋转")
-            case .rotateRight: L10n.text("Rotate Right", "向右旋转")
-            case .insertBlank: L10n.text("Insert Blank Page After", "在后面插入空白页")
-            case .insertPDF: L10n.text("Insert PDF After…", "在后面插入 PDF…")
-            case .extract: L10n.text("Extract Selected Pages…", "提取所选页面…")
-            case .delete: L10n.text("Delete Selected Pages", "删除所选页面")
-            case .undo: L10n.text("Undo", "撤销")
-            case .redo: L10n.text("Redo", "重做")
-            case .done: L10n.text("Done", "完成")
+            case .rotateLeft: .rotatePagesLeft
+            case .rotateRight: .rotatePagesRight
+            case .insertBlank: .insertBlankPage
+            case .insertPDF: .insertPDFPages
+            case .extract: .extractPages
+            case .delete: .deletePages
+            case .undo: .undoLastHighlight
+            case .redo: .redoLastHighlight
+            case .done: .finishOrganizing
             }
         }
+
+        var label: String { self == .done ? L10n.text("Done", "完成") : shortcut.menuTitle }
 
         var icon: String {
             switch self {
@@ -49,7 +51,7 @@ final class PDFPageOrganizer: NSObject {
     init(reader: ReaderViewController, sessionID: UUID) {
         self.reader = reader
         self.sessionID = sessionID
-        strip = PDFToolStrip(identifier: "pageTools", store: reader.documentStore)
+        strip = PDFToolStrip(identifier: "pageTools", surface: .organizingToolbar, store: reader.documentStore)
         anchor = reader.overviewGridView.selectedPage
         selection = [anchor]
         super.init()
@@ -58,7 +60,8 @@ final class PDFPageOrganizer: NSObject {
         strip.add(label)
         for command in Command.allCases {
             if [.rotateLeft, .extract, .undo].contains(command) { strip.divider() }
-            buttons[command] = strip.button("page.\(command)", command.icon, command.label, pinned: command == .done) { [weak self] _ in
+            buttons[command] = strip.button("page.\(command)", command.shortcut,
+                                            pinned: command == .done) { [weak self] _ in
                 self?.perform(command)
             }
         }
@@ -108,8 +111,7 @@ final class PDFPageOrganizer: NSObject {
         label.stringValue = L10n.text("\(selection.count) selected", "已选 \(selection.count) 页")
         for (cmd, button) in buttons { button.isEnabled = isEnabled(cmd) }
         let options = reader.documentStore.appConfiguration.layout.pdfToolbar
-        strip.isHidden = !options.isVisible(usingTools: true) || !reader.isFocusedReader
-        if !strip.isHidden { strip.refresh() }
+        strip.refresh(visible: reader.isFocusedReader && options.isVisible(usingTools: true))
         grid.setToolbarEdge(strip.isHidden ? nil : options.edge)
         grid.needsLayout = true
     }
@@ -127,19 +129,27 @@ final class PDFPageOrganizer: NSObject {
         }
     }
 
-    func menu(at index: Int) -> NSMenu {
+    func shortcutCommand(for event: NSEvent) -> Command? {
+        guard let bindings = reader?.documentStore.appConfiguration.shortcuts.bindings else { return nil }
+        return Command.allCases.first { bindings[$0.shortcut]?.matches(event: event) == true }
+    }
+
+    func menu(at index: Int) -> NSMenu? {
+        guard let reader, !reader.documentStore.appConfiguration.commandLayout[.organizerMenu].isEmpty else { return nil }
         if !selection.contains(index) { select(index, modifiers: []) }
         let menu = NSMenu()
         menu.autoenablesItems = false
         for command in Command.allCases {
             if [.insertBlank, .extract, .undo, .done].contains(command) { menu.addItem(.separator()) }
             let item = NSMenuItem(title: command.label, action: #selector(invoke(_:)), keyEquivalent: "")
+            item.bind(command.shortcut)
             item.tag = command.rawValue
             item.target = self
             item.isEnabled = isEnabled(command)
             if !command.icon.isEmpty { item.image = NSImage(systemSymbolName: command.icon, accessibilityDescription: nil) }
             menu.addItem(item)
         }
+        reader.documentStore.appConfiguration.arrange(menu, for: .organizerMenu)
         return menu
     }
 

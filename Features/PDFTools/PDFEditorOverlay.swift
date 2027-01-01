@@ -31,7 +31,7 @@ final class PDFEditorOverlay: NSView {
         // A comparison pane can be removed from the workspace before the
         // text view ends editing. Its underlying document still owns the edit.
         documentID = reader.documentStore.documentSessionID(for: sessionID)
-        strip = PDFToolStrip(identifier: "editTools", store: reader.documentStore)
+        strip = PDFToolStrip(identifier: "editTools", surface: .editingToolbar, store: reader.documentStore)
         penStyle.color = PDFMarkupStyle.colors[4]
         signatureStyle.color = PDFMarkupStyle.colors[1]
         signatureStyle.lineWidth = 1.5
@@ -42,25 +42,25 @@ final class PDFEditorOverlay: NSView {
         registerForDraggedTypes([.fileURL])
         for tool in PDFMarkupTool.allCases {
             if tool == .rectangle { strip.divider() }
-            tools[tool] = strip.button("edit.\(tool.rawValue)", tool.symbol, tool.label) { [weak self] _ in
+            tools[tool] = strip.button("edit.\(tool.rawValue)", tool.command) { [weak self] _ in
                 self?.choose(tool)
             }
         }
         strip.divider()
-        styleButton = strip.button("edit.style", "paintpalette", L10n.text("Style", "样式")) { [weak self] sender in
+        styleButton = strip.button("edit.style", .pdfStyle) { [weak self] sender in
             self?.showInspector(from: sender)
         }
-        deleteButton = strip.button("edit.delete", "trash", L10n.text("Delete", "删除")) { [weak self] _ in
+        deleteButton = strip.button("edit.delete", .deletePDFObject) { [weak self] _ in
             self?.deleteSelection()
         }
         strip.divider()
-        undoButton = strip.button("edit.undo", "arrow.uturn.backward", L10n.text("Undo", "撤销")) { [weak self] _ in
+        undoButton = strip.button("edit.undo", .undoLastHighlight) { [weak self] _ in
             self?.undo()
         }
-        redoButton = strip.button("edit.redo", "arrow.uturn.forward", L10n.text("Redo", "重做")) { [weak self] _ in
+        redoButton = strip.button("edit.redo", .redoLastHighlight) { [weak self] _ in
             self?.redo()
         }
-        strip.button("edit.done", "checkmark", L10n.text("Done", "完成"), pinned: true) { [weak self] _ in
+        strip.button("edit.done", .finishPDFEditing, pinned: true) { [weak self] _ in
             self?.reader?.endPDFEditing()
         }
     }
@@ -85,8 +85,7 @@ final class PDFEditorOverlay: NSView {
         redoButton.isEnabled = reader.hasRedoableHighlight
         styleButton.isEnabled = selected?.markupTool != .image
         let options = reader.documentStore.appConfiguration.layout.pdfToolbar
-        strip.isHidden = !reader.isFocusedReader || !options.isVisible(usingTools: true)
-        if !strip.isHidden { strip.refresh() }
+        strip.refresh(visible: reader.isFocusedReader && options.isVisible(usingTools: true))
         (inspector?.contentViewController as? PDFMarkupInspector)?.refresh(usesGlass: reader.documentStore.appConfiguration.layout.usesGlass)
         needsDisplay = true
     }

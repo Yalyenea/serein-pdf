@@ -3,7 +3,16 @@ import AppKit
 extension AppDelegate {
     func invokePaletteCommand(_ command: ShortcutCommand, in windowID: UUID?) {
         withCommandWindowContext(windowID) {
-            shortcutHandlerMap()[command]?()
+            let target = paletteTarget
+            paletteTarget = nil
+            if let target, let windowID, documentStore.activeSessionID(in: windowID) != target.sessionID { return }
+            if command.contextTarget != nil {
+                performContextCommand(command, at: target?.point)
+            } else if ShortcutCommand.highlightColors.contains(command) || command == .addComment || command == .removeHighlight {
+                performAnnotationCommand(command, at: target?.point)
+            } else {
+                shortcutHandlerMap()[command]?()
+            }
         }
     }
 
@@ -28,6 +37,10 @@ extension AppDelegate {
             )
         }
         let targetWindowID = commandPaletteTargetWindowID()
+        paletteTarget = targetWindowID.flatMap { windowID in
+            guard let window = mainWindowControllers[windowID]?.window else { return nil }
+            return (documentStore.activeSessionID(in: windowID), window.mouseLocationOutsideOfEventStream)
+        }
         let availableCommands = availableCommandPaletteCommands(targetWindowID: targetWindowID)
         recentFilesPaletteController?.close()
         libraryPaletteController?.close()
@@ -60,6 +73,13 @@ extension AppDelegate {
         guard let mainMenu = NSApp.mainMenu else { return [] }
         return withCommandWindowContext(targetWindowID) {
             ShortcutCommand.allCases.compactMap { command in
+                // Keep the dedicated shortcut visible when it replaces the contextual command.
+                if command == .editPDF, mainWindowController?.pdfEditor != nil, appConfiguration.shortcuts.bindings[.finishPDFEditing] != nil { return nil }
+                if command == .closeCurrentTab, canPerformContextCommand(.closePane), appConfiguration.shortcuts.bindings[.closePane] != nil { return nil }
+                if [.finishPDFEditing, .closePane].contains(command), appConfiguration.shortcuts.bindings[command] == nil { return nil }
+                if command.contextTarget != nil {
+                    return canPerformContextCommand(command) ? (command, command.menuTitle) : nil
+                }
                 guard let item = configuredMenuItem(for: command, in: mainMenu),
                       validateMenuItem(item) else { return nil }
                 let title = switch command {

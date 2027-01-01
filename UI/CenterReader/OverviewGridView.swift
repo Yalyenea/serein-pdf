@@ -365,6 +365,10 @@ final class OverviewGridView: NSView, NSDraggingSource {
         guard event.type == .keyDown, pageCount > 0 else { return false }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        // Let the window route configured page actions before interpreting HJKL or a page number.
+        if let command = organizer?.shortcutCommand(for: event) {
+            return command == .delete && event.isARepeat
+        }
         if flags == .command, key == "a", onOrganize != nil {
             if organizer == nil { onOrganize?() }
             organizer?.selectAll()
@@ -602,25 +606,26 @@ final class OverviewGridView: NSView, NSDraggingSource {
             return
         }
         if browsingTools == nil {
-            let strip = PDFToolStrip(identifier: "overviewTools", store: reader.documentStore)
-            strip.button("overview.zoomOut", "minus.magnifyingglass", ShortcutCommand.zoomOut.menuTitle) { [weak reader] _ in
+            let strip = PDFToolStrip(identifier: "overviewTools", surface: .overviewToolbar, store: reader.documentStore)
+            strip.button("overview.zoomOut", .zoomOut) { [weak reader] _ in
                 reader?.zoomOut()
             }
-            strip.button("overview.zoomIn", "plus.magnifyingglass", ShortcutCommand.zoomIn.menuTitle) { [weak reader] _ in
+            strip.button("overview.zoomIn", .zoomIn) { [weak reader] _ in
                 reader?.zoomIn()
             }
             strip.divider()
-            strip.button("overview.organize", "rectangle.stack.badge.plus", ShortcutCommand.organizePages.menuTitle) { [weak reader] _ in
+            strip.button("overview.organize", .organizePages) { [weak reader] _ in
                 reader?.organizePages()
             }
-            strip.button("overview.done", "checkmark", L10n.text("Done", "完成"), pinned: true) { [weak reader] _ in
+            strip.button("overview.done", .toggleAllPagesOverview, pinned: true) { [weak reader] _ in
                 reader?.setAllPagesOverviewActive(false)
             }
             addSubview(strip, positioned: .below, relativeTo: preview)
             browsingTools = strip
         }
         browsingTools?.refresh()
-        setToolbarEdge(options.edge)
+        setToolbarEdge(browsingTools?.isHidden == false ? options.edge : nil)
+        needsLayout = true
     }
 
     private func removeBrowsingTools() {

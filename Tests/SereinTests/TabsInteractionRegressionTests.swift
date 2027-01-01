@@ -271,11 +271,11 @@ final class TabsInteractionRegressionTests: XCTestCase {
             let controller = makeTabsController(mode: mode, store: store)
             let window = host(controller, size: NSSize(width: 800, height: 480))
             defer { window.close() }
-            XCTAssertNil(try continuousReadingMenuItem(in: controller.view, window: window))
+            XCTAssertNil(try selectedTabMenu(in: controller.view, window: window))
 
             let second = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "tab-continuous-second"))
             store.selectSessions([first.id, blank.id, second.id], in: store.defaultWindowID)
-            let start = try XCTUnwrap(continuousReadingMenuItem(in: controller.view, window: window))
+            let start = try XCTUnwrap(selectedTabMenu(in: controller.view, window: window)?.item(withTitle: "Start Continuous Reading"))
             XCTAssertTrue(start.isEnabled)
             XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(start.action), to: start.target, from: start))
             XCTAssertEqual(store.continuousReadingSessionIDs(in: store.defaultWindowID), [first.id, second.id])
@@ -512,11 +512,10 @@ final class TabsInteractionRegressionTests: XCTestCase {
         XCTAssertTrue(scroll.documentVisibleRect.insetBy(dx: -1, dy: -1).contains(rect), "tab \(rect), viewport \(scroll.documentVisibleRect)", file: file, line: line)
     }
 
-    private func continuousReadingMenuItem(in root: NSView, window: NSWindow) throws -> NSMenuItem? {
+    private func selectedTabMenu(in root: NSView, window: NSWindow) throws -> NSMenu? {
         let item = try XCTUnwrap(selectedTab(in: root))
         let event = NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-        let menu = try XCTUnwrap(item.menu(for: event))
-        return menu.item(withTitle: "Start Continuous Reading")
+        return item.menu(for: event)
     }
 
     private func assertEditingColors(field: NSTextField, editor: NSTextView, appearance: NSAppearance) {

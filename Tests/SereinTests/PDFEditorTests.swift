@@ -80,6 +80,50 @@ final class PDFEditorTests: XCTestCase {
         XCTAssertNotNil(secondary.readingTools)
     }
 
+    func testCustomEditingControlsRetainSelectionAndMenuToolTargets() throws {
+        let store = makeIsolatedDocumentStore()
+        let url = try TestPDFFixtures.makeSearchablePDF(named: "edit-controls", pages: ["First"])
+        let (main, reader) = try open(url, in: store)
+        defer { main.close() }
+        let window = try XCTUnwrap(main.window)
+        XCTAssertFalse(reader.canPerformPDFCommand(.finishPDFEditing))
+        main.editPDF(with: .rectangle)
+        let editor = try XCTUnwrap(main.pdfEditor)
+        var config = store.appConfiguration
+        config.commandLayout[.editingToolbar] = [.drawPDFInk, .selectPDFObject, .finishPDFEditing]
+        config.commandLayout[.editorMenu] = [.drawPDFInk, .deletePDFObject, .addPDFText]
+        let shortcut = KeyboardShortcut(key: "r", modifiers: [.option, .command])
+        config.shortcuts.bindings[.drawPDFInk] = shortcut
+        store.updateAppConfiguration(config)
+        window.layoutIfNeeded()
+
+        XCTAssertEqual(editor.tool, .rectangle)
+        XCTAssertTrue(try XCTUnwrap(findView(identifier: "edit.rectangle", in: editor.strip)).isHidden)
+        let buttons = editor.strip.subviews.compactMap { $0 as? ReaderCardButton }
+            .filter { !$0.isHidden }.sorted { $0.frame.minX < $1.frame.minX }
+        XCTAssertEqual(buttons.compactMap { $0.identifier?.rawValue }, ["edit.ink", "edit.select", "edit.done"])
+        XCTAssertTrue(buttons.first?.toolTip?.contains(shortcut.displayString) == true)
+        let point = editor.convert(CGPoint(x: 120, y: 180), to: nil)
+        let event = mouse(.rightMouseDown, point, window)
+        let menu = try XCTUnwrap(editor.menu(for: event))
+        XCTAssertEqual(menu.items.compactMap(\.boundCommand), [.drawPDFInk, .addPDFText])
+        XCTAssertEqual(menu.items.first?.keyEquivalent, shortcut.menuKeyEquivalent)
+        XCTAssertEqual(menu.items.first?.representedObject as? PDFMarkupTool, .ink)
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(editor.tool, .ink)
+        XCTAssertFalse(reader.canPerformPDFCommand(.deletePDFObject))
+        XCTAssertTrue(reader.canPerformPDFCommand(.pdfStyle))
+        config.commandLayout[.editingToolbar] = []
+        config.commandLayout[.editorMenu] = []
+        store.updateAppConfiguration(config)
+        XCTAssertTrue(editor.strip.isHidden)
+        XCTAssertNil(editor.menu(for: event))
+        XCTAssertNil(editor.menuAnchor)
+        XCTAssertEqual(editor.tool, .ink)
+        reader.performPDFCommand(.finishPDFEditing)
+        XCTAssertNil(reader.pdfEditor)
+    }
+
     func testTextEntryCancelSaveReopenChangeThenUndoFromAnotherWindow() throws {
         let store = makeIsolatedDocumentStore()
         let url = try TestPDFFixtures.makeSearchablePDF(named: "typing", pages: ["First"])

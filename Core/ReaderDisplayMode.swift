@@ -113,6 +113,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case mergePDFs = "merge_pdfs"
     case organizePages = "organize_pages"
     case editPDF = "edit_pdf"
+    case selectPDFObject = "select_pdf_object"
     case addPDFText = "add_pdf_text"
     case insertPDFImage = "insert_pdf_image"
     case signPDF = "sign_pdf"
@@ -120,6 +121,48 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     case drawPDFEllipse = "draw_pdf_ellipse"
     case drawPDFArrow = "draw_pdf_arrow"
     case drawPDFInk = "draw_pdf_ink"
+    case editPDFText = "edit_pdf_text"
+    case pdfStyle = "pdf_style"
+    case deletePDFObject = "delete_pdf_object"
+    case finishPDFEditing = "finish_pdf_editing"
+    case rotatePagesLeft = "rotate_pages_left"
+    case rotatePagesRight = "rotate_pages_right"
+    case insertBlankPage = "insert_blank_page"
+    case insertPDFPages = "insert_pdf_pages"
+    case extractPages = "extract_pages"
+    case deletePages = "delete_pages"
+    case finishOrganizing = "finish_organizing"
+    case toolbarAutomatic = "toolbar_automatic"
+    case toolbarAlways = "toolbar_always"
+    case toolbarHidden = "toolbar_hidden"
+    case toolbarTop = "toolbar_top"
+    case toolbarBottom = "toolbar_bottom"
+    case toolbarLeft = "toolbar_left"
+    case toolbarRight = "toolbar_right"
+    case copySelection = "copy_selection"
+    case copySnippet = "copy_snippet"
+    case copyArea = "copy_area"
+    case copyImage = "copy_image"
+    case openLink = "open_link"
+    case copyLink = "copy_link"
+    case chooseHighlightColor = "choose_highlight_color"
+    case moveToWindow = "move_to_window"
+    case openWith = "open_with"
+    case startContinuousReading = "start_continuous_reading"
+    case exitContinuousReading = "exit_continuous_reading"
+    case moveTabsToOtherSide = "move_tabs_to_other_side"
+    case moveNavigatorToOtherSide = "move_navigator_to_other_side"
+    case showOutline = "show_outline"
+    case showPages = "show_pages"
+    case showSearch = "show_search"
+    case showAnnotations = "show_annotations"
+    case equalizeSplit = "equalize_split"
+    case closePane = "close_pane"
+    case findInDocument = "find_in_document"
+    case openPDF = "open_pdf"
+    case exportHighlights = "export_highlights"
+    case exportAllOpenHighlights = "export_all_open_highlights"
+    case openPDFToolsSettings = "open_pdf_tools_settings"
     case exportFixedCopy = "export_fixed_copy"
     case exportEditableCopy = "export_editable_copy"
     case shareDocument = "share_document"
@@ -260,6 +303,49 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .drawPDFEllipse: PDFMarkupTool.ellipse.label
         case .drawPDFArrow: PDFMarkupTool.arrow.label
         case .drawPDFInk: PDFMarkupTool.ink.label
+        case .selectPDFObject: PDFMarkupTool.select.label
+        case .editPDFText: L10n.text("Edit Text", "修改文字")
+        case .pdfStyle: L10n.text("Style…", "样式…")
+        case .deletePDFObject: L10n.text("Delete Object", "删除对象")
+        case .finishPDFEditing: L10n.text("Finish Editing", "完成编辑")
+        case .rotatePagesLeft: L10n.text("Rotate Left", "向左旋转")
+        case .rotatePagesRight: L10n.text("Rotate Right", "向右旋转")
+        case .insertBlankPage: L10n.text("Insert Blank Page After", "在后面插入空白页")
+        case .insertPDFPages: L10n.text("Insert PDF After…", "在后面插入 PDF…")
+        case .extractPages: L10n.text("Extract Pages…", "提取所选页面…")
+        case .deletePages: L10n.text("Delete Selected Pages", "删除所选页面")
+        case .finishOrganizing: L10n.text("Finish Organizing", "完成整理")
+        case .toolbarAutomatic: L10n.text("Show Toolbar Automatically", "自动显示工具栏")
+        case .toolbarAlways: L10n.text("Always Show Toolbar", "始终显示工具栏")
+        case .toolbarHidden: L10n.text("Hide Toolbar", "隐藏工具栏")
+        case .toolbarTop: L10n.text("Dock Toolbar at Top", "工具栏停靠在顶部")
+        case .toolbarBottom: L10n.text("Dock Toolbar at Bottom", "工具栏停靠在底部")
+        case .toolbarLeft: L10n.text("Dock Toolbar on Left", "工具栏停靠在左侧")
+        case .toolbarRight: L10n.text("Dock Toolbar on Right", "工具栏停靠在右侧")
+        case .copySelection: L10n.text("Copy Selection", "复制选区")
+        case .copySnippet: L10n.text("Copy Snippet", "复制摘录")
+        case .copyArea: L10n.text("Copy Area…", "框选复制…")
+        case .copyImage: L10n.text("Copy Image", "复制图片")
+        case .openLink: L10n.text("Open Link", "打开链接")
+        case .copyLink: L10n.text("Copy Link", "复制链接")
+        case .chooseHighlightColor: L10n.text("Change Annotation Color…", "更改批注颜色…")
+        case .moveToWindow: L10n.text("Move to Window…", "移至窗口…")
+        case .openWith: L10n.text("Open With…", "打开方式…")
+        case .startContinuousReading: L10n.text("Start Continuous Reading", "开始连续阅读")
+        case .exitContinuousReading: L10n.text("Exit Continuous Reading", "退出连续阅读")
+        case .moveTabsToOtherSide: L10n.text("Move Tabs to Other Side", "将标签移到另一侧")
+        case .moveNavigatorToOtherSide: L10n.text("Move Navigator to Other Side", "将导航栏移到另一侧")
+        case .showOutline: L10n.text("Show Outline", "显示目录")
+        case .showPages: L10n.text("Show Pages", "显示页面缩略图")
+        case .showSearch: L10n.text("Show Search", "显示搜索")
+        case .showAnnotations: L10n.text("Show Annotations", "显示批注")
+        case .equalizeSplit: L10n.text("Equalize Split", "均分分屏比例")
+        case .closePane: L10n.text("Close Pane", "关闭窗格")
+        case .findInDocument: L10n.text("Find…", "查找…")
+        case .openPDF: L10n.text("Open…", "打开…")
+        case .exportHighlights: L10n.text("Export Highlights…", "导出高亮…")
+        case .exportAllOpenHighlights: L10n.text("Export All Open Highlights…", "导出所有已打开文档的高亮…")
+        case .openPDFToolsSettings: L10n.text("Customize Tools & Menus…", "自定义工具与菜单…")
         case .exportFixedCopy:
             L10n.text("Export Flattened Copy…", "导出固定批注副本…")
         case .exportEditableCopy:
@@ -416,6 +502,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
 
     var pdfTool: PDFMarkupTool? {
         switch self {
+        case .selectPDFObject: .select
         case .addPDFText: .text
         case .insertPDFImage: .image
         case .signPDF: .signature
@@ -468,14 +555,30 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         return KeyboardShortcutSequence([Self.chordPrefix, suffix])
     }
 
+    var settingsShortcutSequence: KeyboardShortcutSequence? {
+        switch self {
+        case .copySelection, .copySnippet: KeyboardShortcutSequence([KeyboardShortcut(key: "c", modifiers: [.command])])
+        default: builtInShortcutSequence
+        }
+    }
+
     var builtInChordDisplay: String? {
         builtInShortcutSequence?.displayString
     }
 
     var shortcutSection: ShortcutSection {
         switch self {
-        case .editPDF, .addPDFText, .insertPDFImage, .signPDF, .drawPDFRectangle, .drawPDFEllipse, .drawPDFArrow,
-             .drawPDFInk, .highlightSelection, .underlineSelection, .strikethroughSelection,
+        case .editPDF, .selectPDFObject, .addPDFText, .insertPDFImage, .signPDF, .drawPDFRectangle,
+             .drawPDFEllipse, .drawPDFArrow, .drawPDFInk, .editPDFText, .pdfStyle, .deletePDFObject, .finishPDFEditing:
+            .pdfTools
+        case .toolbarAutomatic, .toolbarAlways, .toolbarHidden, .toolbarTop, .toolbarBottom, .toolbarLeft, .toolbarRight:
+            .pdfToolbar
+        case .organizePages, .rotatePagesLeft, .rotatePagesRight, .insertBlankPage, .insertPDFPages,
+             .extractPages, .deletePages, .finishOrganizing, .mergePDFs:
+            .pages
+        case .copySelection, .copySnippet, .copyArea, .copyImage, .openLink, .copyLink, .chooseHighlightColor:
+            .context
+        case .highlightSelection, .underlineSelection, .strikethroughSelection,
              .addComment, .translateSelection, .exitHighlightMode, .saveAnnotations, .removeHighlight,
              .highlightColorPink, .highlightColorYellow, .highlightColorGreen,
              .highlightColorBlue, .highlightColorPurple, .highlightColorOrange,
@@ -487,18 +590,22 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
              .twoUpContinuous, .book, .bookContinuous, .toggleDisplayModeContinuity,
              .toggleContinuousReading, .toggleAllPagesOverview, .toggleDemoMode:
             .reading
-        case .pageDown, .pageUp, .halfPageDown, .halfPageUp, .goToFirstPage,
+        case .findInDocument, .pageDown, .pageUp, .halfPageDown, .halfPageUp, .goToFirstPage,
              .goToLastPage, .navigateBack, .navigateForward, .findAllOpen,
              .findNextMatch, .findPreviousMatch, .gotoPage, .quickOutline:
             .navigation
         case .openLibraryPDF, .refreshLibraryIndex, .openLibrarySettings,
-             .openShortcutSettings, .shareDocument, .printDocument, .mergePDFs, .organizePages,
+             .openShortcutSettings, .openPDFToolsSettings, .shareDocument, .printDocument, .openPDF,
+             .exportHighlights, .exportAllOpenHighlights,
              .exportEditableCopy, .exportFixedCopy, .exportCleanCopy,
              .copyCurrentPDFPath, .copyAsLaTeX, .copyCurrentPageAsImage, .sendContextToCodex,
              .sendCurrentPDFToCodex, .showRecentFilesPalette, .openContainingFolder,
              .reopenLastClosed, .newBlankTab:
             .documents
-        case .toggleLeftSidebar, .toggleRightSidebar, .useSidebarTabs,
+        case .moveToWindow, .openWith, .startContinuousReading, .exitContinuousReading,
+             .moveTabsToOtherSide, .moveNavigatorToOtherSide, .showOutline, .showPages, .showSearch,
+             .showAnnotations, .equalizeSplit, .closePane,
+             .toggleLeftSidebar, .toggleRightSidebar, .useSidebarTabs,
              .useTitlebarTabs, .closeCurrentTab, .closeCurrentWindow, .previousTab,
              .nextTab, .showAllTabs, .paletteSplitRight, .paletteSplitDown,
              .newWindow, .mergeAllWindows,
@@ -521,12 +628,18 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
             .split(whereSeparator: \.isWhitespace)
             .map(String.init)
         guard tokens.isEmpty == false else { return true }
+        switch tokens.joined() {
+        case "pdftools", "pdf工具": return shortcutSection == .pdfTools
+        case "pdftoolbar", "pdf工具栏": return shortcutSection == .pdfToolbar
+        default: break
+        }
         let searchableText = [
             menuTitle,
             rawValue.replacingOccurrences(of: "_", with: " "),
             shortcutSection.title,
+            surfaceSearchTerms,
             binding?.displayString ?? "",
-            builtInChordDisplay ?? "",
+            settingsShortcutSequence?.displayString ?? "",
             additionalText,
         ]
             .joined(separator: " ")
@@ -537,6 +650,10 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
 
 enum ShortcutSection: Int, CaseIterable, Sendable {
     case annotations
+    case pdfTools
+    case pdfToolbar
+    case pages
+    case context
     case reading
     case navigation
     case documents
@@ -545,10 +662,20 @@ enum ShortcutSection: Int, CaseIterable, Sendable {
     var title: String {
         switch self {
         case .annotations: L10n.text("Annotations", "批注")
+        case .pdfTools: L10n.text("Tools", "工具")
+        case .pdfToolbar: L10n.text("Toolbar", "工具栏")
+        case .pages: L10n.text("Organize & Merge Pages", "整理与合并页面")
+        case .context: L10n.text("Context Menu", "右键菜单")
         case .reading: L10n.text("Reading", "阅读")
         case .navigation: L10n.text("Navigation & Search", "导航与搜索")
         case .documents: L10n.text("Documents & Library", "文档与 PDF 库")
         case .windows: L10n.text("Tabs & Windows", "标签页与窗口")
         }
+    }
+}
+
+extension PDFMarkupTool {
+    var command: ShortcutCommand {
+        ShortcutCommand.allCases.first { $0.pdfTool == self }!
     }
 }

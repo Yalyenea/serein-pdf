@@ -58,7 +58,7 @@ final class SettingsCategoryButton: NSButton {
 }
 
 enum SettingsPage: Int, CaseIterable {
-    case general, appearance, reading, layout, library, shortcuts
+    case general, appearance, reading, layout, tools, library, shortcuts
 
     var title: String {
         switch self {
@@ -66,6 +66,7 @@ enum SettingsPage: Int, CaseIterable {
         case .appearance: L10n.text("Appearance", "外观")
         case .reading: L10n.text("Reading", "阅读")
         case .layout: L10n.text("Layout", "布局")
+        case .tools: L10n.text("Tools & Menus", "工具与菜单")
         case .library: L10n.text("Library", "资料库")
         case .shortcuts: L10n.text("Shortcuts", "快捷键")
         }
@@ -77,6 +78,7 @@ enum SettingsPage: Int, CaseIterable {
         case .appearance: "circle.lefthalf.filled"
         case .reading: "book"
         case .layout: "sidebar.left"
+        case .tools: "wrench.and.screwdriver"
         case .library: "folder"
         case .shortcuts: "keyboard"
         }

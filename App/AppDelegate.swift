@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     var readerShortcutsController: ReaderShortcutsController?
     var themePaletteController: ThemePaletteController?
     var commandPaletteController: CommandPaletteController?
+    var paletteTarget: (sessionID: UUID?, point: NSPoint)?
     var recentFilesPaletteController: RecentFilesPaletteController?
     var recentFilesPaletteWindowID: UUID?
     var libraryPaletteController: PDFLibraryPaletteController?
@@ -34,8 +35,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             action: nil,
             keyEquivalent: ""
         )
-        let sendToCodexMenu = NSMenu(title: L10n.text("Send to Codex", "发送到 Codex"))
-        let sendToCodexItem = NSMenuItem(title: L10n.text("Send to Codex", "发送到 Codex"), action: nil, keyEquivalent: "")
         let openWithMenu = NSMenu(title: L10n.text("Open With", "打开方式"))
         let openWithItem = NSMenuItem(title: L10n.text("Open With", "打开方式"), action: nil, keyEquivalent: "")
     }
@@ -481,6 +480,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return cachedShortcutHandlerMap
         }
         var map: [ShortcutCommand: ReaderShortcutsController.ShortcutHandler] = [
+            .openPDF: { [weak self] in self?.openDocument(nil) },
+            .findInDocument: { [weak self] in self?.findInCurrentDocument(nil) },
+            .exportHighlights: { [weak self] in self?.exportHighlights(nil) },
+            .exportAllOpenHighlights: { [weak self] in self?.exportAllOpenHighlights(nil) },
+            .openPDFToolsSettings: { [weak self] in self?.openSettingsWindow(nil, selecting: .tools) },
             .addComment: { [weak self] in self?.addOrEditComment(nil) },
             .exitHighlightMode: { [weak self] in self?.exitHighlightMode(nil) },
             .toggleNightMode: { [weak self] in self?.toggleNightMode(nil) },
@@ -572,8 +576,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             .undoLastHighlight: { [weak self] in self?.undoLastHighlightAction(nil) },
             .redoLastHighlight: { [weak self] in self?.redoLastHighlightAction(nil) },
         ]
-        for (index, command) in ShortcutCommand.highlightColors.enumerated() {
-            map[command] = { [weak self] in self?.documentStore.selectHighlightColor(at: index) }
+        for command in ShortcutCommand.highlightColors {
+            map[command] = { [weak self] in self?.performAnnotationCommand(command) }
+        }
+        for command in ShortcutCommand.allCases where command.contextTarget != nil {
+            map[command] = { [weak self] in self?.performContextCommand(command) }
+        }
+        for command in CommandSurface.toolbarMenu.commands {
+            map[command] = { [weak self] in self?.configureToolbar(command) }
         }
         for command in ShortcutCommand.allCases where command.annotationMarkupType != nil {
             map[command] = { [weak self] in self?.applyAnnotationCommand(command) }
@@ -880,7 +890,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc
     func addOrEditComment(_ sender: Any?) {
-        _ = mainWindowController?.addOrEditComment()
+        performAnnotationCommand(.addComment)
     }
 
     @objc
@@ -966,12 +976,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc func selectHighlightColor(_ sender: NSMenuItem) {
-        documentStore.selectHighlightColor(at: sender.tag)
+        performAnnotationCommand(ShortcutCommand.highlightColors[sender.tag])
     }
 
     @objc
     func removeHighlightUnderCursorAction(_ sender: Any?) {
-        _ = mainWindowController?.removeHighlightUnderCursor()
+        performAnnotationCommand(.removeHighlight)
     }
 
     @objc

@@ -56,7 +56,7 @@ final class BlankPageView: NSView {
         wordmark.fitsInk = reader.showBlankPageActions
         openButton.configureAction(
             L10n.text("Open PDF", "打开 PDF"),
-            shortcut: KeyboardShortcut(key: "o", modifiers: [.command])
+            shortcut: configuration.shortcuts.bindings[.openPDF]
         )
         recentButton.isHidden = urls.isEmpty
         scroll.isHidden = urls.isEmpty

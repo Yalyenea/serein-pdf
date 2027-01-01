@@ -47,19 +47,38 @@ private final class ToolbarGrip: NSView {
 
 /// Floating tools keep the same docking controls in reading, editing and page management.
 final class PDFToolStrip: GlassSurfaceView {
+    private struct Tool {
+        let button: ReaderCardButton
+        let command: ShortcutCommand
+        let group: Int
+        let action: (ReaderCardButton) -> Void
+
+        var label: String {
+            switch command {
+            case .toggleAllPagesOverview, .finishOrganizing, .finishPDFEditing: L10n.text("Done", "完成")
+            default: command.menuTitle
+            }
+        }
+    }
+
     private let store: DocumentStore
+    private let surface: CommandSurface
     private let grip = ToolbarGrip()
     private let more = ReaderCardButton()
+    private var tools: [Tool] = []
+    private var group = 0
+    private var selectionLabel: NSTextField?
+    private var order: [ShortcutCommand] = []
     private var controls: [NSView] = []
-    private var handlers: [ObjectIdentifier: (ReaderCardButton) -> Void] = [:]
     private var overflow: [ReaderCardButton] = []
     private weak var pinnedButton: ReaderCardButton?
     private var dragEdge: PDFToolbarOptions.Edge?
     private var lastArea = NSRect.zero
     private var lastObstacle: NSRect?
 
-    init(identifier: String, store: DocumentStore) {
+    init(identifier: String, surface: CommandSurface, store: DocumentStore) {
         self.store = store
+        self.surface = surface
         super.init(frame: .zero)
         self.identifier = .init(identifier)
         grip.identifier = .init("toolbarGrip")
@@ -69,7 +88,7 @@ final class PDFToolStrip: GlassSurfaceView {
         grip.setAccessibilityLabel(grip.toolTip)
         grip.onClick = { [weak self] in
             guard let self else { return }
-            self.optionsMenu().popUp(positioning: nil, at: .init(x: 0, y: self.grip.bounds.maxY), in: self.grip)
+            self.optionsMenu()?.popUp(positioning: nil, at: .init(x: 0, y: self.grip.bounds.maxY), in: self.grip)
         }
         grip.onMove = { [weak self] point, finished in self?.drag(to: point, finished: finished) }
         addSubview(grip)
@@ -86,54 +105,80 @@ final class PDFToolStrip: GlassSurfaceView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private func optionsMenu() -> NSMenu {
-        PDFToolbarMenu(options: { [store] in store.appConfiguration.layout.pdfToolbar },
-                       change: { [store] in store.onPDFToolbarChange?($0) })
+    private func optionsMenu() -> NSMenu? {
+        let menu = PDFToolbarMenu(configuration: store.appConfiguration,
+                                  change: { [store] in store.onPDFToolbarChange?($0) })
+        return menu.items.isEmpty ? nil : menu
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { optionsMenu() }
 
-    func add(_ view: NSView) {
-        controls.append(view)
-        addSubview(view)
+    func add(_ label: NSTextField) {
+        selectionLabel = label
+        addSubview(label)
     }
 
     @discardableResult
-    func button(_ id: String, _ symbol: String, _ label: String, pinned: Bool = false,
+    func button(_ id: String, _ command: ShortcutCommand, pinned: Bool = false,
                 action: @escaping (ReaderCardButton) -> Void) -> ReaderCardButton {
         let button = ReaderCardButton()
         button.identifier = .init(id)
-        if symbol.isEmpty {
-            button.title = label
-        } else {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-            button.imagePosition = .imageOnly
-            button.symbolConfiguration = .init(pointSize: 13, weight: .medium)
-        }
-        button.toolTip = label
-        button.setAccessibilityLabel(label)
+        button.image = surface.icon(for: command)
+        button.imagePosition = .imageOnly
+        button.symbolConfiguration = .init(pointSize: 13, weight: .medium)
+        button.tag = tools.count
         button.target = self
         button.action = #selector(clicked(_:))
-        handlers[ObjectIdentifier(button)] = action
+        tools.append(Tool(button: button, command: command, group: group, action: action))
         if pinned { pinnedButton = button }
-        add(button)
+        addSubview(button)
         return button
     }
 
-    func divider() {
-        let rule = NSView()
-        rule.wantsLayer = true
-        rule.identifier = .init("toolDivider")
-        add(rule)
+    func setEditingEnabled(_ enabled: Bool) {
+        for tool in tools where tool.command == .editPDF || tool.command.pdfTool != nil {
+            tool.button.isEnabled = enabled
+        }
     }
 
-    @objc private func clicked(_ button: ReaderCardButton) { handlers[ObjectIdentifier(button)]?(button) }
+    func divider() { group += 1 }
+
+    private func arrange(_ commands: [ShortcutCommand]) {
+        guard order != commands else { return }
+        order = commands
+        for view in controls where view.identifier?.rawValue == "toolDivider" { view.removeFromSuperview() }
+        controls.removeAll(keepingCapacity: true)
+        if let selectionLabel { controls.append(selectionLabel) }
+        for tool in tools where !commands.contains(tool.command) { tool.button.isHidden = true }
+        var previousGroup: Int?
+        for command in commands {
+            let tool = tools.first { $0.command == command }!
+            if !controls.isEmpty && previousGroup != tool.group {
+                let rule = NSView()
+                rule.wantsLayer = true
+                rule.identifier = .init("toolDivider")
+                addSubview(rule)
+                controls.append(rule)
+            }
+            controls.append(tool.button)
+            previousGroup = tool.group
+        }
+    }
+
+    @objc private func clicked(_ button: ReaderCardButton) {
+        tools[button.tag].action(button)
+    }
 
     @objc private func showOverflow() {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for button in overflow {
-            let item = menu.addItem(withTitle: button.toolTip ?? button.title, action: #selector(invoke(_:)), keyEquivalent: "")
+            let tool = tools[button.tag]
+            let item = menu.addItem(withTitle: tool.label, action: #selector(invoke(_:)), keyEquivalent: "")
+            if let shortcut = store.appConfiguration.shortcuts.bindings[tool.command] {
+                item.keyEquivalent = shortcut.menuKeyEquivalent
+                item.keyEquivalentModifierMask = shortcut.modifierMask
+            }
             item.target = self
             item.representedObject = button
             item.isEnabled = button.isEnabled
@@ -145,11 +190,20 @@ final class PDFToolStrip: GlassSurfaceView {
 
     @objc private func invoke(_ item: NSMenuItem) {
         guard let button = item.representedObject as? ReaderCardButton else { return }
-        handlers[ObjectIdentifier(button)]?(more)
+        tools[button.tag].action(more)
     }
 
-    func refresh() {
-        applyGlass(store.appConfiguration.layout.usesGlass, radius: 15)
+    func refresh(visible: Bool = true) {
+        let configuration = store.appConfiguration
+        arrange(configuration.commandLayout.visible(surface))
+        isHidden = !visible || order.isEmpty
+        guard !isHidden else { return }
+        for tool in tools {
+            let hint = configuration.shortcuts.bindings[tool.command].map { "  " + $0.displayString } ?? ""
+            tool.button.toolTip = tool.label + hint
+            tool.button.setAccessibilityLabel(tool.label)
+        }
+        applyGlass(configuration.layout.usesGlass, radius: 15)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let ink = NightModeStyle.primaryTextColor
             grip.ink = ink
@@ -214,6 +268,7 @@ final class PDFToolStrip: GlassSurfaceView {
                 if vertical || capacity < 420 { continue }
                 size = ceil(label.intrinsicContentSize.width) + 8
             } else {
+                if items.isEmpty { continue }
                 size = 5
             }
             items.append((control, size))
@@ -263,5 +318,32 @@ final class PDFToolStrip: GlassSurfaceView {
             }
             cursor += span + 2
         }
+    }
+}
+
+extension CommandSurface {
+    @MainActor func icon(for command: ShortcutCommand) -> NSImage? {
+        if !isToolbar && self != .toolbarMenu { return nil }
+        let symbol: String?
+        switch command {
+        case .findInDocument: symbol = "magnifyingglass"
+        case .zoomOut: symbol = "minus.magnifyingglass"
+        case .zoomIn: symbol = "plus.magnifyingglass"
+        case .fitWidth: symbol = "arrow.left.and.right"
+        case .highlightSelection: symbol = "highlighter"
+        case .editPDF: symbol = "pencil.and.outline"
+        case .organizePages: symbol = self == .overviewToolbar ? "rectangle.stack.badge.plus" : "square.grid.2x2"
+        case .mergePDFs: symbol = "doc.on.doc"
+        case .pdfStyle: symbol = "paintpalette"
+        case .deletePDFObject: symbol = "trash"
+        case .finishPDFEditing, .toggleAllPagesOverview: symbol = "checkmark"
+        case .toolbarTop, .toolbarBottom, .toolbarLeft, .toolbarRight:
+            var options = PDFToolbarOptions()
+            options.apply(command)
+            symbol = "rectangle.\(options.edge.rawValue)third.inset.filled"
+        default:
+            symbol = command.pdfTool?.symbol ?? PDFPageOrganizer.Command.allCases.first { $0.shortcut == command }?.icon
+        }
+        return symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
     }
 }

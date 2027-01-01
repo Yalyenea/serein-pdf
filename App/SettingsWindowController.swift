@@ -148,6 +148,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     private let workspace = SettingsWorkspaceView(frame: .zero)
     private var preview = SettingsReaderIllustration()
 
+    private let toolsPage = SettingsToolsView(frame: .zero)
     private let libraryPage = SettingsLibraryView(frame: .zero)
     private let shortcutsContainer = NSView()
     private lazy var appearancePage = SettingsAppearanceView(
@@ -235,6 +236,20 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         libraryPage.onChange = { [weak self] in self?.updateLibraryFolderURLs($0) }
         buildShortcutsPage()
         pages[.appearance] = SettingsForm.page([appearancePage])
+        pages[.tools] = toolsPage
+        toolsPage.onLayout = { [weak self] layout in
+            guard let self else { return }
+            var updated = self.configuration
+            updated.commandLayout = layout
+            self.publishConfigurationIfChanged(updated)
+        }
+        toolsPage.onShortcut = { [weak self] command, binding in self?.updateShortcut(binding, for: command) }
+        toolsPage.onToolbar = { [weak self] options in
+            guard let self else { return }
+            var updated = self.configuration
+            updated.layout.pdfToolbar = options
+            self.publishConfigurationIfChanged(updated)
+        }
         pages[.library] = libraryPage
         pages[.shortcuts] = shortcutsContainer
         workspace.install(pages)
@@ -321,6 +336,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         isApplyingConfiguration = true
         defer { isApplyingConfiguration = false }
         refreshHighlights()
+        toolsPage.update(configuration)
         if onlyHighlights { return }
 
         selectItem(in: languagePopUp, matching: configuration.language.rawValue)
@@ -682,12 +698,12 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         if #available(macOS 26.0, *) {
             panelRows.append(formSwitch(L10n.text("Liquid Glass", "玻璃效果"), glassSwitch, identifier: "glassSwitch", minHeight: panelHeight))
         }
-        toolbarVisibility.setAccessibilityLabel(L10n.text("PDF toolbar visibility", "PDF 工具栏显示方式"))
-        toolbarPosition.setAccessibilityLabel(L10n.text("PDF toolbar position", "PDF 工具栏停靠位置"))
+        toolbarVisibility.setAccessibilityLabel(L10n.text("Toolbar visibility", "工具栏显示方式"))
+        toolbarPosition.setAccessibilityLabel(L10n.text("Toolbar position", "工具栏停靠位置"))
         let toolbarOptions = NSStackView(views: [toolbarVisibility, toolbarPosition])
         toolbarOptions.spacing = 2
         toolbarPosition.setContentHuggingPriority(.required, for: .horizontal)
-        panelRows.append(SettingsForm.row(L10n.text("PDF toolbar", "PDF 工具栏"), toolbarOptions, minHeight: panelHeight))
+        panelRows.append(SettingsForm.row(L10n.text("Toolbar", "工具栏"), toolbarOptions, minHeight: panelHeight))
         panelRows.append(sidebarWidthRow(L10n.text("Document sidebar width", "文档栏宽度"),
                                          leftSidebarWidthField, leftSidebarWidthStepper))
         panelRows.append(sidebarWidthRow(L10n.text("Navigator width", "导航栏宽度"),
@@ -1190,6 +1206,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
     }
 
     private func setShortcutError(_ message: String) {
+        toolsPage.showError(message)
         shortcutsErrorLabel.stringValue = message
         shortcutsErrorLabel.isHidden = message.isEmpty
         if !message.isEmpty { SettingsChrome.apply(to: shortcutsErrorLabel) }

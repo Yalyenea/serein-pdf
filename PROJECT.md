@@ -120,7 +120,7 @@ flowchart LR
 
 ## 4. UI 与交互
 
-菜单栏在 File 后提供独立的 Recent（最近）菜单，展示原 File → Open Recent 的最近文件列表。移除 Edit（编辑）菜单，保留剪切、复制、粘贴与全选快捷键。
+菜单栏在 File 后提供独立的 Recent（最近）菜单，展示原 File → Open Recent 的最近文件列表。移除 Edit（编辑）菜单，保留剪切、复制、粘贴与全选快捷键。顶层「工具」菜单直接列出编辑工具、框选复制、工具栏显示与停靠选项，并提供「自定义工具与菜单…」入口。「文件」菜单直接列出两项 Codex 操作，关闭集成后隐藏。
 
 锁定提供未锁定、当前 PDF、全局三种状态。`L` 选择当前 PDF 锁定，`Shift+L` 选择全局锁定；按另一种快捷键切换范围，重复按当前范围的快捷键解锁。切换全局锁定时清除当前 PDF 的局部锁，避免解锁后仍有另一层锁定；其他 PDF 的独立锁保留。`reader.global_horizontal_pan_lock` 保存全局开关，应用于所有窗口及后续打开的 PDF；书籍模式不启用锁定。View 菜单、命令面板和快捷键设置共用这些操作。
 
@@ -158,10 +158,12 @@ Settings → Reading 提供 `Auto lock after fit text width`，配置为 `reader
 - Settings 在明暗主题旁分别提供 Page / Window 色井与重置按钮；纸面和窗口 / 侧栏背景独立覆盖、即时保存，切换主题保留覆盖。配置使用 `light_page_background` / `light_window_background` / `dark_page_background` / `dark_window_background`，值为 `#RRGGBB` 或空字符串（主题默认）；非法色值报错。自定义纸面按亮度选择黑字或深色映射，窗口文字按背景对比度调整，不修改 PDF 文件
 - `rose_pine_dawn` 仅把 PDF 白底映射成接近 Obsidian 的暖纸色,保留正文与图表原色;侧栏使用不透明的扁平主题表面
 - `rose_pine_moon` 把 PDF 白底 / 黑字映射到 Moon 纸面 / 正文端点,保留暖冷强调色方向,并用更深的侧栏底色建立层级
-- 设置窗口默认 900 × 600 pt，最小 780 × 550 pt。左栏提供 General、Appearance、Reading、Layout、Library 和 Shortcuts。底色、文字颜色、选中态与输入控件随主窗口主题即时更新。
+- 设置窗口默认 900 × 600 pt，最小 780 × 550 pt。左栏提供 General、Appearance、Reading、Layout、Tools & Menus、Library 和 Shortcuts。底色、文字颜色、选中态与输入控件随主窗口主题即时更新。
 - Appearance 并排预览浅色与深色主题，点击样张或标题即可选择预设。Layout 可为当前窗口选择标签方向、导航栏位置和上下排列。两页的示意图同步显示布局、面板样式和玻璃效果。
 - 阅读区和设置内容区共用全局 `layout.pane_style`，默认 `compact` 贴边，`comfortable` 使用 4 pt 留白和 10 pt 四角圆角。调整面板样式或玻璃效果时保留侧栏宽度输入框中的编辑内容。
 - `layout.glass_enabled` 默认 `false`。macOS 26 及以上可独立启用玻璃效果，以 26 pt 高的玻璃选中背景替代水平标签的底线、垂直标签和设置分类的左侧线。
+- 「工具与菜单」分别管理阅读、编辑、全部页面概览、整理页面 4 种工具栏和 14 种右键菜单。拖动排序、开关显隐、点击键位录制快捷键。恢复默认只还原当前列表的顺序和显隐。隐藏入口保留快捷键，操作仍受文档权限和当前选择限制。
+- `[command_layout]` 按场景保存命令 ID 数组，顺序与设置列表一致。前缀 `-` 表示隐藏并保留位置，缺少的命令按默认顺序和显隐追加。重复或不属于该场景的命令会报错。默认列表见 `Core/CommandLayout.swift`。
 - Library 为空时可直接添加文件夹，已有文件夹按名称和路径列出。Shortcuts 使用单行分组列表。Cmd+F 聚焦文字搜索，点击键盘图标后按键可匹配当前绑定和内置两段式命令，Esc 返回文字搜索。点击快捷键录制，右键可绑定 Esc。悬停显示清除按钮，仅修改过的绑定显示恢复按钮。
 - 高亮模式提示使用轻量 inline 状态,不使用居中大块 badge
 - 评论预览卡与导航栏评论行使用轻选中态、细色条和受限行数,避免永久详情编辑器挤占列表;预览卡按行 wrap(更宽上限),导航栏行内不重复 section 的 Page 文案
@@ -183,11 +185,13 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 
 `Cmd+Shift+P` 打开命令面板。阅读窗口收到 `Cmd+K` 后等待第二段，超时 2 秒、按 Esc、点击鼠标或窗口失焦时取消。两组按键均保留。配置项只定义可选的单段入口，设为 `none` 不会移除内置两段式快捷键。
 
+「快捷键」支持按命令、场景和按键搜索，也可用 `PDF Tools`、`PDF Toolbar` 查找工具和工具栏。新增 43 项可配置命令，其中 `open_pdf` 和 `find_in_document` 沿用 `⌘O` 和 `⌘F`，其余默认不额外绑定。复制选区和摘录保留原生 `⌘C`。命令面板按焦点窗口和当前模式筛选操作，记录打开时的阅读会话和指针位置。
+
 **PDF 编辑与页面整理**
 - `⌘E` 进入或退出编辑。可在阅读区右键切换工具，双击新增的文字继续输入，方向键微调位置。手写签名按需在本机保存。
 - 文档栏和标题栏支持 `⌘` 点选、`⇧` 连选与 `⌘⇧` 追加范围。合并窗口按标签顺序载入所选 PDF，可调整顺序和页码范围，另存为新文件。
 - 全览里用 `⌘` 或 `⇧` 点按缩略图进入多选，拖动重排，也可旋转、删除、提取、插入空白页或 PDF。页面整理沿用共享的撤销与重做记录。
-- 在「显示」菜单或「设置 → 布局」调整 PDF 工具栏。`layout.toolbar_visibility` 默认 `automatic`，在编辑或整理时显示，也可选 `always`、`hidden`。`layout.toolbar_position` 默认 `bottom`，也支持 `top`、`left`、`right`。拖动手柄可停靠到任一边，所有窗口共用。
+- 在「工具」菜单、「设置 → 工具与菜单」或「设置 → 布局」调整工具栏。阅读工具栏额外提供默认隐藏的编辑工具，可按需开启。`layout.toolbar_visibility` 默认 `automatic`，在编辑或整理时显示，也可选 `always`、`hidden`。`layout.toolbar_position` 默认 `bottom`，也支持 `top`、`left`、`right`。拖动手柄可停靠到任一边，所有窗口共用。
 - `⇧⌘S` 导出可编辑副本。固定批注副本把可见批注写入页面，适用于默认隐藏批注的阅读器。含表单的文档在固定或重新组装页面前提示，保留原件以便继续填写。
 
 **批注**
@@ -251,7 +255,7 @@ Settings → General → Language 支持 Automatic / English / 中文。`appeara
 - `Cmd+Option+C`:复制当前页为图片(2× mediaBox,含批注,不含夜间滤镜);页面空白处右键同样提供
 - 图片上右键“复制图片”：定位嵌入图片并复制该区域的可见内容，支持嵌套对象、内联图片、旋转、裁剪和透明蒙版；优先按图片像素密度或页面 2× 比例渲染，长边上限 8192 像素、总像素上限 1600 万。纯矢量图使用框选复制。
 - 阅读区右键“框选复制…”：十字光标拖出矩形，松开后自动复制，`Esc` 或右键取消；反向拖动可用，范围限制在起始页与可见阅读区内。输出为原色白底图片，包含批注，默认页面 2× 比例，沿用相同像素上限；切换文档、调整阅读区尺寸或窗口失去焦点时取消，完成后焦点回阅读器，不新增批注。
-- 右键菜单由 Serein 管理，保留原生菜单样式，关闭 PDFKit 默认项及系统自动追加的 Services / Writing Tools。文字显示复制、翻译、标记子菜单与评论；批注显示摘录、评论、颜色与删除；图片显示图片复制；网页链接保留“在浏览器中打开”和“复制链接”，内部链接沿用阅读导航与历史。复制操作按 PDF 权限显示，Codex 位于末尾并遵循集成开关；菜单绑定源文档和点击对象，失效菜单不能在另一文档上修改批注、翻译、框选或发送到 Codex。`Control` 点按与右键共用菜单，保留 `Shift` 选择起点。
+- 右键菜单由 Serein 管理，保留原生菜单样式，关闭 PDFKit 默认项及系统自动追加的 Services / Writing Tools。选中文字后直接显示复制、翻译、高亮、下划线、删除线与评论；批注显示摘录、评论、颜色与删除；图片显示图片复制；网页链接保留“在浏览器中打开”和“复制链接”，内部链接沿用阅读导航与历史。复制操作按 PDF 权限显示，Codex 默认位于末尾并遵循集成开关；菜单绑定源文档和点击对象，失效菜单不能在另一文档上修改批注、翻译、框选或发送到 Codex。`Control` 点按与右键共用菜单，保留 `Shift` 选择起点。
 - `Ctrl+Cmd+C`:有选区时发送文字到 Codex,否则发送当前页图片;`Ctrl+Cmd+Shift+C`:发送当前 PDF;Reader 右键按当前上下文只显示一项;Settings > General 可关闭 Codex 集成
 - `File > Open With` 或 PDF tab 右键:动态选择兼容的已安装应用打开 PDF;`Reveal in Finder` 独立保留
 - `Cmd+W`:多屏时只关闭焦点 pane,其余区域补位;单屏时关闭多选 tabs 或当前 tab
@@ -388,11 +392,13 @@ App/                                      # AppKit 入口、窗口与设置/启�
   AppMain.swift                           # @main 入口,构造 NSApplication 与 AppDelegate 并 run
   AppDelegate.swift                       # 应用委托:窗口生命周期、配置加载、自动保存与动作路由
   AppDelegate+Menus.swift                 # 主菜单构建、快捷键同步与菜单项校验
+  AppDelegate+ContextCommands.swift       # 按焦点和点击位置分发工具、阅读区与批注命令
   AppDelegate+Palettes.swift              # 命令面板、最近文件、PDF 库与标签切换面板编排
   AppDelegate+ExportAndShare.swift        # 打印、分享、纯净副本、高亮导出、Codex 与外部打开
   AppUpdateCoordinator.swift              # GitHub 更新:启动检查、菜单、下载进度、安装重启
   AppUpdateWindowController.swift        # 版本亮点、下载和重启操作
   MainWindowController.swift              # 主窗口控制器:工具栏、titlebar tabs 宿主、demo/immersive 模式
+  MainWindowController+ContextCommands.swift # 标签、侧栏、窗格命令的可用性与执行
   ReaderShortcutWindow.swift              # 自定义 NSWindow,拦截 keyDown 分发 reader 快捷键
   SidebarHostController.swift             # 按窗口偏好装载侧栏与上下分区
   SplitViewController.swift               # 三栏 NSSplitViewController:左 tabs / 中 reader / 右 sidebar
@@ -402,6 +408,7 @@ App/                                      # AppKit 入口、窗口与设置/启�
   SettingsForm.swift                      # 表单分组、行与列表操作按钮
   SettingsReaderIllustration.swift        # 外观和布局共用的阅读窗口示意图
   SettingsLibraryView.swift               # PDF 库文件夹列表与空态
+  SettingsToolsView.swift                 # 工具栏与右键菜单的排序、显隐和快捷键录制
   SettingsShortcutRow.swift               # 快捷键录制、默认值与内置组合键
   ThemePaletteController.swift            # 明暗主题分组、筛选、色样和预览确认
   CommandPaletteController.swift          # 紧凑网格命令面板与键盘交互
@@ -429,6 +436,7 @@ Core/                                     # 文档 / 窗口 / 配置 / 持久化
   DocumentStore+Annotations.swift         # 批注缓存、撤销/重做、dirty 跟踪与自动保存任务
   DocumentStore+PDFEditing.swift          # 页面编辑、批注变更与多阅读区坐标同步
   DocumentEdit.swift                      # 同一文档的撤销与重做操作
+  CommandLayout.swift                     # 各场景命令列表、排序与显隐的默认值和持久化
   PDFToolbarOptions.swift                 # 全局工具栏显示方式和停靠位置
   PDFDocument+Permissions.swift           # 批注、组装、复制和固定副本权限
   DocumentStore+Persistence.swift         # 状态恢复、延迟合并快照落盘与错误定义
@@ -496,6 +504,8 @@ UI/RightOutline/                          # 导航栏 outline / pages / search /
   AnnotationsViewController.swift         # 批注列表与 comment 编辑
 
 UI/Shared/                                # 跨栏复用视图
+  CommandMenu.swift                       # 右键菜单命令绑定、快捷键提示与分隔线整理
+  PDFToolStrip.swift                      # 工具按钮、停靠位置与窄窗溢出菜单
   HighlightSwatches.swift                 # 设置和浮条共用的色球及菜单
   PDFThumbnailRequest.swift               # 全览、导航栏和合并窗口可取消的缩略图请求
   DocumentTabItemView.swift               # sidebar / titlebar 两种样式的单个 tab 条目视图
@@ -578,6 +588,8 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
   HighlightUndoTests.swift                # 撤销栈上限与 added/removed 还原
   NightModeStyleTests.swift               # 夜间反色映射
   ReaderShortcutsControllerTests.swift    # reader 快捷键分发与文本上下文让路
+  CommandLayoutTests.swift                # 布局配置往返、设置联动与快捷键分发
+  WindowContextCommandTests.swift         # 标签、侧栏与分屏菜单的操作目标
   CommandPaletteStateTests.swift          # 命令网格导航、快捷键序列与高亮状态
   ThemePaletteTests.swift                 # 前缀按键、临时预览、取消与持久化
   CommandPaletteControllerTests.swift     # 命令面板网格、执行与二段式键处理

@@ -137,7 +137,7 @@ final class ReaderTitlebarView: NSView {
         )
     }
 
-    private func documentsMenu() -> NSMenu {
+    private func documentsMenu() -> NSMenu? {
         owner?.hideDocumentPreview()
         let menu = NSMenu()
         for (mode, label) in [(TabPresentationMode.verticalSidebar, L10n.text("Sidebar Tabs", "侧栏标签")),
@@ -146,16 +146,19 @@ final class ReaderTitlebarView: NSView {
             item.target = self
             item.representedObject = mode
             item.state = mode == sidebar.documentStore.tabPresentationMode(in: sidebar.windowID) ? .on : .off
+            item.bind(mode == .verticalSidebar ? .useSidebarTabs : .useTitlebarTabs)
         }
         menu.addItem(.separator())
         let label = arrangement.documents == .left
             ? L10n.text("Move Tabs to Right", "将标签移到右侧")
             : L10n.text("Move Tabs to Left", "将标签移到左侧")
-        menu.addItem(withTitle: label, action: #selector(moveDocuments), keyEquivalent: "").target = self
-        return menu
+        menu.addItem(withTitle: label, action: #selector(moveDocuments), keyEquivalent: "")
+            .bind(.moveTabsToOtherSide).target = self
+        sidebar.documentStore.appConfiguration.arrange(menu, for: .documentsMenu)
+        return menu.items.isEmpty ? nil : menu
     }
 
-    private func navigatorMenu() -> NSMenu {
+    private func navigatorMenu() -> NSMenu? {
         let menu = NSMenu()
         for mode in RightSidebarMode.allCases {
             let item = menu.addItem(withTitle: mode.label, action: #selector(selectMode(_:)), keyEquivalent: "")
@@ -163,13 +166,16 @@ final class ReaderTitlebarView: NSView {
             item.tag = mode.rawValue
             item.target = self
             item.state = mode == sidebar.documentStore.rightSidebarMode(in: sidebar.windowID) ? .on : .off
+            item.bind(mode.showCommand)
         }
         menu.addItem(.separator())
         let label = arrangement.navigator == .left
             ? L10n.text("Move Navigator to Right", "将导航栏移到右侧")
             : L10n.text("Move Navigator to Left", "将导航栏移到左侧")
-        menu.addItem(withTitle: label, action: #selector(moveNavigator), keyEquivalent: "").target = self
-        return menu
+        menu.addItem(withTitle: label, action: #selector(moveNavigator), keyEquivalent: "")
+            .bind(.moveNavigatorToOtherSide).target = self
+        sidebar.documentStore.appConfiguration.arrange(menu, for: .navigatorMenu)
+        return menu.items.isEmpty ? nil : menu
     }
 
     @objc private func selectPlacement(_ item: NSMenuItem) {
@@ -177,22 +183,16 @@ final class ReaderTitlebarView: NSView {
     }
 
     @objc private func moveDocuments() {
-        if arrangement.stacked {
-            sidebar.documentStore.setStacksSidebars(false, in: sidebar.windowID)
-        } else {
-            moveNavigator()
-        }
+        owner?.performWindowCommand(.moveTabsToOtherSide)
     }
 
     @objc private func moveNavigator() {
-        sidebar.documentStore.setNavigatorPosition(arrangement.navigator.opposite, in: sidebar.windowID)
+        owner?.performWindowCommand(.moveNavigatorToOtherSide)
     }
 
     @objc private func selectMode(_ item: NSMenuItem) {
         guard let mode = RightSidebarMode(rawValue: item.tag) else { return }
-        if mode == .search { owner?.showFindBar() }
-        sidebar.setMode(mode)
-        sidebar.documentStore.setRightSidebarVisible(true, in: sidebar.windowID)
+        owner?.performWindowCommand(mode.showCommand)
     }
 
     func refreshChromeColors() {

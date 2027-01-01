@@ -2237,6 +2237,7 @@ struct WindowChromeTests {
             .appearance: "lightThemePopUp",
             .reading: "defaultDisplayModePopUp",
             .layout: "leftSidebarWidthField",
+            .tools: "toolsPage",
             .library: folder.path,
             .shortcuts: "shortcutSearchField",
         ]

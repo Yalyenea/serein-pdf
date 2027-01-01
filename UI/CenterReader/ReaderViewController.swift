@@ -215,6 +215,9 @@ final class ReaderViewController: NSViewController {
             guard let self else { return }
             self.pdfView.window?.makeFirstResponder(self.pdfView)
         }
+        pdfContainerView.configureSplitMenu = { [documentStore] menu in
+            documentStore.appConfiguration.arrange(menu, for: .splitMenu)
+        }
         pdfContainerView.onRestoreSplitZoom = { [weak self] in
             self?.onRestoreSplitZoomRequested?()
         }

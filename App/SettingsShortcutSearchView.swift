@@ -57,7 +57,7 @@ final class SettingsShortcutSearchView: NSView, NSSearchFieldDelegate {
             return true
         }
         return (strokes.count == 1 && strokes.first == binding)
-            || command.builtInShortcutSequence?.strokes.starts(with: strokes) == true
+            || command.settingsShortcutSequence?.strokes.starts(with: strokes) == true
     }
 
     func controlTextDidChange(_ obj: Notification) {

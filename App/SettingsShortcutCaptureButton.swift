@@ -178,7 +178,7 @@ final class SettingsShortcutCaptureButton: NSButton {
         setAccessibilityValue(isCapturing ? status : shortcut?.displayString ?? builtIn?.displayString ?? status)
         let cancelHelp = L10n.text("Press Esc to cancel.", "按 Esc 取消。")
         let help = builtIn != nil && shortcut == nil
-            ? L10n.text("Click to add a direct shortcut.", "点击添加单段快捷键。")
+            ? L10n.text("Click to add another shortcut.", "点击添加快捷键。")
             : L10n.text("Click to record. Right-click to set to Esc.", "点击录制，右键设为 Esc。")
         toolTip = isCapturing ? cancelHelp : help
         setAccessibilityHelp(isCapturing ? cancelHelp : L10n.text("Choose Set to Esc in Actions.", "在操作中选择设为 Esc。"))

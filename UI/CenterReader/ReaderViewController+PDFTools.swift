@@ -41,6 +41,34 @@ extension ReaderViewController {
         if focused { view.window?.makeFirstResponder(pdfView) }
     }
 
+    func canPerformPDFCommand(_ command: ShortcutCommand) -> Bool {
+        pdfAction(for: command) != nil
+    }
+
+    func performPDFCommand(_ command: ShortcutCommand) {
+        pdfAction(for: command)?()
+    }
+
+    private func pdfAction(for command: ShortcutCommand) -> (@MainActor () -> Void)? {
+        if let organizer = overviewGridView.organizer,
+           let action = PDFPageOrganizer.Command.allCases.first(where: { $0.shortcut == command }),
+           organizer.isEnabled(action) {
+            return { organizer.perform(action) }
+        }
+        guard let editor = pdfEditor, canEditPDF else { return nil }
+        switch command {
+        case .editPDFText where editor.selected?.markupTool == .text && editor.draft == nil:
+            return editor.editText
+        case .pdfStyle where editor.styleTool != .image:
+            return { editor.showInspector(from: nil) }
+        case .deletePDFObject where editor.selected != nil && editor.draft == nil:
+            return editor.deleteSelection
+        case .finishPDFEditing:
+            return endPDFEditing
+        default: return nil
+        }
+    }
+
     func syncPDFTools() {
         guard isViewLoaded else { return }
         if isAllPagesOverviewActive { overviewGridView.syncBrowsingTools(for: self) }
@@ -54,8 +82,7 @@ extension ReaderViewController {
                 readingTools = strip
                 pdfContainerView.addSubview(strip)
             }
-            let edit = readingTools?.subviews.first { $0.identifier?.rawValue == "tools.edit" } as? ReaderCardButton
-            edit?.isEnabled = canEditPDF
+            readingTools?.setEditingEnabled(canEditPDF)
             readingTools?.refresh()
         } else {
             readingTools?.removeFromSuperview()
@@ -66,26 +93,30 @@ extension ReaderViewController {
     }
 
     private func makeReadingTools() -> PDFToolStrip {
-        let strip = PDFToolStrip(identifier: "readingTools", store: documentStore)
-        strip.button("tools.find", "magnifyingglass", L10n.text("Find", "查找")) { [weak self] _ in self?.showFindBar() }
-        strip.button("tools.zoomOut", "minus.magnifyingglass", ShortcutCommand.zoomOut.menuTitle) { [weak self] _ in self?.zoomOut() }
-        strip.button("tools.zoomIn", "plus.magnifyingglass", ShortcutCommand.zoomIn.menuTitle) { [weak self] _ in self?.zoomIn() }
-        strip.button("tools.width", "arrow.left.and.right", ShortcutCommand.fitWidth.menuTitle) { [weak self] _ in self?.fitToWidth() }
+        let strip = PDFToolStrip(identifier: "readingTools", surface: .readingToolbar, store: documentStore)
+        strip.button("tools.find", .findInDocument) { [weak self] _ in self?.showFindBar(scope: .currentDocument) }
+        strip.button("tools.zoomOut", .zoomOut) { [weak self] _ in self?.zoomOut() }
+        strip.button("tools.zoomIn", .zoomIn) { [weak self] _ in self?.zoomIn() }
+        strip.button("tools.width", .fitWidth) { [weak self] _ in self?.fitToWidth() }
         strip.divider()
-        strip.button("tools.highlight", "highlighter", ShortcutCommand.highlightSelection.menuTitle) { [weak self] _ in
+        strip.button("tools.highlight", .highlightSelection) { [weak self] _ in
             guard let self else { return }
             if self.isAnnotationModeEnabled { self.exitHighlightMode() }
             else { self.triggerAnnotationShortcut(.highlight) }
         }
-        strip.button("tools.edit", "pencil.and.outline", ShortcutCommand.editPDF.menuTitle) { [weak self] _ in
+        strip.button("tools.edit", .editPDF) { [weak self] _ in
             self?.editPDF()
         }
-        strip.button("tools.organize", "square.grid.2x2", ShortcutCommand.organizePages.menuTitle) { [weak self] _ in
+        strip.button("tools.organize", .organizePages) { [weak self] _ in
             self?.organizePages()
         }
-        strip.button("tools.merge", "doc.on.doc", ShortcutCommand.mergePDFs.menuTitle) { [weak self] _ in
+        strip.button("tools.merge", .mergePDFs) { [weak self] _ in
             guard let self, let window = self.view.window else { return }
             PDFMergeController.present(in: window, store: self.documentStore, windowID: self.windowID)
+        }
+        strip.divider()
+        for tool in PDFMarkupTool.allCases {
+            strip.button("tools.\(tool.rawValue)", tool.command) { [weak self] _ in self?.editPDF(with: tool) }
         }
         return strip
     }

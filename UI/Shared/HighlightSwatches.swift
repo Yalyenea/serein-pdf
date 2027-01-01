@@ -14,24 +14,33 @@ extension NSImage {
     }
 }
 
-extension HighlightPreferences {
+extension AppConfiguration {
     @MainActor
-    func menuItem(for color: HighlightColor, appearance: NSAppearance, target: AnyObject,
-                  action: Selector, context: Any) -> NSMenuItem {
-        let item = NSMenuItem(title: L10n.text("Color", "颜色"), action: nil, keyEquivalent: "")
-        let menu = NSMenu(title: item.title)
+    func highlightColorItem(for color: HighlightColor, appearance: NSAppearance, target: AnyObject,
+                            action: Selector, context: Any) -> NSMenuItem {
+        let menu = highlightColorMenu(for: color, appearance: appearance, target: target, action: action, context: context)
+        let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "").bind(.chooseHighlightColor)
+        item.submenu = menu
+        return item
+    }
+
+    @MainActor
+    func highlightColorMenu(for color: HighlightColor, appearance: NSAppearance, target: AnyObject,
+                            action: Selector, context: Any) -> NSMenu {
+        let menu = NSMenu(title: L10n.text("Color", "颜色"))
         menu.autoenablesItems = false
-        let checked = index(of: color)
-        for (index, ink) in colors.enumerated() {
+        let checked = annotations.highlights.index(of: color)
+        for (index, ink) in annotations.highlights.colors.enumerated() {
             let option = menu.addItem(withTitle: ink.menuTitle, action: action, keyEquivalent: "")
+            option.bind(ShortcutCommand.highlightColors[index])
             option.target = target
             option.tag = index
             option.representedObject = context
             option.image = .colorDot(NightModeStyle.highlightColor(for: ink, appearance: appearance), size: 16)
             option.state = index == checked ? .on : .off
         }
-        item.submenu = menu
-        return item
+        arrange(menu, for: .colorMenu)
+        return menu
     }
 }
 

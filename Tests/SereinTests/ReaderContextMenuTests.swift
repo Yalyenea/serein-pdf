@@ -17,15 +17,15 @@ final class ReaderContextMenuTests: XCTestCase {
         XCTAssertFalse(menu.items.first?.isSeparatorItem == true)
     }
 
-    func testSelectedTextMenuAndSubmenuBindCopyToOriginalSelection() throws {
+    func testFlatSelectionMenuCopiesAndMarksTheOriginalSelection() throws {
         let fixture = try Fixture()
         defer { fixture.window.close() }
         let selection = try fixture.selection("alpha")
         fixture.reader.pdfView.currentSelection = selection
         let menu = try fixture.menu(over: selection)
-        XCTAssertEqual(titles(menu), ["Copy", "Copy as LaTeX", "Translate…", "Mark Up", "Add Comment", "Copy Area…", "Send Selection to Codex"])
-        let markup = try XCTUnwrap(menu.item(withTitle: "Mark Up")?.submenu)
-        XCTAssertEqual(titles(markup), ["Highlight", "Underline", "Strikethrough"])
+        XCTAssertEqual(titles(menu), ["Copy", "Copy as LaTeX", "Translate…", "Highlight", "Underline",
+                                      "Strikethrough", "Add Comment", "Copy Area…", "Send Selection to Codex"])
+        let highlight = try XCTUnwrap(menu.item(withTitle: "Highlight"))
         let copy = try XCTUnwrap(menu.item(withTitle: "Copy"))
         XCTAssertEqual(copy.keyEquivalent, "c")
         XCTAssertEqual(copy.keyEquivalentModifierMask, [.command])
@@ -43,14 +43,14 @@ final class ReaderContextMenuTests: XCTestCase {
         controller.onTranslateSelectionRequested = { translated = $0.string }
         menu.performActionForItem(at: menu.index(of: translate))
         XCTAssertEqual(translated, "alpha")
-        markup.performActionForItem(at: 0)
+        menu.performActionForItem(at: menu.index(of: highlight))
         XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).first?.snippet, "alpha")
     }
 
     func testPermissionsHideCopyAndAnnotationActionsIndependently() throws {
         // PDF permission flags: commenting (bit 6) and content copying (bit 4).
         for (permissions, expected) in [
-            (1 << 6, ["Mark Up", "Add Comment"]),
+            (1 << 6, ["Highlight", "Underline", "Strikethrough", "Add Comment"]),
             (1 << 4, ["Copy", "Copy as LaTeX", "Translate…", "Copy Area…", "Send Selection to Codex"]),
         ] {
             let fixture = try Fixture(permissions: permissions)
@@ -58,7 +58,36 @@ final class ReaderContextMenuTests: XCTestCase {
             let selection = try fixture.selection("alpha")
             fixture.reader.pdfView.currentSelection = selection
             XCTAssertEqual(titles(try fixture.menu(over: selection)), expected)
+            XCTAssertEqual(fixture.reader.canPerformContextCommand(.copySelection, at: .zero), permissions == 1 << 4)
+            XCTAssertEqual(fixture.reader.canPerformContextCommand(.copyArea, at: .zero), permissions == 1 << 4)
         }
+    }
+
+    func testSelectionLayoutAndBindingsDoNotChangeShortcutTargets() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let reader = fixture.reader
+        var config = fixture.store.appConfiguration
+        config.commandLayout[.selectionMenu] = [.underlineSelection, .copySelection]
+        config.shortcuts.bindings[.copySelection] = KeyboardShortcut(key: "y", modifiers: [.command, .shift])
+        fixture.store.updateAppConfiguration(config)
+        let text = try fixture.selection("alpha")
+        reader.pdfView.currentSelection = text
+        let menu = try fixture.menu(over: text)
+        XCTAssertEqual(titles(menu), ["Underline", "Copy"])
+        let copy = try XCTUnwrap(menu.item(withTitle: "Copy"))
+        XCTAssertEqual(copy.keyEquivalent, "y")
+        XCTAssertEqual(copy.keyEquivalentModifierMask, [.command, .shift])
+        XCTAssertTrue(reader.canPerformContextCommand(.copySelection, at: .zero))
+        preservingClipboard {
+            reader.performContextCommand(.copySelection, at: .zero)
+            XCTAssertEqual(NSPasteboard.general.string(forType: .string), "alpha")
+        }
+        reader.performContextCommand(.copyArea, at: .zero)
+        XCTAssertTrue(reader.pdfContainerView.areaSelectionOverlay.isSelecting)
+        reader.pdfContainerView.areaSelectionOverlay.cancel()
+        XCTAssertEqual(titles(try fixture.menu(at: CGPoint(x: 300, y: 300))),
+                       ["Copy Area…", "Copy Page as Image", "Send Page Image to Codex"])
     }
 
     func testRightClickOutsideSelectionDoesNotReuseStaleText() throws {
@@ -68,7 +97,7 @@ final class ReaderContextMenuTests: XCTestCase {
         let blank = try fixture.menu(at: CGPoint(x: 300, y: 300))
         XCTAssertNil(blank.item(withTitle: "Copy"))
         XCTAssertNil(blank.item(withTitle: "Translate…"))
-        XCTAssertNil(blank.item(withTitle: "Mark Up"))
+        XCTAssertNil(blank.item(withTitle: "Highlight"))
         let target = try fixture.selection("beta")
         let text = try fixture.menu(over: target)
         var sent: String?
@@ -94,9 +123,18 @@ final class ReaderContextMenuTests: XCTestCase {
         controller.openURL = { opened = $0; return true }
         menu.performActionForItem(at: menu.index(of: open))
         XCTAssertEqual(opened, url)
+        let point = try fixture.mouse(.mouseMoved, at: link.bounds).locationInWindow
+        XCTAssertTrue(fixture.reader.canPerformContextCommand(.openLink, at: point))
+        XCTAssertFalse(fixture.reader.canPerformContextCommand(.openLink, at: .zero))
+        opened = nil
+        fixture.reader.performContextCommand(.openLink, at: point)
+        XCTAssertEqual(opened, url)
         let copy = try XCTUnwrap(menu.item(withTitle: "Copy Link"))
         preservingClipboard {
             menu.performActionForItem(at: menu.index(of: copy))
+            XCTAssertEqual(NSPasteboard.general.string(forType: .string), url.absoluteString)
+            NSPasteboard.general.clearContents()
+            fixture.reader.performContextCommand(.copyLink, at: point)
             XCTAssertEqual(NSPasteboard.general.string(forType: .string), url.absoluteString)
         }
     }
@@ -166,6 +204,11 @@ final class ReaderContextMenuTests: XCTestCase {
         menu.performActionForItem(at: menu.index(of: item))
         XCTAssertTrue(navigated?.page === fixture.page)
         XCTAssertEqual(navigated?.point, destination.point)
+        let point = try fixture.mouse(.mouseMoved, at: link.bounds).locationInWindow
+        XCTAssertFalse(fixture.reader.canPerformContextCommand(.copyLink, at: point))
+        navigated = nil
+        fixture.reader.performContextCommand(.openLink, at: point)
+        XCTAssertTrue(navigated?.page === fixture.page)
     }
 
     func testOnlyClickShowsThePaletteAndRecoloringIsUndoable() throws {
@@ -290,13 +333,68 @@ final class ReaderContextMenuTests: XCTestCase {
         XCTAssertTrue(fixture.store.annotationGroups(for: fixture.sessionID).isEmpty)
     }
 
+    func testPaletteKeepsSourcePointAndContinuousColorDoesNotModifyHoveredMark() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let delegate = AppDelegate()
+        delegate.documentStore = fixture.store
+        let id = fixture.window.windowID
+        delegate.mainWindowControllers[id] = fixture.window
+        let selection = try fixture.selection("beta")
+        fixture.store.noteHighlightsAdded(HighlightService.applyHighlight(to: selection), for: fixture.sessionID)
+        let point = try fixture.mouse(.mouseMoved, at: selection.bounds(for: fixture.page)).locationInWindow
+        let original = try XCTUnwrap(fixture.store.annotationGroups(for: fixture.sessionID).first)
+        fixture.reader.triggerAnnotationShortcut(.highlight)
+        delegate.paletteTarget = (fixture.sessionID, point)
+        delegate.invokePaletteCommand(.highlightColorGreen, in: id)
+        XCTAssertEqual(fixture.reader.currentHighlightColor, .green)
+        XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).first?.color, original.color)
+        fixture.reader.exitHighlightMode()
+        delegate.paletteTarget = (UUID(), point)
+        delegate.invokePaletteCommand(.removeHighlight, in: id)
+        XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).count, 1)
+        delegate.paletteTarget = (fixture.sessionID, point)
+        delegate.invokePaletteCommand(.removeHighlight, in: id)
+        XCTAssertTrue(fixture.store.annotationGroups(for: fixture.sessionID).isEmpty)
+    }
+
+    func testColorLayoutKeepsOriginalSwatchAndSelectedMarkTarget() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let reader = fixture.reader
+        var config = fixture.store.appConfiguration
+        config.commandLayout[.colorMenu] = [.highlightColorPurple, .highlightColorGreen]
+        config.shortcuts.bindings[.highlightColorPurple] = KeyboardShortcut(key: "v", modifiers: [.option, .shift])
+        fixture.store.updateAppConfiguration(config)
+        let text = try fixture.selection("beta")
+        fixture.store.noteHighlightsAdded(HighlightService.applyHighlight(to: text), for: fixture.sessionID)
+        let menu = try fixture.menu(over: text)
+        let colors = try XCTUnwrap(menu.item(withTitle: "Color")?.submenu)
+        XCTAssertEqual(titles(colors), ["Purple", "Green"])
+        XCTAssertEqual(colors.items.first?.keyEquivalent, "v")
+        XCTAssertEqual(colors.items.first?.keyEquivalentModifierMask, [.option, .shift])
+        colors.performActionForItem(at: 0)
+        XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).first?.color, .purple)
+        try fixture.clickMark(at: text.bounds(for: fixture.page))
+        XCTAssertTrue(reader.canPerformContextCommand(.chooseHighlightColor, at: .zero))
+        XCTAssertTrue(reader.canPerformContextCommand(.copySnippet, at: .zero))
+        preservingClipboard {
+            reader.performContextCommand(.copySnippet, at: .zero)
+            XCTAssertEqual(NSPasteboard.general.string(forType: .string), "beta")
+        }
+        XCTAssertFalse(reader.canPerformContextCommand(.copySnippet, at: .zero))
+        let point = try fixture.mouse(.mouseMoved, at: text.bounds(for: fixture.page)).locationInWindow
+        reader.performContextCommand(.highlightColorGreen, at: point)
+        XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).first?.color, .green)
+    }
+
     func testStaleMenuCannotAnnotateTranslateOrStartAreaCopyInAnotherDocument() throws {
         let fixture = try Fixture()
         defer { fixture.window.close() }
         let selection = try fixture.selection("alpha")
         fixture.reader.pdfView.currentSelection = selection
         let menu = try fixture.menu(over: selection)
-        let markup = try XCTUnwrap(menu.item(withTitle: "Mark Up")?.submenu)
+        let highlight = try XCTUnwrap(menu.item(withTitle: "Highlight"))
         let translate = try XCTUnwrap(menu.item(withTitle: "Translate…"))
         let controller = try XCTUnwrap(translate.target as? ReaderAnnotationInteractionController)
         var translations = 0
@@ -305,7 +403,7 @@ final class ReaderContextMenuTests: XCTestCase {
         fixture.reader.onSendSelectionToCodexRequested = { _ in sends += 1 }
         let replacement = try EmbeddedImagePDFFixture.document(content: "")
         fixture.reader.pdfView.setReaderDocument(replacement)
-        markup.performActionForItem(at: 0)
+        menu.performActionForItem(at: menu.index(of: highlight))
         let latex = try XCTUnwrap(menu.item(withTitle: "Copy as LaTeX"))
         menu.performActionForItem(at: menu.index(of: latex))
         XCTAssertNil(fixture.reader.pdfView.mathCopyTask)

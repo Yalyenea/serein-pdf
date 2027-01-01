@@ -1,6 +1,22 @@
 import AppKit
 import PDFKit
 
+extension ReaderViewController {
+    func canPerformContextCommand(_ command: ShortcutCommand, at point: NSPoint) -> Bool {
+        contextAction(command, at: point) != nil
+    }
+
+    func performContextCommand(_ command: ShortcutCommand, at point: NSPoint) {
+        contextAction(command, at: point)?()
+    }
+
+    private func contextAction(_ command: ShortcutCommand, at point: NSPoint) -> (() -> Void)? {
+        guard pdfEditor == nil, !isAllPagesOverviewActive, !presentationOverlay.isPresentationEnabled,
+              !pdfContainerView.areaSelectionOverlay.isSelecting, displayedSessionID == targetSessionID else { return nil }
+        return annotationInteraction.contextAction(command, at: point)
+    }
+}
+
 /// Owns reader-local annotation UI while leaving navigation and highlight creation to the reader.
 @MainActor
 final class ReaderAnnotationInteractionController: NSObject {
@@ -141,12 +157,13 @@ final class ReaderAnnotationInteractionController: NSObject {
         // Keep contextual Services and Writing Tools from appending unrelated actions.
         menu.allowsContextMenuPlugIns = false
         if #available(macOS 15.2, *) { menu.automaticallyInsertsWritingToolsItems = false }
-        var isPageContext = false
+        var surface = CommandSurface.pageMenu
         var showsCodex = false
 
         if let group = hit?.group {
+            surface = .annotationMenu
             if document.canCopyContents {
-                menu.addItem(contextMenuItem(title: L10n.text("Copy Snippet", "复制摘录"),
+                menu.addItem(contextMenuItem(title: L10n.text("Copy Snippet", "复制摘录"), command: .copySnippet,
                     action: #selector(copyContext(_:)), payload: context))
                 if let page, let pagePoint, let formula = pdfView.selectFormula(at: pagePoint, on: page) {
                     context.selection = formula
@@ -157,7 +174,7 @@ final class ReaderAnnotationInteractionController: NSObject {
             if document.canAddAnnotations {
                 menu.addItem(contextMenuItem(title: L10n.text("Edit Comment", "编辑批注"), command: .addComment,
                     action: #selector(editContextComment(_:)), payload: context))
-                menu.addItem(documentStore.appConfiguration.annotations.highlights.menuItem(
+                menu.addItem(documentStore.appConfiguration.highlightColorItem(
                     for: group.color, appearance: pdfView.effectiveAppearance, target: self,
                     action: #selector(changeContextColor(_:)), context: context
                 ))
@@ -166,14 +183,17 @@ final class ReaderAnnotationInteractionController: NSObject {
                     action: #selector(removeContextHighlight(_:)), payload: context))
             }
         } else if let link, let url = (link.action as? PDFActionURL)?.url ?? link.url {
+            surface = .linkMenu
             let isWeb = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
             menu.addItem(contextMenuItem(title: isWeb ? L10n.text("Open in Browser", "在浏览器中打开") : L10n.text("Open Link", "打开链接"),
-                action: #selector(openContextURL(_:)), payload: url))
+                command: .openLink, action: #selector(openContextURL(_:)), payload: url))
             if document.canCopyContents {
-                menu.addItem(contextMenuItem(title: L10n.text("Copy Link", "复制链接"), action: #selector(copyLink(_:)), payload: url))
+                menu.addItem(contextMenuItem(title: L10n.text("Copy Link", "复制链接"), command: .copyLink,
+                    action: #selector(copyLink(_:)), payload: url))
             }
         } else if let link, let destination = ReferenceLinkDestination.resolve(link), destination.page?.document === document {
-            menu.addItem(contextMenuItem(title: L10n.text("Open Link", "打开链接"),
+            surface = .linkMenu
+            menu.addItem(contextMenuItem(title: L10n.text("Open Link", "打开链接"), command: .openLink,
                 action: #selector(openInternalLink(_:)), payload: (context, destination)))
         } else {
             // Keep an explicit text selection ahead of an underlying scan image. Outside that selection,
@@ -181,11 +201,12 @@ final class ReaderAnnotationInteractionController: NSObject {
             if let page, let pagePoint {
                 context.selection = selectedText(at: pagePoint, on: page)
             }
-            let image = context.selection == nil ? page.flatMap { page in
+            let image = document.canCopyContents && context.selection == nil ? page.flatMap { page in
                 pagePoint.flatMap { PDFEmbeddedImageService.region(at: $0, on: page) }
             } : nil
             if let image {
-                menu.addItem(contextMenuItem(title: L10n.text("Copy Image", "复制图片"),
+                surface = .imageMenu
+                menu.addItem(contextMenuItem(title: L10n.text("Copy Image", "复制图片"), command: .copyImage,
                     action: #selector(copyImage(_:)), payload: image))
             } else {
                 if context.selection == nil, let page, let pagePoint {
@@ -201,9 +222,10 @@ final class ReaderAnnotationInteractionController: NSObject {
                     context.selection = nil
                 }
                 if let selection = context.selection, HighlightService.selectionContainsText(selection) {
+                    surface = .selectionMenu
                     pdfView.currentSelection = selection
                     if document.canCopyContents {
-                        menu.addItem(contextMenuItem(title: L10n.text("Copy", "复制"),
+                        menu.addItem(contextMenuItem(title: L10n.text("Copy", "复制"), command: .copySelection,
                             action: #selector(copyContext(_:)), payload: context))
                         menu.addItem(contextMenuItem(title: ShortcutCommand.copyAsLaTeX.menuTitle, command: .copyAsLaTeX,
                             action: #selector(copyAsLaTeX(_:)), payload: context))
@@ -211,29 +233,23 @@ final class ReaderAnnotationInteractionController: NSObject {
                             action: #selector(translateContext(_:)), payload: context))
                     }
                     if document.canAddAnnotations {
-                        let markup = NSMenu(title: L10n.text("Mark Up", "标记"))
-                        markup.autoenablesItems = false
                         for command in ShortcutCommand.allCases {
                             guard let type = command.annotationMarkupType else { continue }
-                            markup.addItem(contextMenuItem(title: type.modeTitle, command: command,
+                            menu.addItem(contextMenuItem(title: type.modeTitle, command: command,
                                 action: #selector(markupContext(_:)), payload: (context, type)))
                         }
-                        let item = NSMenuItem(title: markup.title, action: nil, keyEquivalent: "")
-                        item.submenu = markup
-                        menu.addItem(item)
                         menu.addItem(contextMenuItem(title: L10n.text("Add Comment", "添加批注"), command: .addComment,
                             action: #selector(editContextComment(_:)), payload: context))
                     }
                 }
-                isPageContext = context.selection == nil
             }
             showsCodex = image == nil && (context.selection != nil || page != nil)
         }
         if document.canCopyContents {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
-            menu.addItem(contextMenuItem(title: L10n.text("Copy Area…", "框选复制…"),
+            menu.addItem(contextMenuItem(title: L10n.text("Copy Area…", "框选复制…"), command: .copyArea,
                 action: #selector(copyArea(_:)), payload: context))
-            if isPageContext, page != nil {
+            if surface == .pageMenu, page != nil {
                 menu.addItem(contextMenuItem(title: ShortcutCommand.copyCurrentPageAsImage.menuTitle,
                     command: .copyCurrentPageAsImage, action: #selector(copyCurrentPageAsImage(_:)), payload: context))
             }
@@ -243,6 +259,7 @@ final class ReaderAnnotationInteractionController: NSObject {
             menu.addItem(contextMenuItem(title: context.selection == nil ? L10n.text("Send Page Image to Codex", "发送页面图像到 Codex") : L10n.text("Send Selection to Codex", "发送所选文本到 Codex"),
                 command: .sendContextToCodex, action: #selector(sendContextToCodex(_:)), payload: context))
         }
+        documentStore.appConfiguration.arrange(menu, for: surface)
         return menu.items.isEmpty ? nil : menu
     }
 
@@ -266,6 +283,64 @@ final class ReaderAnnotationInteractionController: NSObject {
         page.annotations.last { $0.type == "Link" && $0.bounds.contains(point) }
     }
 
+    // Resolve without building a menu, which would change the selection and focus.
+    fileprivate func contextAction(_ command: ShortcutCommand, at point: NSPoint) -> (() -> Void)? {
+        guard let sessionID = activeSessionID, let document = pdfView.document, !document.isLocked,
+              documentStore.loadedPDFDocument(for: sessionID) === document else { return nil }
+        switch command {
+        case .copySelection:
+            guard document.canCopyContents, let selection = pdfView.currentSelection,
+                  selection.pages.first?.document === document, HighlightService.selectionContainsText(selection) else { return nil }
+            return { self.pdfView.copy(nil) }
+        case .copyArea:
+            guard document.canCopyContents else { return nil }
+            return beginAreaCopy
+        case .copySnippet, .chooseHighlightColor:
+            let selected = selectedMark
+            let hit = selected == nil ? annotationHit(at: point) : nil
+            guard let group = selected?.group ?? hit?.group else { return nil }
+            if command == .copySnippet {
+                guard document.canCopyContents else { return nil }
+                return {
+                    self.dismissColorTools()
+                    self.copyText(group.snippet)
+                }
+            }
+            guard document.canAddAnnotations, !documentStore.appConfiguration.commandLayout[.colorMenu].isEmpty,
+                  let line = selected?.line ?? hit?.annotation, let page = line.page else { return nil }
+            return {
+                let context = MenuContext(sessionID: sessionID, document: document, page: page, group: group)
+                let menu = self.documentStore.appConfiguration.highlightColorMenu(
+                    for: group.color, appearance: self.pdfView.effectiveAppearance, target: self,
+                    action: #selector(ReaderAnnotationInteractionController.changeContextColor(_:)), context: context
+                )
+                let bounds = self.pdfView.convert(line.bounds, from: page)
+                menu.popUp(positioning: nil, at: NSPoint(x: bounds.midX, y: bounds.midY), in: self.pdfView)
+            }
+        case .copyImage, .openLink, .copyLink:
+            let location = pdfView.convert(point, from: nil)
+            guard pdfView.visibleRect.contains(location), let page = pdfView.page(for: location, nearest: false) else { return nil }
+            let pagePoint = pdfView.convert(location, to: page)
+            if command == .copyImage {
+                guard document.canCopyContents, let image = PDFEmbeddedImageService.region(at: pagePoint, on: page) else { return nil }
+                return { self.copyRegion(image) }
+            }
+            guard let link = linkAnnotation(on: page, at: pagePoint) else { return nil }
+            if let url = (link.action as? PDFActionURL)?.url ?? link.url {
+                if command == .openLink { return { self.openExternalLink(url) } }
+                guard document.canCopyContents else { return nil }
+                return { self.copyText(url.absoluteString) }
+            }
+            guard command == .openLink, let destination = ReferenceLinkDestination.resolve(link),
+                  destination.page?.document === document else { return nil }
+            return { _ = self.pdfView.onInternalLinkNavigationRequested?(destination) }
+        default:
+            guard let index = ShortcutCommand.highlightColors.firstIndex(of: command), document.canAddAnnotations,
+                  let group = selectedMark?.group ?? annotationHit(at: point)?.group else { return nil }
+            return { self.changeColor(at: index, for: group, in: sessionID) }
+        }
+    }
+
     func activateAnnotation(at click: ReaderPDFView.AnnotationClick) -> Bool {
         guard pdfView.document?.canAddAnnotations == true,
               let hit = annotationHit(on: click.page, at: click.point) else { return false }
@@ -276,7 +351,7 @@ final class ReaderAnnotationInteractionController: NSObject {
         } else if event.clickCount == 1, event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty {
             if let link = linkAnnotation(on: click.page, at: click.point),
                let url = (link.action as? PDFActionURL)?.url ?? link.url {
-                if !openURL(url) { NSSound.beep() }
+                openExternalLink(url)
             } else {
                 showColorTools(for: hit.annotation)
             }
@@ -286,12 +361,12 @@ final class ReaderAnnotationInteractionController: NSObject {
         return true
     }
 
-    private var selectedMark: (sessionID: UUID, group: DocumentHighlightGroup)? {
+    private var selectedMark: (sessionID: UUID, group: DocumentHighlightGroup, line: PDFAnnotation)? {
         guard let id = activeSessionID, let line = markedLine, let page = line.page,
               let document = pdfView.document, document === page.document, document.canAddAnnotations,
               documentStore.loadedPDFDocument(for: id) === document,
               let group = documentStore.annotationGroup(containing: line, for: id) else { return nil }
-        return (id, group)
+        return (id, group, line)
     }
 
     private func showColorTools(for line: PDFAnnotation) {
@@ -301,17 +376,12 @@ final class ReaderAnnotationInteractionController: NSObject {
         let bar = HighlightToolsView()
         bar.onSelect = { [weak self] index in
             guard let self, let target = self.selectedMark else { return }
-            let ink = self.documentStore.appConfiguration.annotations.highlights.colors[index]
-            self.dismissColorTools()
-            self.documentStore.selectHighlightColor(at: index)
-            self.documentStore.updateHighlightColor(ink, forHighlightGroup: target.group.groupID,
-                in: target.sessionID, appearance: self.pdfView.effectiveAppearance)
+            self.changeColor(at: index, for: target.group, in: target.sessionID)
         }
         bar.onCopy = { [weak self] in
             guard let self, let target = self.selectedMark, self.pdfView.document?.canCopyContents == true else { return }
             self.dismissColorTools()
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(target.group.snippet, forType: .string)
+            self.copyText(target.group.snippet)
         }
         bar.onComment = { [weak self] in
             guard let self, let target = self.selectedMark else { return }
@@ -367,7 +437,7 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     @discardableResult
-    func addOrEditComment() -> Bool {
+    func addOrEditComment(at point: NSPoint? = nil) -> Bool {
         guard pdfView.document?.canAddAnnotations == true else { return false }
         if let target = selectedMark {
             presentCommentEditor(for: target.group)
@@ -377,11 +447,12 @@ final class ReaderAnnotationInteractionController: NSObject {
             presentCommentEditor(for: createdGroup)
             return true
         }
-        if let pointInWindow = hostView?.window?.mouseLocationOutsideOfEventStream,
+        if let pointInWindow = point ?? hostView?.window?.mouseLocationOutsideOfEventStream,
            let group = annotationHit(at: pointInWindow)?.group {
             presentCommentEditor(for: group)
             return true
         }
+        guard point == nil else { return false }
         if let hoveredGroup {
             presentCommentEditor(for: hoveredGroup)
             return true
@@ -463,14 +534,14 @@ final class ReaderAnnotationInteractionController: NSObject {
     }
 
     @discardableResult
-    func removeHighlightUnderCursor() -> Bool {
+    func removeHighlightUnderCursor(at point: NSPoint? = nil) -> Bool {
         if let target = selectedMark {
             dismissColorTools()
             return documentStore.removeHighlightGroup(target.group, in: target.sessionID)
         }
         guard let session = activeSession(),
               let window = pdfView.window,
-              let group = annotationHit(at: window.mouseLocationOutsideOfEventStream)?.group,
+              let group = annotationHit(at: point ?? window.mouseLocationOutsideOfEventStream)?.group,
               documentStore.removeHighlightGroup(group, in: session.id) else { return false }
         clearPreview()
         pdfView.needsDisplay = true
@@ -641,7 +712,7 @@ final class ReaderAnnotationInteractionController: NSObject {
         return NSRect(x: hostView.bounds.midX, y: hostView.bounds.midY, width: 1, height: 1)
     }
 
-    private func contextMenuItem(title: String, command: ShortcutCommand? = nil,
+    private func contextMenuItem(title: String, command: ShortcutCommand,
                                  action: Selector, payload: Any) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
@@ -650,19 +721,14 @@ final class ReaderAnnotationInteractionController: NSObject {
             item.keyEquivalent = "c"
             item.keyEquivalentModifierMask = [.command]
         }
-        if let command, let shortcut = documentStore.appConfiguration.shortcuts.bindings[command] {
-            item.keyEquivalent = shortcut.menuKeyEquivalent
-            item.keyEquivalentModifierMask = shortcut.modifierMask
-        }
-        return item
+        return item.bind(command)
     }
 
     @objc
     private func copyContext(_ sender: NSMenuItem) {
         guard let context = sender.representedObject as? MenuContext, context.document.canCopyContents else { return }
         if let group = context.group {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(group.snippet, forType: .string)
+            copyText(group.snippet)
         } else if isCurrent(context), let selection = context.selection {
             // Preserve PDFKit's text and rich-text clipboard formats while copying the captured selection.
             let previous = pdfView.currentSelection
@@ -703,9 +769,14 @@ final class ReaderAnnotationInteractionController: NSObject {
     private func changeContextColor(_ sender: NSMenuItem) {
         guard let context = sender.representedObject as? MenuContext,
               isCurrent(context), context.document.canAddAnnotations, let group = context.group else { return }
-        let color = documentStore.appConfiguration.annotations.highlights.colors[sender.tag]
-        documentStore.selectHighlightColor(at: sender.tag)
-        documentStore.updateHighlightColor(color, forHighlightGroup: group.groupID, in: context.sessionID,
+        changeColor(at: sender.tag, for: group, in: context.sessionID)
+    }
+
+    private func changeColor(at index: Int, for group: DocumentHighlightGroup, in sessionID: UUID) {
+        dismissColorTools()
+        let color = documentStore.appConfiguration.annotations.highlights.colors[index]
+        documentStore.selectHighlightColor(at: index)
+        documentStore.updateHighlightColor(color, forHighlightGroup: group.groupID, in: sessionID,
                                            appearance: pdfView.effectiveAppearance)
     }
 
@@ -719,14 +790,22 @@ final class ReaderAnnotationInteractionController: NSObject {
     @objc
     private func openContextURL(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
+        openExternalLink(url)
+    }
+
+    private func openExternalLink(_ url: URL) {
         if !openURL(url) { NSSound.beep() }
     }
 
     @objc
     private func copyLink(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
+        copyText(url.absoluteString)
+    }
+
+    private func copyText(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     @objc
@@ -740,6 +819,10 @@ final class ReaderAnnotationInteractionController: NSObject {
     private func copyArea(_ sender: NSMenuItem) {
         guard let context = sender.representedObject as? MenuContext,
               isCurrent(context), context.document.canCopyContents else { return }
+        beginAreaCopy()
+    }
+
+    private func beginAreaCopy() {
         clearPreview()
         dismissCommentEditor()
         pdfView.areaSelectionOverlay?.begin(in: pdfView)
@@ -747,8 +830,12 @@ final class ReaderAnnotationInteractionController: NSObject {
 
     @objc
     private func copyImage(_ sender: NSMenuItem) {
-        guard let region = sender.representedObject as? PDFEmbeddedImageService.Region,
-              region.page.document?.canCopyContents != false, let image = region.image() else {
+        guard let region = sender.representedObject as? PDFEmbeddedImageService.Region else { return }
+        copyRegion(region)
+    }
+
+    private func copyRegion(_ region: PDFEmbeddedImageService.Region) {
+        guard region.page.document?.canCopyContents != false, let image = region.image() else {
             NSSound.beep()
             return
         }

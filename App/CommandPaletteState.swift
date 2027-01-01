@@ -12,7 +12,7 @@ struct CommandPaletteItem: Equatable, Sendable {
         section = command.shortcutSection
         var sequences: [KeyboardShortcutSequence] = []
         if let binding { sequences.append(KeyboardShortcutSequence([binding])) }
-        if let builtIn = command.builtInShortcutSequence { sequences.append(builtIn) }
+        if let builtIn = command.settingsShortcutSequence, !sequences.contains(builtIn) { sequences.append(builtIn) }
         shortcutSequences = sequences
     }
 

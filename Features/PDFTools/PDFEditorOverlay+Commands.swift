@@ -7,6 +7,10 @@ extension PDFEditorOverlay: NSMenuDelegate {
               let focus = window?.firstResponder as? NSView,
               focus === self || focus === pdfView || focus.isDescendant(of: strip),
               ReaderShortcutsController.shouldHandlePlainShortcut(for: focus) else { return false }
+        // A configured editing shortcut takes precedence over Return and arrow-key gestures.
+        if gesture == nil, let reader, reader.documentStore.appConfiguration.shortcuts.bindings.contains(where: {
+            $0.key.shortcutSection == .pdfTools && $0.value.matches(event: event)
+        }) { return false }
         switch event.keyCode {
         case 53:
             if gesture != nil { gesture = nil; needsDisplay = true }
@@ -37,36 +41,39 @@ extension PDFEditorOverlay: NSMenuDelegate {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard finishText() else { return nil }
+        guard let reader, finishText() else { return nil }
         let local = convert(event.locationInWindow, from: nil)
         menuAnchor = local
         if let (page, point) = location(at: local) { select(mark(on: page, at: point), using: tool) }
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
-        func add(_ title: String, _ action: Selector, _ icon: String) -> NSMenuItem {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        func add(_ command: ShortcutCommand, _ action: Selector, _ icon: String) -> NSMenuItem {
+            let item = menu.addItem(withTitle: command.menuTitle, action: action, keyEquivalent: "")
+            item.bind(command)
             item.target = self
             item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
             return item
         }
         if selected?.markupTool == .text {
-            _ = add(L10n.text("Edit Text", "修改文字"), #selector(editText), "pencil")
+            _ = add(.editPDFText, #selector(editText), "pencil")
         }
         if selected?.markupTool != .image {
-            _ = add(L10n.text("Style…", "样式…"), #selector(editStyle), "paintpalette")
+            _ = add(.pdfStyle, #selector(editStyle), "paintpalette")
         }
-        if selected != nil { _ = add(L10n.text("Delete", "删除"), #selector(deleteSelection), "trash") }
+        if selected != nil { _ = add(.deletePDFObject, #selector(deleteSelection), "trash") }
         menu.addItem(.separator())
         for next in PDFMarkupTool.allCases {
-            let item = add(next.label, #selector(useTool(_:)), next.symbol)
+            let item = add(next.command, #selector(useTool(_:)), next.symbol)
             item.representedObject = next
             item.state = next == tool ? .on : .off
         }
         menu.addItem(.separator())
-        add(L10n.text("Undo", "撤销"), #selector(undo), "arrow.uturn.backward").isEnabled = reader?.hasUndoableHighlight == true
-        add(L10n.text("Redo", "重做"), #selector(redo), "arrow.uturn.forward").isEnabled = reader?.hasRedoableHighlight == true
-        _ = add(L10n.text("Finish Editing", "完成编辑"), #selector(done), "checkmark")
+        add(.undoLastHighlight, #selector(undo), "arrow.uturn.backward").isEnabled = reader.hasUndoableHighlight
+        add(.redoLastHighlight, #selector(redo), "arrow.uturn.forward").isEnabled = reader.hasRedoableHighlight
+        _ = add(.finishPDFEditing, #selector(done), "checkmark")
+        reader.documentStore.appConfiguration.arrange(menu, for: .editorMenu)
+        guard !menu.items.isEmpty else { menuAnchor = nil; return nil }
         return menu
     }
 
@@ -75,7 +82,7 @@ extension PDFEditorOverlay: NSMenuDelegate {
         DispatchQueue.main.async { [weak self] in self?.menuAnchor = nil }
     }
 
-    @objc private func editText() {
+    @objc func editText() {
         guard let selected, let page = selected.page else { return }
         beginText(on: page, at: selected.bounds.origin, editing: selected)
     }

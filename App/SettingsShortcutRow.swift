@@ -28,7 +28,7 @@ final class SettingsShortcutRow: NSView {
         labels.spacing = 10
         labels.alignment = .centerY
         labels.translatesAutoresizingMaskIntoConstraints = false
-        if let sequence = command.builtInShortcutSequence {
+        if let sequence = command.settingsShortcutSequence {
             captureButton.builtIn = sequence
             let builtIn = ShortcutSequenceView()
             secondarySequence = builtIn

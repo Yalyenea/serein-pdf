@@ -10,6 +10,7 @@ extension AppDelegate {
         mainMenu.addItem(recentItem)
         mainMenu.addItem(buildTabsMenuItem())
         mainMenu.addItem(buildAnnotateMenuItem())
+        mainMenu.addItem(buildToolsMenuItem())
         mainMenu.addItem(buildViewMenuItem())
         mainMenu.addItem(buildNavigateMenuItem())
         mainMenu.addItem(buildWindowMenuItem())
@@ -114,10 +115,8 @@ extension AppDelegate {
             command: .newBlankTab,
             action: #selector(newBlankTab(_:))
         )
-        let openItem = NSMenuItem(
-            title: L10n.text("Open…", "打开…"),
-            action: #selector(openDocument(_:)),
-            keyEquivalent: "o"
+        let openItem = makeConfiguredMenuItem(
+            title: ShortcutCommand.openPDF.menuTitle, command: .openPDF, action: #selector(openDocument(_:))
         )
         let quickOpenRecentItem = makeConfiguredMenuItem(
             title: ShortcutCommand.showRecentFilesPalette.menuTitle,
@@ -162,18 +161,8 @@ extension AppDelegate {
             command: .sendCurrentPDFToCodex,
             action: #selector(sendCurrentPDFToCodex(_:))
         )
-        menus.sendToCodexMenu.autoenablesItems = false
-        menus.sendToCodexMenu.delegate = self
-        menus.sendToCodexMenu.items = [
-            sendContextToCodexItem,
-            sendCurrentPDFToCodexItem,
-        ]
-        menus.sendToCodexItem.submenu = menus.sendToCodexMenu
-        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
-        let findItem = NSMenuItem(
-            title: L10n.text("Find…", "查找…"),
-            action: #selector(findInCurrentDocument(_:)),
-            keyEquivalent: "f"
+        let findItem = makeConfiguredMenuItem(
+            title: ShortcutCommand.findInDocument.menuTitle, command: .findInDocument, action: #selector(findInCurrentDocument(_:))
         )
         let findAllOpenItem = makeConfiguredMenuItem(
             title: ShortcutCommand.findAllOpen.menuTitle,
@@ -220,18 +209,12 @@ extension AppDelegate {
             command: .printDocument,
             action: #selector(printDocument(_:))
         )
-        let exportHighlightsItem = NSMenuItem(
-            title: L10n.text("Export Highlights…", "导出高亮…"),
-            action: #selector(exportHighlights(_:)),
-            keyEquivalent: ""
+        let exportHighlightsItem = makeConfiguredMenuItem(
+            title: ShortcutCommand.exportHighlights.menuTitle, command: .exportHighlights, action: #selector(exportHighlights(_:))
         )
-        exportHighlightsItem.target = self
-        let exportAllOpenHighlightsItem = NSMenuItem(
-            title: L10n.text("Export All Open Highlights…", "导出所有已打开文档的高亮…"),
-            action: #selector(exportAllOpenHighlights(_:)),
-            keyEquivalent: ""
+        let exportAllOpenHighlightsItem = makeConfiguredMenuItem(
+            title: ShortcutCommand.exportAllOpenHighlights.menuTitle, command: .exportAllOpenHighlights, action: #selector(exportAllOpenHighlights(_:))
         )
-        exportAllOpenHighlightsItem.target = self
         let copyHighlightsMarkdownItem = makeConfiguredMenuItem(
             title: ShortcutCommand.copyHighlightsMarkdown.menuTitle,
             command: .copyHighlightsMarkdown,
@@ -245,10 +228,6 @@ extension AppDelegate {
 
         settingsItem.keyEquivalentModifierMask = [.command]
         settingsItem.target = self
-        openItem.keyEquivalentModifierMask = [.command]
-        openItem.target = self
-        findItem.keyEquivalentModifierMask = [.command]
-        findItem.target = self
         fileMenu.items = [
             settingsItem,
             .separator(),
@@ -278,7 +257,8 @@ extension AppDelegate {
             makeConfiguredMenuItem(title: ShortcutCommand.exportEditableCopy.menuTitle, command: .exportEditableCopy,
                                    action: #selector(exportEditableCopy(_:))),
             shareDocumentItem,
-            menus.sendToCodexItem,
+            sendContextToCodexItem,
+            sendCurrentPDFToCodexItem,
             makeConfiguredMenuItem(title: ShortcutCommand.exportFixedCopy.menuTitle, command: .exportFixedCopy,
                                    action: #selector(exportFixedCopy(_:))),
             exportCleanCopyItem,
@@ -366,14 +346,6 @@ extension AppDelegate {
             }
         }
 
-        let tools = NSMenuItem(title: L10n.text("PDF Tools", "PDF 工具"), action: nil, keyEquivalent: "")
-        tools.submenu = managedMenu(title: tools.title)
-        for command in ShortcutCommand.allCases {
-            guard let tool = command.pdfTool else { continue }
-            let item = makeConfiguredMenuItem(title: tool.label, command: command, action: #selector(editPDF(_:)))
-            item.image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)
-            tools.submenu?.addItem(item)
-        }
         let colors = NSMenuItem(title: L10n.text("Highlight Color", "高亮颜色"), action: nil, keyEquivalent: "")
         colors.submenu = managedMenu(title: colors.title)
         for (index, command) in ShortcutCommand.highlightColors.enumerated() {
@@ -381,7 +353,7 @@ extension AppDelegate {
             item.tag = index
             colors.submenu?.addItem(item)
         }
-        annotateMenu.items = [tools, .separator()] + markupItems + [
+        annotateMenu.items = markupItems + [
             makeConfiguredMenuItem(
                 title: ShortcutCommand.addComment.menuTitle,
                 command: .addComment,
@@ -418,12 +390,41 @@ extension AppDelegate {
         return annotateMenuItem
     }
 
+    func buildToolsMenuItem() -> NSMenuItem {
+        let tools = NSMenuItem(title: ShortcutSection.pdfTools.title, action: nil, keyEquivalent: "")
+        let menu = managedMenu(title: tools.title)
+        tools.submenu = menu
+        func add(_ command: ShortcutCommand) {
+            let item = makeConfiguredMenuItem(title: command.menuTitle, command: command,
+                                              action: #selector(performToolAction(_:)))
+            if command.shortcutSection == .pdfToolbar { item.image = CommandSurface.toolbarMenu.icon(for: command) }
+            menu.addItem(item)
+        }
+        for tool in PDFMarkupTool.allCases {
+            let item = makeConfiguredMenuItem(title: tool.label, command: tool.command, action: #selector(editPDF(_:)))
+            item.image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        add(.editPDFText)
+        add(.pdfStyle)
+        add(.deletePDFObject)
+        menu.addItem(.separator())
+        add(.copyArea)
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: ShortcutSection.pdfToolbar.title))
+        for command in CommandSurface.toolbarMenu.commands {
+            if command == .toolbarTop { menu.addItem(.separator()) }
+            add(command)
+        }
+        menu.addItem(.separator())
+        add(.openPDFToolsSettings)
+        return tools
+    }
+
     func buildViewMenuItem() -> NSMenuItem {
         let viewMenuItem = NSMenuItem(title: L10n.text("View", "显示"), action: nil, keyEquivalent: "")
         let viewMenu = managedMenu(title: L10n.text("View", "显示"))
-        let toolbar = NSMenuItem(title: L10n.text("PDF Toolbar", "PDF 工具栏"), action: nil, keyEquivalent: "")
-        toolbar.submenu = PDFToolbarMenu(options: { [weak self] in self?.appConfiguration.layout.pdfToolbar ?? .init() },
-                                         change: { [weak self] in self?.documentStore.onPDFToolbarChange?($0) })
         let sideBySideSplitItem = makeConfiguredMenuItem(
             title: ShortcutCommand.splitCurrentPDFRight.menuTitle,
             command: .splitCurrentPDFRight,
@@ -436,7 +437,6 @@ extension AppDelegate {
         )
 
         viewMenu.items = [
-            toolbar,
             makeConfiguredMenuItem(
                 title: ShortcutCommand.toggleSeamlessPages.menuTitle,
                 command: .toggleSeamlessPages,
@@ -714,7 +714,7 @@ extension AppDelegate {
         command: ShortcutCommand,
         action: Selector
     ) -> NSMenuItem {
-        let item = NSMenuItem(title: menuTitle(title, for: command), action: action, keyEquivalent: "")
+        let item = NSMenuItem(title: menuTitle(command.toolbarLabel ?? title, for: command), action: action, keyEquivalent: "")
         item.target = self
         item.representedObject = command
 
@@ -811,7 +811,6 @@ extension AppDelegate {
 
     func refreshMenuShortcuts() {
         configurePaletteSplitShortcuts()
-        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
         guard let menu = NSApp.mainMenu else { return }
         refreshMenuShortcuts(in: menu)
         refreshManagedMenuState(in: menu)
@@ -833,7 +832,7 @@ extension AppDelegate {
         for item in menu.items {
             if let command = item.representedObject as? ShortcutCommand {
                 if item.action != #selector(selectHighlightColor(_:)) {
-                    item.title = menuTitle(command.menuTitle, for: command)
+                    item.title = menuTitle(command.toolbarLabel ?? command.menuTitle, for: command)
                 }
                 if let shortcut = appConfiguration.shortcuts.bindings[command],
                    shouldExposeMenuKeyEquivalent(shortcut, for: command) {
@@ -852,7 +851,6 @@ extension AppDelegate {
     }
 
     func refreshManagedMenuState() {
-        menus.sendToCodexItem.isHidden = appConfiguration.integrations.codexEnabled == false
         guard let menu = NSApp.mainMenu else { return }
         refreshManagedMenuState(in: menu)
     }
@@ -886,6 +884,13 @@ extension AppDelegate {
             && ReaderShortcutsController.shouldHandlePlainShortcut(for: controller?.window?.firstResponder)
 
         switch menuItem.action {
+        case #selector(performToolAction(_:)):
+            guard let command = menuItem.representedObject as? ShortcutCommand else { return false }
+            if command.shortcutSection == .pdfToolbar {
+                menuItem.state = appConfiguration.layout.pdfToolbar.isSelected(command) ? .on : .off
+                return true
+            }
+            return command == .openPDFToolsSettings || canPerformContextCommand(command)
         case #selector(checkForUpdates(_:)):
             if let title = appUpdateCoordinator?.menuTitle { menuItem.title = title }
             return true
@@ -1014,12 +1019,14 @@ extension AppDelegate {
         case #selector(copyCurrentPageAsImage(_:)):
             return currentPageImageSession() != nil
         case #selector(sendContextToCodex(_:)):
+            menuItem.isHidden = !appConfiguration.integrations.codexEnabled
             let dynamicTitle = controller?.selectedReaderText == nil
                 ? L10n.text("Send Page Image to Codex", "发送页面图片到 Codex")
                 : L10n.text("Send Selection to Codex", "发送选中文字到 Codex")
             menuItem.title = menuTitle(dynamicTitle, for: .sendContextToCodex)
             return appConfiguration.integrations.codexEnabled && currentPageImageSession() != nil
         case #selector(sendCurrentPDFToCodex(_:)):
+            menuItem.isHidden = !appConfiguration.integrations.codexEnabled
             return appConfiguration.integrations.codexEnabled && currentPublicPDFSession() != nil
         case #selector(findNextMatchAction(_:)), #selector(findPreviousMatchAction(_:)):
             return controller?.isFindBarVisible == true

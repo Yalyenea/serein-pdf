@@ -140,6 +140,64 @@ final class PDFPageOrganizerTests: XCTestCase {
         XCTAssertNil(reader.readingTools)
     }
 
+    func testReadingOverviewAndOrganizingKeepIndependentControlsAndActions() throws {
+        let (main, reader) = try fixture()
+        defer { main.close() }
+        let store = main.documentStore
+        let window = try XCTUnwrap(main.window)
+        let grid = reader.overviewGridView
+        var config = store.appConfiguration
+        config.layout.pdfToolbar.visibility = .always
+        XCTAssertFalse(config.commandLayout[.readingToolbar].contains(.addPDFText))
+        config.commandLayout[.readingToolbar] = [.mergePDFs, .zoomIn, .addPDFText]
+        config.commandLayout[.overviewToolbar] = []
+        config.commandLayout[.organizingToolbar] = [.deletePages, .rotatePagesRight]
+        config.commandLayout[.organizerMenu] = [.rotatePagesRight, .deletePages]
+        config.shortcuts.bindings[.rotatePagesRight] = KeyboardShortcut(key: "j", modifiers: [])
+        store.updateAppConfiguration(config)
+        window.layoutIfNeeded()
+        let strip = try XCTUnwrap(reader.readingTools)
+        let merge = try XCTUnwrap(findView(identifier: "tools.merge", in: strip))
+        let zoom = try XCTUnwrap(findView(identifier: "tools.zoomIn", in: strip))
+        XCTAssertLessThan(merge.frame.minX, zoom.frame.minX)
+        XCTAssertTrue(try XCTUnwrap(findView(identifier: "tools.find", in: strip)).isHidden)
+        let addText = try XCTUnwrap(findView(identifier: "tools.text", in: strip) as? NSButton)
+        XCTAssertFalse(addText.isHidden)
+        XCTAssertTrue(addText.sendAction(addText.action, to: addText.target))
+        XCTAssertEqual(reader.pdfEditor?.tool, .text)
+        reader.endPDFEditing()
+        main.setAllPagesOverviewActive(true)
+        window.layoutIfNeeded()
+        XCTAssertNil(grid.toolbarEdge)
+        XCTAssertFalse(reader.canPerformPDFCommand(.rotatePagesRight))
+        config.commandLayout[.overviewToolbar] = [.toggleAllPagesOverview]
+        store.updateAppConfiguration(config)
+        window.layoutIfNeeded()
+        XCTAssertEqual(grid.toolbarEdge, .bottom)
+        XCTAssertFalse(try XCTUnwrap(findView(identifier: "overview.done", in: grid)).isHidden)
+
+        main.organizePages()
+        let organizer = try XCTUnwrap(grid.organizer)
+        organizer.selectAll()
+        let menu = try XCTUnwrap(organizer.menu(at: 0))
+        XCTAssertEqual(menu.items.compactMap(\.boundCommand), [.rotatePagesRight, .deletePages])
+        XCTAssertEqual(menu.items.first?.keyEquivalent, "j")
+        XCTAssertFalse(try XCTUnwrap(menu.items.last).isEnabled)
+        XCTAssertFalse(reader.canPerformPDFCommand(.deletePages))
+        XCTAssertFalse(grid.handleKeyEvent(makeKeyEvent(characters: "j", window: window)))
+        reader.performPDFCommand(.rotatePagesRight)
+        XCTAssertEqual(reader.pdfView.document?.page(at: 1)?.rotation, 90)
+        XCTAssertTrue(try XCTUnwrap(findView(identifier: "page.done", in: organizer.strip)).isHidden)
+        config.commandLayout[.organizingToolbar] = []
+        config.commandLayout[.organizerMenu] = []
+        store.updateAppConfiguration(config)
+        XCTAssertNil(grid.toolbarEdge)
+        XCTAssertNil(organizer.menu(at: 0))
+        reader.performPDFCommand(.finishOrganizing)
+        XCTAssertFalse(reader.isAllPagesOverviewActive)
+        XCTAssertFalse(reader.canPerformPDFCommand(.rotatePagesRight))
+    }
+
     func testToolbarPreferencesRoundTripAndRejectInvalidValues() throws {
         let folder = try TestPDFFixtures.makeRootDirectory()
         let store = try AppConfigurationStore(fileURL: folder.appendingPathComponent("config.toml"))

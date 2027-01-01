@@ -75,7 +75,7 @@ final class TitlebarTabsController: NSViewController, NSWindowDelegate {
 
     let documentStore: DocumentStore
     let windowID: UUID
-    private lazy var coordinator = TabListCoordinator(owner: self, documentStore: documentStore, windowID: windowID)
+    private(set) lazy var coordinator = TabListCoordinator(owner: self, documentStore: documentStore, windowID: windowID)
 
     var onCloseSessionRequested: ((UUID) -> Void)? {
         get { coordinator.onCloseSessionRequested }

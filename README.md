@@ -32,7 +32,8 @@ Choose **Serein → Check for Updates** to see release highlights and instructio
 - **All Pages Overview.** Press `⇧⌘O` to browse thumbnails around your current page. Type a page number or use the arrow keys, hold Space to preview, then press Return to jump or Esc to go back. Pinch to resize thumbnails for each PDF.
 - **Navigation.** Pin the floating outline to keep it open. Search the current PDF or all open documents in the window, then close Find to return to the previous panel.
 - **Annotations.** Click an existing mark to recolor it, copy the passage, comment or delete. Customize six colors in Settings → General → Annotations. All windows and panes remember your last choice across launches. Export notes as Markdown, plain text, or JSON.
-- **PDF editing.** Press `⌘E` to add text, images, signatures, shapes, and freehand marks. Drag the toolbar to any edge. Settings → Layout controls its position and visibility across windows.
+- **PDF editing.** Press `⌘E` or choose an action from **Tools** to add text, images, signatures, shapes, and freehand marks. Drag the toolbar to any edge.
+- **Tools & Menus.** In Settings → Tools & Menus, choose a toolbar or context menu. Drag actions to reorder them, switch them on or off, or click a shortcut to record a new one. To keep a signature button handy, choose Reading, set All Toolbars to Always Show, and enable Add Signature.
 - **Pages and merging.** Command-click or Shift-click tabs to merge selected PDFs. In All Pages Overview, select pages to move, rotate, delete, extract, or insert. Save page changes manually.
 - **PDF copies.** Export an editable copy to keep working, a flattened copy to keep marks visible when annotations are hidden, or a clean copy to remove annotations. Flattening a form makes its displayed values permanent in the copy.
 - **Link previews.** Preview internal references in a resizable window, pin them, or open them in a split.

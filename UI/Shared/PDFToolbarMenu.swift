@@ -1,49 +1,31 @@
 import AppKit
 
-/// Rebuild check marks from the shared configuration when the menu opens.
 @MainActor
-final class PDFToolbarMenu: NSMenu, NSMenuDelegate {
-    private let options: () -> PDFToolbarOptions
+final class PDFToolbarMenu: NSMenu {
+    private var options: PDFToolbarOptions
     private let change: (PDFToolbarOptions) -> Void
 
-    init(options: @escaping () -> PDFToolbarOptions, change: @escaping (PDFToolbarOptions) -> Void) {
-        self.options = options
+    init(configuration: AppConfiguration, change: @escaping (PDFToolbarOptions) -> Void) {
+        self.options = configuration.layout.pdfToolbar
         self.change = change
-        super.init(title: L10n.text("PDF Toolbar", "PDF 工具栏"))
-        delegate = self
-        for mode in PDFToolbarOptions.Visibility.allCases {
-            let item = addItem(withTitle: mode.title, action: #selector(choose(_:)), keyEquivalent: "")
+        super.init(title: ShortcutSection.pdfToolbar.title)
+        for command in CommandSurface.toolbarMenu.commands {
+            if command == .toolbarTop { addItem(.separator()) }
+            let item = addItem(withTitle: command.toolbarLabel!, action: #selector(choose(_:)), keyEquivalent: "")
             item.target = self
-            item.representedObject = mode
+            item.image = CommandSurface.toolbarMenu.icon(for: command)
+            item.bind(command)
+            item.state = options.isSelected(command) ? .on : .off
         }
-        addItem(.separator())
-        for edge in PDFToolbarOptions.Edge.allCases {
-            let item = addItem(withTitle: edge.title, action: #selector(choose(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = edge
-            item.image = NSImage(systemSymbolName: "rectangle.\(edge.rawValue)third.inset.filled", accessibilityDescription: nil)
-        }
-        menuNeedsUpdate(self)
+        configuration.arrange(self, for: .toolbarMenu)
     }
 
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        let current = options()
-        for item in items {
-            if let visibility = item.representedObject as? PDFToolbarOptions.Visibility {
-                item.state = current.visibility == visibility ? .on : .off
-            } else if let edge = item.representedObject as? PDFToolbarOptions.Edge {
-                item.state = current.edge == edge ? .on : .off
-            }
-        }
-    }
-
     @objc private func choose(_ sender: NSMenuItem) {
-        var next = options()
-        if let mode = sender.representedObject as? PDFToolbarOptions.Visibility { next.visibility = mode }
-        if let edge = sender.representedObject as? PDFToolbarOptions.Edge { next.edge = edge }
-        change(next)
+        guard let command = sender.boundCommand else { return }
+        options.apply(command)
+        change(options)
     }
 }
