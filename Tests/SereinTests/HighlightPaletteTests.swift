@@ -74,7 +74,7 @@ final class HighlightPaletteTests: XCTestCase {
                                              isAnnotationModeEnabledProvider: { _ in true })
         let window = try XCTUnwrap(main.window)
         for slot in 1...6 {
-            XCTAssertTrue(keys.handlePlainShortcut(for: makeKeyEvent(characters: "\(slot)"), in: window))
+            XCTAssertTrue(keys.handleShortcutEvent(for: makeKeyEvent(characters: "\(slot)"), in: window))
             XCTAssertEqual(try config.load().annotations.highlights.selectedIndex, slot - 1)
         }
         let restarted = makeIsolatedDocumentStore(appConfiguration: try config.load())

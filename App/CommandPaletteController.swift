@@ -67,20 +67,26 @@ private final class CommandPaletteTile: NSControl {
 
 @MainActor
 final class CommandPaletteController: NSWindowController, NSWindowDelegate {
-    private let onInvokeCommand: (ShortcutCommand, UUID?) -> Void
+    struct Target: Equatable {
+        let windowID: UUID
+        let sessionID: UUID?
+        let point: NSPoint
+    }
+
+    private let onInvokeCommand: (ShortcutCommand, Target?) -> Void
     private let onVisibilityChange: ((Bool) -> Void)?
     private var state = CommandPaletteState()
     private var isPointerSelection = false
     private var isInvokingCommand = false
     nonisolated(unsafe) private var keyEventMonitor: Any?
     private weak var parentWindow: NSWindow?
-    private var targetWindowID: UUID?
+    private(set) var target: Target?
     private let scrollView = NSScrollView()
     private let gridView = CommandPaletteGridView()
     private var tiles: [CommandPaletteTile] = []
     private var sectionLabels: [NSTextField] = []
 
-    init(onInvokeCommand: @escaping (ShortcutCommand, UUID?) -> Void, onVisibilityChange: ((Bool) -> Void)? = nil) {
+    init(onInvokeCommand: @escaping (ShortcutCommand, Target?) -> Void, onVisibilityChange: ((Bool) -> Void)? = nil) {
         self.onInvokeCommand = onInvokeCommand
         self.onVisibilityChange = onVisibilityChange
         let panel = CompactPalettePanel(size: NSSize(width: 720, height: 400), title: L10n.text("Commands", "命令"))
@@ -103,15 +109,20 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func show(commands: [ShortcutCommand], bindings: [ShortcutCommand: KeyboardShortcut],
-              titles: [ShortcutCommand: String] = [:], targetWindowID: UUID?, relativeTo parentWindow: NSWindow?) {
+    func prepare(commands: [ShortcutCommand], bindings: [ShortcutCommand: KeyboardShortcut],
+                 titles: [ShortcutCommand: String] = [:], target: Target?, relativeTo parentWindow: NSWindow?) {
         self.parentWindow = parentWindow
-        self.targetWindowID = targetWindowID
+        self.target = target
         isPointerSelection = false
         state.replaceCommands(commands, bindings: bindings, titles: titles)
         rebuildGrid()
         (window as? CompactPalettePanel)?.position(relativeTo: parentWindow, topOffset: 76)
         refreshChromeColors()
+    }
+
+    func show(commands: [ShortcutCommand], bindings: [ShortcutCommand: KeyboardShortcut],
+              titles: [ShortcutCommand: String] = [:], target: Target? = nil, relativeTo parentWindow: NSWindow?) {
+        prepare(commands: commands, bindings: bindings, titles: titles, target: target, relativeTo: parentWindow)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(gridView)
@@ -126,6 +137,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
 
     func dismiss(restoreParent: Bool = true) {
         let wasVisible = window?.isVisible == true
+        target = nil
         stopKeyEventMonitor()
         window?.orderOut(nil)
         if wasVisible { onVisibilityChange?(false) }
@@ -247,8 +259,9 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     private func invoke(_ command: ShortcutCommand) {
         guard isInvokingCommand == false else { return }
         isInvokingCommand = true
+        let target = target
         dismiss()
-        onInvokeCommand(command, targetWindowID)
+        onInvokeCommand(command, target)
         isInvokingCommand = false
     }
     func windowDidResignKey(_ notification: Notification) {

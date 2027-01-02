@@ -83,11 +83,15 @@ final class ReaderShortcutsController {
             return true
         }
 
+        if handleHighlightModeColorShortcut(for: event, in: window) {
+            return true
+        }
+
         if handleWindowRoutedShortcut(for: event, in: window) {
             return true
         }
 
-        return handlePlainShortcut(for: event, in: window)
+        return handlePlainShortcut(for: event)
     }
 
     private func handleBookPageTurnShortcut(for event: NSEvent, in window: NSWindow) -> Bool {
@@ -171,13 +175,7 @@ final class ReaderShortcutsController {
         return true
     }
 
-    func handlePlainShortcut(for event: NSEvent, in window: NSWindow) -> Bool {
-        guard Self.shouldHandlePlainShortcut(for: window.firstResponder) else { return false }
-
-        if handleHighlightModeColorShortcut(for: event, in: window) {
-            return true
-        }
-
+    private func handlePlainShortcut(for event: NSEvent) -> Bool {
         let shortcuts = shortcutsProvider()
         let handlers = handlerProvider()
 

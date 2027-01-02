@@ -14,7 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     var readerShortcutsController: ReaderShortcutsController?
     var themePaletteController: ThemePaletteController?
     var commandPaletteController: CommandPaletteController?
-    var paletteTarget: (sessionID: UUID?, point: NSPoint)?
     var recentFilesPaletteController: RecentFilesPaletteController?
     var recentFilesPaletteWindowID: UUID?
     var libraryPaletteController: PDFLibraryPaletteController?
@@ -612,7 +611,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             self?.bringWindowToFront(windowID)
         }
         (controller.window as? ReaderShortcutWindow)?.onShortcutSequence = { [weak self] command in
-            self?.invokePaletteCommand(command, in: windowID)
+            guard let self else { return }
+            self.withCommandWindowContext(windowID) {
+                self.shortcutHandlerMap()[command]?()
+            }
         }
         controller.installPlainShortcutHandler { [weak self] event, window in
             guard let self,

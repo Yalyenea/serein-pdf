@@ -8,7 +8,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         _ = NSApplication.shared
         var invoked: [ShortcutCommand] = []
         let controller = CommandPaletteController { command, _ in invoked.append(command) }
-        controller.show(commands: [.highlightSelection, .underlineSelection], bindings: [:], targetWindowID: nil, relativeTo: nil)
+        controller.show(commands: [.highlightSelection, .underlineSelection], bindings: [:], relativeTo: nil)
         defer { controller.dismiss() }
         let tiles = controller.testingTiles
         let event = try XCTUnwrap(NSEvent.mouseEvent(
@@ -44,7 +44,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         _ = controller.testingHandlePanelKeyEvent(makeReturnKeyEvent(in: try XCTUnwrap(controller.window)))
         XCTAssertEqual(invoked, [.underlineSelection])
 
-        controller.show(commands: [.highlightSelection, .underlineSelection], bindings: [:], targetWindowID: nil, relativeTo: nil)
+        controller.show(commands: [.highlightSelection, .underlineSelection], bindings: [:], relativeTo: nil)
         let reopened = controller.testingTiles
         XCTAssertEqual(reopened.filter { ($0.layer?.backgroundColor?.alpha ?? 0) > 0 }.count, 1)
         reopened[1].mouseEntered(with: event)
@@ -52,19 +52,19 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(reopened.allSatisfy { ($0.layer?.backgroundColor?.alpha ?? 0) == 0 })
     }
 
-    func testBuiltInChordSuffixInvokesCommandFromVisiblePalette() {
+    func testBuiltInChordSuffixInvokesCommandAtTheOriginalTarget() {
         _ = NSApplication.shared
         var invokedCommands: [ShortcutCommand] = []
-        var invokedWindowIDs: [UUID?] = []
-        let targetWindowID = UUID()
-        let controller = CommandPaletteController { command, windowID in
+        var invokedTargets: [CommandPaletteController.Target?] = []
+        let target = CommandPaletteController.Target(windowID: UUID(), sessionID: UUID(), point: NSPoint(x: 12, y: 34))
+        let controller = CommandPaletteController { command, target in
             invokedCommands.append(command)
-            invokedWindowIDs.append(windowID)
+            invokedTargets.append(target)
         }
-        controller.show(
+        controller.prepare(
             commands: [.switchCurrentTheme, .openLibraryPDF],
             bindings: [:],
-            targetWindowID: targetWindowID,
+            target: target,
             relativeTo: nil
         )
         defer { controller.dismiss() }
@@ -79,7 +79,36 @@ final class CommandPaletteControllerTests: XCTestCase {
             )
         )
         XCTAssertEqual(invokedCommands, [.openLibraryPDF])
-        XCTAssertEqual(invokedWindowIDs, [targetWindowID])
+        XCTAssertEqual(invokedTargets, [target])
+        XCTAssertNil(controller.target)
+    }
+
+    func testCancelledPaletteDoesNotBlockFirstReaderChordAfterTabSwitch() throws {
+        _ = NSApplication.shared
+        let delegate = AppDelegate()
+        let store = makeIsolatedDocumentStore()
+        delegate.documentStore = store
+        let id = store.defaultWindowID
+        let first = store.newBlankTab(in: id)
+        let reader = delegate.makeWindowController(windowID: id)
+        defer { reader.close() }
+        let window = try XCTUnwrap(reader.window as? ReaderShortcutWindow)
+        let palette = CommandPaletteController { _, _ in XCTFail("Escape should cancel the command") }
+        delegate.commandPaletteController = palette
+        palette.prepare(commands: [.switchCurrentTheme], bindings: [:],
+                        target: .init(windowID: id, sessionID: first.id, point: .zero), relativeTo: nil)
+        defer { palette.dismiss() }
+        XCTAssertTrue(palette.testingHandlePanelKeyEvent(makeKeyEvent(characters: "\u{1b}", keyCode: 53, window: palette.window)))
+        XCTAssertNil(palette.target)
+
+        let second = store.newBlankTab(in: id)
+        var invokedSession: UUID?
+        delegate.cachedShortcutHandlerMap = [.switchCurrentTheme: {
+            invokedSession = store.activeSessionID(in: id)
+        }]
+        XCTAssertTrue(window.performKeyEquivalent(with: makeKeyEvent(characters: "k", modifierFlags: .command, window: window)))
+        XCTAssertTrue(window.performKeyEquivalent(with: makeKeyEvent(characters: "t", window: window)))
+        XCTAssertEqual(invokedSession, second.id)
     }
 
     func testCommandTSwitchesThemeInsteadOfCreatingABlankTab() {
@@ -89,7 +118,6 @@ final class CommandPaletteControllerTests: XCTestCase {
         controller.show(
             commands: [.switchCurrentTheme, .newBlankTab, .openLibraryPDF],
             bindings: AppConfiguration.default.shortcuts.bindings,
-            targetWindowID: nil,
             relativeTo: nil
         )
         defer { controller.dismiss() }
@@ -114,7 +142,6 @@ final class CommandPaletteControllerTests: XCTestCase {
         controller.show(
             commands: [.newBlankTab],
             bindings: AppConfiguration.default.shortcuts.bindings,
-            targetWindowID: nil,
             relativeTo: nil
         )
         defer { controller.dismiss() }
@@ -139,7 +166,6 @@ final class CommandPaletteControllerTests: XCTestCase {
         controller.show(
             commands: [.switchCurrentTheme, .newBlankTab],
             bindings: AppConfiguration.default.shortcuts.bindings,
-            targetWindowID: nil,
             relativeTo: nil
         )
         defer { controller.dismiss() }
@@ -163,7 +189,6 @@ final class CommandPaletteControllerTests: XCTestCase {
         controller.show(
             commands: [.highlightSelection, .openLibraryPDF, .toggleReaderSplit],
             bindings: AppConfiguration.default.shortcuts.bindings,
-            targetWindowID: nil,
             relativeTo: nil
         )
         defer { controller.dismiss() }
@@ -186,7 +211,6 @@ final class CommandPaletteControllerTests: XCTestCase {
         controller.show(
             commands: [.openLibraryPDF],
             bindings: [:],
-            targetWindowID: nil,
             relativeTo: nil
         )
         defer { controller.dismiss() }
@@ -216,7 +240,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         controller.show(
             commands: [.openLibraryPDF],
             bindings: [:],
-            targetWindowID: nil,
+            target: .init(windowID: UUID(), sessionID: UUID(), point: .zero),
             relativeTo: parentWindow
         )
         XCTAssertTrue(controller.window?.delegate === controller)
@@ -226,6 +250,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         )
 
         XCTAssertFalse(controller.window?.isVisible ?? true)
+        XCTAssertNil(controller.target)
         XCTAssertFalse(parentWindow.isVisible)
     }
 
@@ -233,7 +258,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         _ = NSApplication.shared
         var invoked: [ShortcutCommand] = []
         let controller = CommandPaletteController { command, _ in invoked.append(command) }
-        controller.show(commands: [.openLibraryPDF], bindings: [:], targetWindowID: nil, relativeTo: nil)
+        controller.show(commands: [.openLibraryPDF], bindings: [:], relativeTo: nil)
         defer { controller.dismiss() }
         let window = try XCTUnwrap(controller.window)
         let content = try XCTUnwrap(window.contentView)
@@ -260,7 +285,7 @@ final class CommandPaletteControllerTests: XCTestCase {
     func testGridUsesTwoColumnsAndFitsShortContentWithoutSearch() throws {
         _ = NSApplication.shared
         let controller = CommandPaletteController { _, _ in }
-        controller.show(commands: [.highlightSelection, .underlineSelection], bindings: [:], targetWindowID: nil, relativeTo: nil)
+        controller.show(commands: [.highlightSelection, .underlineSelection], bindings: [:], relativeTo: nil)
         defer { controller.dismiss() }
         let frames = controller.testingTileFrames
         XCTAssertEqual(frames.count, 2)
@@ -277,7 +302,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         _ = NSApplication.shared
         let controller = CommandPaletteController { _, _ in }
         controller.show(commands: ShortcutCommand.allCases, bindings: AppConfiguration.default.shortcuts.bindings,
-                        targetWindowID: nil, relativeTo: nil)
+                        relativeTo: nil)
         defer { controller.dismiss() }
         let content = try XCTUnwrap(controller.window?.contentView)
         content.layoutSubtreeIfNeeded()

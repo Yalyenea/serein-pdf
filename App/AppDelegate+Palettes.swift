@@ -1,11 +1,9 @@
 import AppKit
 
 extension AppDelegate {
-    func invokePaletteCommand(_ command: ShortcutCommand, in windowID: UUID?) {
-        withCommandWindowContext(windowID) {
-            let target = paletteTarget
-            paletteTarget = nil
-            if let target, let windowID, documentStore.activeSessionID(in: windowID) != target.sessionID { return }
+    func invokePaletteCommand(_ command: ShortcutCommand, target: CommandPaletteController.Target?) {
+        withCommandWindowContext(target?.windowID) {
+            if let target, documentStore.activeSessionID(in: target.windowID) != target.sessionID { return }
             if command.contextTarget != nil {
                 performContextCommand(command, at: target?.point)
             } else if ShortcutCommand.highlightColors.contains(command) || command == .addComment || command == .removeHighlight {
@@ -28,8 +26,8 @@ extension AppDelegate {
 
         if commandPaletteController == nil {
             commandPaletteController = CommandPaletteController(
-                onInvokeCommand: { [weak self] command, windowID in
-                    self?.invokePaletteCommand(command, in: windowID)
+                onInvokeCommand: { [weak self] command, target in
+                    self?.invokePaletteCommand(command, target: target)
                 },
                 onVisibilityChange: { [weak self] _ in
                     self?.refreshMenuShortcuts()
@@ -37,9 +35,10 @@ extension AppDelegate {
             )
         }
         let targetWindowID = commandPaletteTargetWindowID()
-        paletteTarget = targetWindowID.flatMap { windowID in
+        let target = targetWindowID.flatMap { windowID -> CommandPaletteController.Target? in
             guard let window = mainWindowControllers[windowID]?.window else { return nil }
-            return (documentStore.activeSessionID(in: windowID), window.mouseLocationOutsideOfEventStream)
+            return .init(windowID: windowID, sessionID: documentStore.activeSessionID(in: windowID),
+                         point: window.mouseLocationOutsideOfEventStream)
         }
         let availableCommands = availableCommandPaletteCommands(targetWindowID: targetWindowID)
         recentFilesPaletteController?.close()
@@ -50,7 +49,7 @@ extension AppDelegate {
             commands: availableCommands.map(\.command),
             bindings: appConfiguration.shortcuts.bindings,
             titles: Dictionary(uniqueKeysWithValues: availableCommands.map { ($0.command, $0.title) }),
-            targetWindowID: targetWindowID,
+            target: target,
             relativeTo: NSApp.keyWindow ?? mainWindowController?.window
         )
     }

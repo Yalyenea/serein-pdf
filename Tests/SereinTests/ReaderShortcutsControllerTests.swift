@@ -85,6 +85,23 @@ final class ReaderShortcutsControllerTests: XCTestCase {
         XCTAssertFalse(didTrigger)
     }
 
+    func testHighlightNumberPrecedesContextShortcutOnlyWhileActive() {
+        var commands: [ShortcutCommand] = []
+        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let key = makeKeyEvent(characters: "1")
+        for highlighting in [true, false] {
+            let controller = ReaderShortcutsController(
+                shortcutsProvider: { [.copyImage: KeyboardShortcut(key: "1", modifiers: [])] },
+                handlerProvider: {
+                    [.copyImage: { commands.append(.copyImage) }, .highlightColorPink: { commands.append(.highlightColorPink) }]
+                },
+                isAnnotationModeEnabledProvider: { _ in highlighting }
+            )
+            XCTAssertTrue(controller.handleShortcutEvent(for: key, in: window))
+        }
+        XCTAssertEqual(commands, [.highlightColorPink, .copyImage])
+    }
+
     func testHighlightModeNumberKeysRespectEditableTextInput() {
         var didTrigger = false
         let controller = ReaderShortcutsController(
@@ -121,7 +138,7 @@ final class ReaderShortcutsControllerTests: XCTestCase {
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let event = makeKeyEvent(characters: "i", modifierFlags: [])
 
-        XCTAssertTrue(controller.handlePlainShortcut(for: event, in: window))
+        XCTAssertTrue(controller.handleShortcutEvent(for: event, in: window))
         XCTAssertEqual(triggeredCommands, [.toggleNightMode])
     }
 
@@ -180,7 +197,7 @@ final class ReaderShortcutsControllerTests: XCTestCase {
         window.makeFirstResponder(textView)
         let event = makeKeyEvent(characters: "a", modifierFlags: [])
 
-        XCTAssertFalse(controller.handlePlainShortcut(for: event, in: window))
+        XCTAssertFalse(controller.handleShortcutEvent(for: event, in: window))
         XCTAssertFalse(didTrigger)
     }
 
@@ -194,7 +211,7 @@ final class ReaderShortcutsControllerTests: XCTestCase {
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let event = makeKeyEvent(characters: "f", modifierFlags: [])
 
-        XCTAssertFalse(controller.handlePlainShortcut(for: event, in: window))
+        XCTAssertFalse(controller.handleShortcutEvent(for: event, in: window))
     }
 
     func testPlainCRespectsClearedDisplayModeContinuityBinding() {
@@ -208,7 +225,7 @@ final class ReaderShortcutsControllerTests: XCTestCase {
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let event = makeKeyEvent(characters: "c", modifierFlags: [])
 
-        XCTAssertFalse(controller.handlePlainShortcut(for: event, in: window))
+        XCTAssertFalse(controller.handleShortcutEvent(for: event, in: window))
         XCTAssertFalse(didTrigger)
     }
 

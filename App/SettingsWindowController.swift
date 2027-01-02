@@ -1188,11 +1188,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
             return
         }
 
-        if let shortcut,
-           let conflict = configuration.shortcuts.bindings.first(where: { $0.key != command && $0.value == shortcut }) {
+        if let shortcut, let conflict = configuration.shortcuts.conflict(for: shortcut, assigning: command) {
             setShortcutError(L10n.text(
-                "“\(shortcut.displayString)” is already used by “\(conflict.key.menuTitle)”.",
-                "“\(shortcut.displayString)” 已用于“\(conflict.key.menuTitle)”。"
+                "“\(shortcut.displayString)” is already used by “\(conflict.menuTitle)”.",
+                "“\(shortcut.displayString)” 已用于“\(conflict.menuTitle)”。"
             ))
             NSSound.beep()
             shortcutRows[command]?.update(binding: configuration.shortcuts.bindings[command])

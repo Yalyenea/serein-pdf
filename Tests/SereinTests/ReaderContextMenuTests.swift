@@ -247,13 +247,13 @@ final class ReaderContextMenuTests: XCTestCase {
         let shortcuts = ReaderShortcutsController(shortcutsProvider: { [:] }, handlerProvider: { [:] })
         let window = try XCTUnwrap(fixture.window.window)
         let key = makeKeyEvent(characters: "6")
-        XCTAssertFalse(shortcuts.handlePlainShortcut(for: key, in: window))
+        XCTAssertFalse(shortcuts.handleShortcutEvent(for: key, in: window))
         try fixture.clickMark(at: annotation.bounds)
-        XCTAssertTrue(shortcuts.handlePlainShortcut(for: key, in: window))
+        XCTAssertTrue(shortcuts.handleShortcutEvent(for: key, in: window))
         XCTAssertNil(interaction.colorTools)
         XCTAssertEqual(store.annotationGroups(for: fixture.sessionID).first?.color, .orange)
         XCTAssertEqual(reader.currentHighlightColor, .orange)
-        XCTAssertFalse(shortcuts.handlePlainShortcut(for: key, in: window))
+        XCTAssertFalse(shortcuts.handleShortcutEvent(for: key, in: window))
     }
 
     func testClickKeepsItsPageTargetWhenZoomChangesBeforeMouseUp() throws {
@@ -334,7 +334,7 @@ final class ReaderContextMenuTests: XCTestCase {
     }
 
     func testPaletteKeepsSourcePointAndContinuousColorDoesNotModifyHoveredMark() throws {
-        let fixture = try Fixture()
+        let fixture = try Fixture(showWindow: false)
         defer { fixture.window.close() }
         let delegate = AppDelegate()
         delegate.documentStore = fixture.store
@@ -345,16 +345,14 @@ final class ReaderContextMenuTests: XCTestCase {
         let point = try fixture.mouse(.mouseMoved, at: selection.bounds(for: fixture.page)).locationInWindow
         let original = try XCTUnwrap(fixture.store.annotationGroups(for: fixture.sessionID).first)
         fixture.reader.triggerAnnotationShortcut(.highlight)
-        delegate.paletteTarget = (fixture.sessionID, point)
-        delegate.invokePaletteCommand(.highlightColorGreen, in: id)
+        let target = CommandPaletteController.Target(windowID: id, sessionID: fixture.sessionID, point: point)
+        delegate.invokePaletteCommand(.highlightColorGreen, target: target)
         XCTAssertEqual(fixture.reader.currentHighlightColor, .green)
         XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).first?.color, original.color)
         fixture.reader.exitHighlightMode()
-        delegate.paletteTarget = (UUID(), point)
-        delegate.invokePaletteCommand(.removeHighlight, in: id)
+        delegate.invokePaletteCommand(.removeHighlight, target: .init(windowID: id, sessionID: UUID(), point: point))
         XCTAssertEqual(fixture.store.annotationGroups(for: fixture.sessionID).count, 1)
-        delegate.paletteTarget = (fixture.sessionID, point)
-        delegate.invokePaletteCommand(.removeHighlight, in: id)
+        delegate.invokePaletteCommand(.removeHighlight, target: target)
         XCTAssertTrue(fixture.store.annotationGroups(for: fixture.sessionID).isEmpty)
     }
 
@@ -446,7 +444,7 @@ final class ReaderContextMenuTests: XCTestCase {
         let document: PDFDocument
         let page: PDFPage
 
-        init(permissions: Int? = nil, existingNote: Bool = false) throws {
+        init(permissions: Int? = nil, existingNote: Bool = false, showWindow: Bool = true) throws {
             store = makeIsolatedDocumentStore()
             let url = try TestPDFFixtures.makeSearchablePDF(named: "reader-context-menu", pages: ["alpha beta gamma"])
             if let permissions {
@@ -463,7 +461,7 @@ final class ReaderContextMenuTests: XCTestCase {
             }
             sessionID = try store.open(documentAt: url).id
             window = MainWindowController(documentStore: store)
-            window.showWindow(nil)
+            if showWindow { window.showWindow(nil) }
             window.window?.contentView?.layoutSubtreeIfNeeded()
             reader = try XCTUnwrap((window.window?.contentViewController as? SplitViewController)?.readerViewController)
             document = try XCTUnwrap(reader.pdfView.document)

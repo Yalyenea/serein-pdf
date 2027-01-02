@@ -309,6 +309,11 @@ struct AppConfiguration: Equatable, Sendable {
     struct Shortcuts: Equatable, Sendable {
         var bindings: [ShortcutCommand: KeyboardShortcut]
 
+        func conflict(for shortcut: KeyboardShortcut, assigning command: ShortcutCommand) -> ShortcutCommand? {
+            bindings.first { $0.key != command && $0.value == shortcut }?.key
+                ?? ShortcutCommand.allCases.first { $0.settingsShortcutSequence?.strokes == [shortcut] }
+        }
+
         static let `default` = Shortcuts(bindings: [
             .openPDF: KeyboardShortcut(key: "o", modifiers: [.command]),
             .findInDocument: KeyboardShortcut(key: "f", modifiers: [.command]),
@@ -813,7 +818,7 @@ codex_enabled = \(configuration.integrations.codexEnabled ? "true" : "false")
         _ command: ShortcutCommand,
         configuration: AppConfiguration
     ) -> String {
-        configuration.shortcuts.bindings[command]?.serializedValue ?? "none"
+        escapedTOMLString(configuration.shortcuts.bindings[command]?.serializedValue ?? "none")
     }
 
     /// Keys that must appear in an existing config.toml; missing any triggers a re-render self-heal.
@@ -1116,8 +1121,11 @@ struct AppConfigurationParser {
     }
 
     private func parseString(_ rawValue: String) -> String {
-        let withoutInlineComment = stripInlineComment(from: rawValue)
-        return withoutInlineComment.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        let value = stripInlineComment(from: rawValue)
+        guard value.first == "\"", value.last == "\"" else { return value }
+        return value.dropFirst().dropLast()
+            .replacingOccurrences(of: "\\\"", with: "\"")
+            .replacingOccurrences(of: "\\\\", with: "\\")
     }
 
     /// Strips a trailing `# …` comment when it appears outside a double-quoted string.

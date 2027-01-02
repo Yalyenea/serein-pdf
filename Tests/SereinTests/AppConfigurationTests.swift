@@ -101,6 +101,29 @@ final class AppConfigurationTests: XCTestCase {
         }
     }
 
+    func testShortcutKeysRoundTripTOMLQuotesAndBackslashes() throws {
+        let parser = AppConfigurationParser()
+        var config = AppConfiguration.default
+        config.shortcuts.bindings[.copyArea] = KeyboardShortcut(key: "\"", modifiers: [.shift])
+        let rendered = AppConfigurationFile.render(config)
+        XCTAssertTrue(rendered.contains(#"copy_area = "shift+\"""#))
+        XCTAssertEqual(try parser.parse(rendered), config)
+        let existing = try parser.parse(#"""
+        [shortcuts]
+        copy_area = "shift+""
+        toggle_reader_split = "command+control+\"
+        """#)
+        XCTAssertEqual(existing, config)
+    }
+
+    func testShortcutConflictsIncludeBuiltInCopyButNotChordSuffixes() {
+        let shortcuts = AppConfiguration.default.shortcuts
+        let copy = KeyboardShortcut(key: "c", modifiers: [.command])
+        XCTAssertNotNil(shortcuts.conflict(for: copy, assigning: .closePane))
+        XCTAssertNil(shortcuts.conflict(for: .init(key: "t", modifiers: [.command]), assigning: .newBlankTab))
+        XCTAssertEqual(shortcuts.conflict(for: .init(key: "t", modifiers: [.command]), assigning: .closePane), .newBlankTab)
+    }
+
     func testBootstrapCreatesDefaultTomlConfig() throws {
         try withTemporaryConfigRoot(self) { rootURL in
             let fileURL = rootURL.appendingPathComponent("config.toml")
