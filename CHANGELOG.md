@@ -4,17 +4,25 @@ All notable changes to Serein are captured here. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-02
+
 ### What’s new
 
+- **Native EPUB reading** Open DRM-free, reflowable EPUB books with `⌘O`. Adjust the text size, follow chapter links, translate selections, and resume where you left off. The reader uses native text layout and loads book content on demand.
+- **Side by side** Compare a PDF with an EPUB or read two parts of one book at different text sizes. Press `⇧⌘F` to search across open documents. A match in another pane takes you there without replacing the document you're reading.
 - **Tools & Menus** Open Settings → Tools & Menus to reorder or hide actions on four toolbars and 14 context menus. Add your favorite editing tools to the reading toolbar. Restore one list at a time without changing shortcuts.
 - **Faster access** Choose text, images, signatures, shapes, and drawing tools directly from the Tools menu. Right-click selected text to highlight, underline, or strike it through in one step.
 - **Shortcuts** Assign shortcuts to 43 more actions, including copying an area, rotating selected pages, and docking the toolbar. Hidden actions keep their shortcuts.
+- **Reading position and shortcuts** Keep separate navigation histories for duplicate tabs after merging windows. Fixed a missed shortcut after dismissing the command palette and a configuration error with quotation marks in shortcuts.
 
 ### 更新亮点
 
+- **原生 EPUB 阅读** 按 `⌘O` 打开无 DRM 的可重排 EPUB。可以调整字号、按目录和书内链接跳转、翻译选中文字，下次打开时接着读。正文使用原生排版，按需加载。
+- **分屏与搜索** 可以把 PDF 和 EPUB 并排读，也可以对照同一本书的两处内容，分别调整字号。按 `⇧⌘F` 搜索窗口内所有文档，命中另一窗格时直接跳到那里，保留当前文档。
 - **工具与菜单** 在「设置 → 工具与菜单」分别调整 4 种工具栏和 14 种右键菜单的显示项与顺序。阅读工具栏也能放入常用编辑工具。恢复默认只还原当前列表，保留快捷键。
 - **常用操作** 从菜单栏「工具」直接添加文字、插图、签名或绘制形状。右键点击选中文字，即可高亮、加下划线或删除线。
 - **快捷键** 新增 43 项可配置操作，包括框选复制、旋转所选页面和调整工具栏停靠位置。隐藏操作后仍可使用快捷键。
+- **阅读位置与快捷键修复** 合并窗口后，同一文件的不同标签能分别前进和后退。修复了取消命令面板后首次组合键失效，以及双引号快捷键导致配置无法读取的问题。
 
 ## [0.12.1] - 2026-12-31
 
