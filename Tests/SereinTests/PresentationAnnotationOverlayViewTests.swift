@@ -112,12 +112,16 @@ final class PresentationAnnotationOverlayViewTests: XCTestCase {
     func testPageCoordinateRoundTripSurvivesCropRotationAndZoom() throws {
         let fixture = Fixture()
         defer { fixture.window.close() }
-        let page = try XCTUnwrap(fixture.pdfView.document?.page(at: 0))
+        let document = try XCTUnwrap(fixture.pdfView.document)
+        let page = try XCTUnwrap(document.page(at: 0))
         page.setBounds(NSRect(x: 40, y: 60, width: 300, height: 360), for: .cropBox)
         fixture.pdfView.displayBox = .cropBox
         fixture.overlay.setPresentationEnabled(true)
         for rotation in [0, 90, 180, 270] {
+            // An attached PDFView can queue a rotation layout that outlives the window.
+            fixture.pdfView.document = nil
             page.rotation = rotation
+            fixture.pdfView.document = document
             for scale in [CGFloat(0.8), 1.2] {
                 fixture.pdfView.scaleFactor = scale
                 fixture.settle()
