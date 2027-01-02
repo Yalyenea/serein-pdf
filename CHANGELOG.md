@@ -13,7 +13,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - **Tools & Menus** Open Settings → Tools & Menus to reorder or hide actions on four toolbars and 14 context menus. Add your favorite editing tools to the reading toolbar. Restore one list at a time without changing shortcuts.
 - **Faster access** Choose text, images, signatures, shapes, and drawing tools directly from the Tools menu. Right-click selected text to highlight, underline, or strike it through in one step.
 - **Shortcuts** Assign shortcuts to 43 more actions, including copying an area, rotating selected pages, and docking the toolbar. Hidden actions keep their shortcuts.
-- **Reading position and shortcuts** Keep separate navigation histories for duplicate tabs after merging windows. Fixed a missed shortcut after dismissing the command palette and a configuration error with quotation marks in shortcuts.
+- **Reading position and shortcuts** Changing settings just after scrolling keeps your place. Duplicate tabs keep separate histories after you merge windows. Fixed a missed shortcut after dismissing the command palette and a configuration error with quotation marks in shortcuts.
 
 ### 更新亮点
 
@@ -22,7 +22,7 @@ All notable changes to Serein are captured here. Versions follow semver.
 - **工具与菜单** 在「设置 → 工具与菜单」分别调整 4 种工具栏和 14 种右键菜单的显示项与顺序。阅读工具栏也能放入常用编辑工具。恢复默认只还原当前列表，保留快捷键。
 - **常用操作** 从菜单栏「工具」直接添加文字、插图、签名或绘制形状。右键点击选中文字，即可高亮、加下划线或删除线。
 - **快捷键** 新增 43 项可配置操作，包括框选复制、旋转所选页面和调整工具栏停靠位置。隐藏操作后仍可使用快捷键。
-- **阅读位置与快捷键修复** 合并窗口后，同一文件的不同标签能分别前进和后退。修复了取消命令面板后首次组合键失效，以及双引号快捷键导致配置无法读取的问题。
+- **阅读位置与快捷键修复** 滚动后立即修改设置也能保留阅读位置。合并窗口后，同一文件的不同标签能分别前进和后退。修复了取消命令面板后首次组合键失效，以及双引号快捷键导致配置无法读取的问题。
 
 ## [0.12.1] - 2026-12-31
 

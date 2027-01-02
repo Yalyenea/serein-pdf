@@ -26,6 +26,30 @@ final class NavigationHistoryTests: XCTestCase {
         XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, latest)
     }
 
+    func testChangingMenuLayoutKeepsThePendingPDFScrollPosition() throws {
+        let store = makeIsolatedDocumentStore()
+        let session = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(
+            named: "scroll-before-settings", pageCount: 3
+        ))
+        let reader = makeReader(store: store, sessionID: session.id,
+                                frame: NSRect(x: 0, y: 0, width: 480, height: 620))
+        reader.reflowForContainerSizeChange()
+        reader.flushPendingReadingPosition()
+        let clip = try XCTUnwrap(reader.pdfView.documentView?.enclosingScrollView?.contentView)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: 120))
+        let position = try XCTUnwrap(reader.currentPosition)
+        XCTAssertTrue(reader.testingHasPendingReadingPositionWriteback)
+        XCTAssertNotEqual(store.session(for: session.id)?.lastReadPosition, position)
+
+        var settings = store.appConfiguration
+        settings.commandLayout[.colorMenu] = [.highlightColorPurple, .highlightColorGreen]
+        store.updateAppConfiguration(settings)
+        XCTAssertEqual(reader.currentPosition, position)
+        reader.flushPendingReadingPosition()
+        XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, position)
+        XCTAssertFalse(reader.canGoBack)
+    }
+
     func testWorkspaceFlushCommitsPendingReadingPositions() throws {
         let store = makeIsolatedDocumentStore()
         let session = try store.open(

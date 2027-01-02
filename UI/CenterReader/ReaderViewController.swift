@@ -929,6 +929,11 @@ final class ReaderViewController: NSViewController {
             }
             return
         }
+        // Settings can arrive between scrolling and its delayed writeback.
+        // Commit that viewport before comparing it with the stored position.
+        if notification.documentStoreChange.containsOnly(.appearance) {
+            flushPendingReadingPositionWriteback()
+        }
         // Annotation-only changes redraw in place; replaying a stale store
         // position here can undo a page turn whose writeback is still pending.
         if notification.documentStoreChange.containsOnly(.annotations) == false,
