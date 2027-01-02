@@ -616,6 +616,11 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 
 ### 测试约定
 
+2027-01-02，v0.13.0 发版检查复现两处异步时序问题。
+
+- `24523f8` 让更新助手独立运行。`AppUpdateServiceTests.testScheduleInstallAndRelaunchStagesDMGAndReplacesAppInDetachedSession` 曾在重启标记写入后立即断言临时目录已删除。模拟程序现在等到暂存完成才退出，测试等到助手清理目录后核对替换与重启。让重启命令晚 250 ms 返回可以复现旧问题。
+- `fc1e3af` 处理了页面布局完成后圆点被遮挡的问题。这次入口是 `CommentIconOverlayTests.testCommentChangesRefreshDotsWithoutResizingReader`。首次挂载与后续编辑都要等到自绘圆点数量正确、原生图标已隐藏。隔离副本中将评论刷新延后 180 ms，修复前复现失败，修复后整组通过。
+
 `1cb0f66` 在布局和窗口更新后对齐原生窗口按钮。切换标签或分屏焦点时，AppKit 在更新标题和文件 URL 的当下会将按钮向左、向上各移 2 pt。现在同步对齐，`SidebarChromeRegressionTests.testWindowControlsStayAlignedAcrossTabAndPaneFocusChanges` 检查两种标签布局下切换当下和再次布局后的三个按钮坐标。`WorkspaceLayoutStateTests.testInterruptedPaneTransitionsKeepLiveReadersAtFinalGeometry` 覆盖连续放大还原、交换、均分以及退出分屏与关闭窗格的阅读位置差异。
 
 搜索回退分别验证导航目标、持久化历史和实际视口。连续阅读到文档末尾时，滚动边界可能让上一页仍位于视口顶部；回退后的视口应与离开前的页码、页内坐标和缩放比较，不能假定视口顶部页等于搜索目标页。

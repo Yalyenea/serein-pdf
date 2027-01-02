@@ -107,11 +107,13 @@ final class AppUpdateServiceTests: XCTestCase {
         """.write(to: fakeOpen, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeOpen.path)
 
-        // Spawn a short-lived dummy process standing in for the exiting Serein PID.
+        // Keep the simulated app alive until staging finishes, even on slow DMG mounts.
+        let input = Pipe()
         let dummy = Process()
-        dummy.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        dummy.arguments = ["0.2"]
+        dummy.executableURL = URL(fileURLWithPath: "/bin/cat")
+        dummy.standardInput = input
         try dummy.run()
+        defer { if dummy.isRunning { dummy.terminate() } }
 
         let service = AppUpdateService(currentVersion: "0.12.0")
         let scriptURL = try service.scheduleInstallAndRelaunch(
@@ -121,12 +123,15 @@ final class AppUpdateServiceTests: XCTestCase {
             relaunchExecutable: fakeOpen.path
         )
 
-        // DMG was already mounted, staged, and cleaned up before the dummy process exited.
         XCTAssertFalse(FileManager.default.fileExists(atPath: dmgURL.path))
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Contents/version"), encoding: .utf8), "0.12.0")
 
+        try input.fileHandleForWriting.close()
         dummy.waitUntilExit()
+        // The relaunch marker is written before fake-open returns. Cleanup is the helper's final step.
+        let workDirectory = scriptURL.deletingLastPathComponent()
         let deadline = Date().addingTimeInterval(5)
-        while !FileManager.default.fileExists(atPath: markerFile.path), Date() < deadline {
+        while FileManager.default.fileExists(atPath: workDirectory.path), Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
 
@@ -135,7 +140,7 @@ final class AppUpdateServiceTests: XCTestCase {
         let markerLines = try String(contentsOf: markerFile, encoding: .utf8)
             .split(whereSeparator: \.isNewline).map(String.init)
         XCTAssertEqual(markerLines.first, destination.path)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: scriptURL.deletingLastPathComponent().path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workDirectory.path))
     }
 
     func testDownloadMovesValidatedFileAndUsesAuthenticatedAssetEndpoint() async throws {

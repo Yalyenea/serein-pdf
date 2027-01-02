@@ -54,20 +54,31 @@ final class CommentIconOverlayTests: XCTestCase {
             let page = try XCTUnwrap(fixture.reader.pdfView.document?.page(at: 0))
             let annotation = try XCTUnwrap(page.annotations.first)
             let group = try XCTUnwrap(fixture.store.annotationGroup(containing: annotation, for: fixture.sessionID))
-            XCTAssertEqual(try overlay(in: fixture.reader).icons.count, 0)
+            assertCommentDots(0, in: fixture.reader, type: type)
 
             for comment in ["New comment", "Edited comment", "", "Restored comment"] {
                 XCTAssertTrue(fixture.store.updateComment(comment, forHighlightGroup: group.groupID, in: fixture.sessionID))
-                settle(fixture.reader)
-                XCTAssertEqual(try overlay(in: fixture.reader).icons.count, comment.isEmpty ? 0 : 1, type.rawValue)
-                let nativeIcons = findAllDescendants(of: NSImageView.self, in: fixture.reader.pdfView)
-                    .filter { $0.image != nil }
-                XCTAssertTrue(nativeIcons.allSatisfy(\.isHidden))
+                assertCommentDots(comment.isEmpty ? 0 : 1, in: fixture.reader, type: type)
             }
             XCTAssertTrue(fixture.store.removeHighlightGroup(group, in: fixture.sessionID))
-            settle(fixture.reader)
-            XCTAssertEqual(try overlay(in: fixture.reader).icons.count, 0)
+            assertCommentDots(0, in: fixture.reader, type: type)
         }
+    }
+
+    private func assertCommentDots(_ count: Int, in reader: ReaderViewController, type: AnnotationMarkupType,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        // PDFKit can attach its icons and the reader can refresh the overlay on different run-loop turns.
+        let deadline = Date(timeIntervalSinceNow: 2)
+        var dots: Int?
+        var nativeIconsHidden: Bool
+        repeat {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+            dots = findAllDescendants(of: CommentIconOverlayView.self, in: reader.pdfView).first?.icons.count
+            nativeIconsHidden = findAllDescendants(of: NSImageView.self, in: reader.pdfView)
+                .allSatisfy { $0.image == nil || $0.isHidden }
+        } while (dots != count || !nativeIconsHidden) && Date() < deadline
+        XCTAssertEqual(dots, count, type.rawValue, file: file, line: line)
+        XCTAssertTrue(nativeIconsHidden, type.rawValue, file: file, line: line)
     }
 
     func testSinglePageDotsFollowPageAndZoomWithoutOtherPages() throws {
