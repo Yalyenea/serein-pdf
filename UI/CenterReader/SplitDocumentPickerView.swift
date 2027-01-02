@@ -105,10 +105,10 @@ final class SplitDocumentPickerView: WorkspacePanelView, NSSearchFieldDelegate, 
     override func refreshChromeColors() {
         super.refreshChromeColors()
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let prompt = L10n.text("Choose a PDF", "选择 PDF")
+            let prompt = L10n.text("Choose a document", "选择文档")
             cell.applyTheme(to: field, placeholder: prompt)
             field.setAccessibilityLabel(prompt)
-            empty.stringValue = L10n.text("No matching PDFs", "没有匹配的 PDF")
+            empty.stringValue = L10n.text("No matching documents", "没有匹配的文档")
             empty.textColor = NightModeStyle.secondaryTextColor
             reload()
         }

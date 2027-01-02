@@ -358,7 +358,7 @@ final class PDFMergeController: NSViewController, NSTableViewDataSource, NSTable
 
     @objc private func selectOpen(_ sender: NSButton) {
         let menu = NSMenu()
-        for session in store.sessions(in: windowID) where !session.isBlank {
+        for session in store.sessions(in: windowID) where session.isPDF {
             let item = NSMenuItem(title: session.title, action: #selector(addOpen(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = session.url

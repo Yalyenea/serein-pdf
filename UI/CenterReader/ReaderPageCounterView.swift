@@ -14,6 +14,7 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     private let total = NSTextField(labelWithString: "")
     private var pageIndex = 0
     private var pageCount = 0
+    private var isChapter = false
     private(set) var isEditing = false
     private(set) var displayText = ""
 
@@ -78,7 +79,8 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
         return NSSize(width: max(46, ceil(max(current, last)) + 16), height: 24)
     }
 
-    func update(pageIndex: Int, pageCount: Int, displayMode: ReaderDisplayMode, displayPrefix: String = "") {
+    func update(pageIndex: Int, pageCount: Int, displayMode: ReaderDisplayMode, isChapter: Bool = false) {
+        self.isChapter = isChapter
         guard pageCount > 0 else {
             cancelEditing(restoreFocus: false)
             self.pageCount = 0
@@ -91,7 +93,7 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
         let pages = range.lowerBound == range.upperBound
             ? "\(range.lowerBound)"
             : "\(range.lowerBound)–\(range.upperBound)"
-        let text = "\(displayPrefix)\(pages) / \(pageCount)"
+        let text = "\(isChapter ? "§ " : "")\(pages) / \(pageCount)"
         guard displayText != text else { return }
         displayText = text
         total.stringValue = "/ \(pageCount)"
@@ -110,6 +112,13 @@ final class ReaderPageCounterView: NSView, NSTextFieldDelegate {
     }
 
     func refreshLanguage() {
+        if isChapter {
+            button.toolTip = L10n.text("Go to section", "跳转到分节")
+            button.setAccessibilityLabel(L10n.text("Current section. Click to go to a section.", "当前分节。点击可跳转到指定分节。"))
+            field.setAccessibilityLabel(L10n.text("Section number", "分节号"))
+            field.toolTip = L10n.text("Enter a section from 1 to \(pageCount).", "输入 1 至 \(pageCount) 之间的分节号。")
+            return
+        }
         button.toolTip = L10n.text("Go to page", "跳转到页面")
         button.setAccessibilityLabel(L10n.text("Current page. Click to go to a page.", "当前页。点击可跳转到指定页面。"))
         field.setAccessibilityLabel(L10n.text("Page number", "页码"))

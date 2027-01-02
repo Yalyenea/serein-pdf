@@ -22,7 +22,7 @@ enum SelectionTranslationError: LocalizedError {
     }
 }
 
-/// The selection and document are captured before translation, independently of the active reader.
+/// Only an annotatable source needs to hold its original selection after translation starts.
 @MainActor
 final class SelectionTranslation {
     struct Request: Equatable, Sendable {
@@ -44,13 +44,18 @@ final class SelectionTranslation {
     private(set) var addedGroupID: String?
     var onChange: (() -> Void)?
 
-    private let documentStore: DocumentStore
-    private let sessionID: UUID
-    private let document: PDFDocument
-    private let selection: PDFSelection
-    var canAnnotate: Bool { document.canAddAnnotations }
+    private struct AnnotationSource {
+        let store: DocumentStore
+        let sessionID: UUID
+        let document: PDFDocument
+        let selection: PDFSelection
+    }
 
-    init(selection: PDFSelection, sessionID: UUID, documentStore: DocumentStore) throws {
+    private let annotationSource: AnnotationSource?
+    var hasAnnotationSource: Bool { annotationSource != nil }
+    var canAnnotate: Bool { annotationSource?.document.canAddAnnotations == true }
+
+    convenience init(selection: PDFSelection, sessionID: UUID, documentStore: DocumentStore) throws {
         guard let sourceID = documentStore.sharedDocumentSessionID(for: sessionID),
               documentStore.session(for: sourceID) != nil,
               let document = documentStore.loadedPDFDocument(for: sourceID),
@@ -61,10 +66,17 @@ final class SelectionTranslation {
               snapshot.pages.allSatisfy({ $0.document === document }) else {
             throw SelectionTranslationError.missingSelection
         }
-        self.documentStore = documentStore
-        self.sessionID = sourceID
-        self.document = document
-        self.selection = snapshot
+        self.init(text: text, annotationSource: AnnotationSource(
+            store: documentStore, sessionID: sourceID, document: document, selection: snapshot
+        ))
+    }
+
+    convenience init(text: String) {
+        self.init(text: text, annotationSource: nil)
+    }
+
+    private init(text: String, annotationSource: AnnotationSource?) {
+        self.annotationSource = annotationSource
         let source = Self.detectSourceLanguage(of: text)
         request = Request(text: text, sourceLanguage: source, targetLanguage: Self.targetLanguage(for: source))
     }
@@ -144,16 +156,17 @@ final class SelectionTranslation {
     func addAnnotation(appearance: NSAppearance? = nil) throws -> String {
         if let addedGroupID { return addedGroupID }
         guard case let .translated(text) = state else { throw SelectionTranslationError.missingTranslation }
-        guard let session = documentStore.session(for: sessionID),
-              documentStore.loadedPDFDocument(for: sessionID) === document,
-              selection.pages.allSatisfy({ $0.document === document }) else {
+        guard let source = annotationSource else { throw SelectionTranslationError.unableToAnnotate }
+        guard let session = source.store.session(for: source.sessionID),
+              source.store.loadedPDFDocument(for: source.sessionID) === source.document,
+              source.selection.pages.allSatisfy({ $0.document === source.document }) else {
             throw SelectionTranslationError.sourceDocumentChanged
         }
         guard canAnnotate else { throw PDFToolError.restricted(session.title) }
 
         let records = HighlightService.applyHighlight(
-            to: selection,
-            color: NightModeStyle.highlightColor(for: documentStore.appConfiguration.annotations.highlights.current,
+            to: source.selection,
+            color: NightModeStyle.highlightColor(for: source.store.appConfiguration.annotations.highlights.current,
                                                   appearance: appearance)
         )
         guard let groupID = records.first?.annotation.userName else {
@@ -161,7 +174,7 @@ final class SelectionTranslation {
         }
         // Include /Contents before recording the addition, so undo/redo owns the complete annotation.
         _ = HighlightService.updateComment(text, for: records)
-        documentStore.noteHighlightsAdded(records, for: sessionID)
+        source.store.noteHighlightsAdded(records, for: source.sessionID)
         addedGroupID = groupID
         onChange?()
         return groupID

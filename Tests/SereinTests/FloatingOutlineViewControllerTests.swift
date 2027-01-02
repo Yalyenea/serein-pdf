@@ -7,6 +7,47 @@ import Testing
 @MainActor
 struct FloatingOutlineViewControllerTests {
     @Test
+    func epubSidebarAndRailFollowAnchorsAndRouteSectionJumpsWithoutPDFLoading() throws {
+        let store = makeIsolatedDocumentStore()
+        let id = store.defaultWindowID
+        let book = DocumentSession(url: URL(fileURLWithPath: "sections.epub"))
+        store.sessions = [book]
+        store.windowWorkspaces[0] = WindowWorkspace(
+            id: id, sessionIDs: [book.id], isRightSidebarVisible: false, primarySessionID: book.id
+        )
+        let floating = FloatingOutlineViewController(documentStore: store, windowID: id)
+        floating.loadViewIfNeeded()
+        #expect(!floating.testingIsPresented)
+        let destination = EPUBDestination(chapter: 0, fragment: "part2")
+        store.sessions[0].outlineTree = [
+            OutlineNode(title: "Chapter", destination: .epub(.init(chapter: 0, fragment: nil)), children: [
+                OutlineNode(title: "Second part", destination: .epub(destination), children: []),
+            ]),
+        ]
+        store.sessions[0].isOutlineLoaded = true
+        book.epub?.anchors = ["part2": 70]
+        store.notifyChange(.content, windowIDs: [id])
+        #expect(floating.testingIsPresented)
+        floating.testingSetHovered(true)
+        floating.view.frame = NSRect(x: 0, y: 0, width: 292, height: 420)
+        floating.view.layoutSubtreeIfNeeded()
+        let outline = floating.testingOutlineViewController
+        let reloads = outline.outlineReloadCount
+        #expect(floating.testingActiveItemIndex == 0)
+        #expect(outline.testingActivePath == [0])
+        var request: OutlineNavigationRequest?
+        floating.onNavigationRequested = { request = $0 }
+        let row = try #require(floatingOutlineRows(in: outline.view).first { $0.path == [0, 0] })
+        row.performPrimaryAction()
+        #expect(request == OutlineNavigationRequest(sessionID: book.id, destination: .epub(destination)))
+        store.updateEPUBPosition(.init(chapter: 0, offset: 70), scaleFactor: 1, for: book.id)
+        #expect(floating.testingActiveItemIndex == 1)
+        #expect(outline.testingActivePath == [0, 0])
+        #expect(outline.outlineReloadCount == reloads)
+        #expect(!store.isPDFDocumentLoaded(for: book.id))
+    }
+
+    @Test
     func pinningKeepsSelectionFilterAndScrollAcrossBothEdges() throws {
         _ = NSApplication.shared
         let store = makeIsolatedDocumentStore()
@@ -125,6 +166,7 @@ struct FloatingOutlineViewControllerTests {
         expand.performClick(nil)
         store.setRightSidebarVisible(false)
         floating.testingSetHovered(true)
+        controller.window?.layoutIfNeeded()
         #expect(floatingOutlineRows(in: floating.view).count == 3)
     }
 
@@ -263,7 +305,7 @@ struct FloatingOutlineViewControllerTests {
         #expect(controller.toggleQuickNavigation())
         window.firstResponder?.keyDown(with: down)
         window.firstResponder?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        #expect(request?.position == ReadingPosition(pageIndex: 1, point: CGPoint(x: 20, y: 190)))
+        #expect(request?.destination == .pdf(ReadingPosition(pageIndex: 1, point: CGPoint(x: 20, y: 190))))
         #expect(controller.testingIsExpanded == false)
     }
 
@@ -831,7 +873,7 @@ struct FloatingOutlineViewControllerTests {
         rows[2].performPrimaryAction()
         #expect(request == OutlineNavigationRequest(
             sessionID: session.id,
-            position: ReadingPosition(pageIndex: 2, point: CGPoint(x: 30, y: 170))
+            destination: .pdf(ReadingPosition(pageIndex: 2, point: CGPoint(x: 30, y: 170)))
         ))
     }
 
@@ -972,16 +1014,16 @@ struct FloatingOutlineViewControllerTests {
         let outlineController = controller.testingOutlineViewController
         var request: OutlineNavigationRequest?
         controller.onNavigationRequested = { request = $0 }
-        outlineController.view.frame = NSRect(x: 0, y: 0, width: 292, height: 420)
-        outlineController.view.layoutSubtreeIfNeeded()
+        controller.view.frame = NSRect(x: 0, y: 0, width: 292, height: 420)
+        controller.view.layoutSubtreeIfNeeded()
         let rows = floatingOutlineRows(in: outlineController.view)
-        #expect(rows.count == 8)
+        try #require(rows.count == 8)
 
         rows[6].performPrimaryAction()
 
         #expect(request == OutlineNavigationRequest(
             sessionID: sessions[1].id,
-            position: ReadingPosition(pageIndex: 1, point: CGPoint(x: 20, y: 190))
+            destination: .pdf(ReadingPosition(pageIndex: 1, point: CGPoint(x: 20, y: 190)))
         ))
     }
 }

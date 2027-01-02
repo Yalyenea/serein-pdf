@@ -84,7 +84,8 @@ extension AppDelegate {
                 let title = switch command {
                 case _ where ShortcutCommand.highlightColors.contains(command):
                     L10n.text("Highlight color ", "高亮颜色 ") + item.title
-                case .closeCurrentTab, .sendContextToCodex, .mergePDFs, .editPDF:
+                case .closeCurrentTab, .sendContextToCodex, .mergePDFs, .editPDF,
+                     .zoomIn, .zoomOut, .goToFirstPage, .goToLastPage, .gotoPage:
                     item.title
                 default:
                     command.menuTitle

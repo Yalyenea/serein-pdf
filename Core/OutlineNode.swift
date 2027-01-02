@@ -1,46 +1,50 @@
 import Foundation
 
+struct EPUBDestination: Hashable, Sendable {
+    let chapter: Int
+    let fragment: String?
+}
+
+enum OutlineDestination: Hashable, Sendable {
+    case pdf(ReadingPosition)
+    case epub(EPUBDestination)
+}
+
 struct OutlineNavigationRequest: Equatable, Sendable {
     let sessionID: UUID
-    let position: ReadingPosition
+    let destination: OutlineDestination
 }
 
 struct OutlineNode: Hashable, Sendable {
     var title: String
-    var pageIndex: Int?
-    var destinationPoint: CGPoint?
+    var destination: OutlineDestination?
     var children: [OutlineNode]
     var sourceSessionID: UUID?
-    var isDocumentRoot: Bool
+    var isDocumentRoot = false
 
-    init(
-        title: String,
-        pageIndex: Int?,
-        destinationPoint: CGPoint? = nil,
-        children: [OutlineNode],
-        sourceSessionID: UUID? = nil,
-        isDocumentRoot: Bool = false
-    ) {
-        self.title = title
-        self.pageIndex = pageIndex
-        self.destinationPoint = destinationPoint
-        self.children = children
-        self.sourceSessionID = sourceSessionID
-        self.isDocumentRoot = isDocumentRoot
+    var pageIndex: Int? {
+        guard case let .pdf(position) = destination else { return nil }
+        return position.pageIndex
+    }
+
+    var destinationPoint: CGPoint? {
+        guard case let .pdf(position) = destination else { return nil }
+        return position.point
+    }
+
+    var epubDestination: EPUBDestination? {
+        guard case let .epub(target) = destination else { return nil }
+        return target
     }
 }
 
 extension Array where Element == OutlineNode {
     func withSourceSessionID(_ sessionID: UUID) -> [OutlineNode] {
         map { node in
-            OutlineNode(
-                title: node.title,
-                pageIndex: node.pageIndex,
-                destinationPoint: node.destinationPoint,
-                children: node.children.withSourceSessionID(sessionID),
-                sourceSessionID: sessionID,
-                isDocumentRoot: node.isDocumentRoot
-            )
+            var copy = node
+            copy.sourceSessionID = sessionID
+            copy.children = node.children.withSourceSessionID(sessionID)
+            return copy
         }
     }
 }

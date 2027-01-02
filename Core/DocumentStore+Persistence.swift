@@ -23,19 +23,20 @@ extension DocumentStore {
             }
             var session = DocumentSession(
                 id: reference.id, url: reference.url, title: reference.title,
-                currentPageIndex: reading.readingPosition.pageIndex,
+                currentPageIndex: reading.readingPosition.pdfPosition?.pageIndex ?? 0,
                 displayMode: reading.displayMode,
                 scaleMode: reading.scaleMode,
                 zoomScale: reading.scaleFactor,
                 overviewPageWidth: reading.overviewPageWidth,
                 isHorizontalPanLocked: reading.isHorizontalPanLocked ?? false,
-                lastReadPosition: reading.readingPosition,
+                lastReadPosition: reading.readingPosition.pdfPosition,
+                epubPosition: reading.readingPosition.epubPosition,
                 annotationSavePolicy: appConfiguration.annotations.autoSavePolicy)
             session.needsInitialReadingPosition = reference.needsInitialReadingPosition
             session.tabSessionID = reference.tabSessionID
             sessions.append(session)
         }
-        // All reading sessions for a file share one live PDF and annotation owner.
+        // Each file has one owner, with independent viewports.
         var sourceByURL: [URL: UUID] = [:]
         for reference in state.sessions {
             let url = Self.normalizedDocumentURL(reference.url)
@@ -155,7 +156,7 @@ extension DocumentStore {
             displayMode: session.displayMode,
             scaleMode: session.scaleMode,
             scaleFactor: session.zoomScale,
-            readingPosition: session.lastReadPosition,
+            readingPosition: session.readingLocation,
             isHorizontalPanLocked: session.isHorizontalPanLocked,
             overviewPageWidth: session.overviewPageWidth
         )
@@ -222,7 +223,7 @@ enum DocumentStoreError: Error, LocalizedError {
         case let .blankSession(id):
             L10n.text("Blank tab \(id.uuidString) has no PDF", "空白标签页 \(id.uuidString) 没有 PDF")
         case let .unreadableDocument(url):
-            L10n.text("Unable to open PDF at \(url.path)", "无法打开 PDF：\(url.path)")
+            L10n.text("Unable to open \(url.path)", "无法打开文件：\(url.path)")
         case let .failedToSaveDocument(url):
             L10n.text("Unable to save PDF at \(url.path)", "无法保存 PDF：\(url.path)")
         }

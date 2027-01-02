@@ -346,7 +346,9 @@ final class DocumentStore {
     }
 
     func rightSidebarMode(in windowID: UUID) -> RightSidebarMode {
-        windowWorkspace(for: windowID)?.rightSidebarMode ?? .outline
+        let mode = windowWorkspace(for: windowID)?.rightSidebarMode ?? .outline
+        if let session = activeSession(in: windowID), !mode.supports(session) { return .outline }
+        return mode
     }
 
     func searchQuery(in windowID: UUID) -> String {
@@ -413,6 +415,9 @@ final class DocumentStore {
         guard sessions[sessionIndex].isBlank == false else {
             throw DocumentStoreError.blankSession(sessionID)
         }
+        guard sessions[sessionIndex].isPDF else {
+            throw DocumentStoreError.unreadableDocument(sessions[sessionIndex].url)
+        }
         if let sourceID = sharedDocumentSources[sessionID] {
             let document = try pdfDocument(for: sourceID)
             sessions[sessionIndex].pageCount = document.pageCount
@@ -453,7 +458,7 @@ final class DocumentStore {
     func outlineTree(for sessionID: UUID) -> [OutlineNode] {
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return [] }
         guard sessions[sessionIndex].isBlank == false else { return [] }
-        if sessions[sessionIndex].isOutlineLoaded {
+        if sessions[sessionIndex].isEPUB || sessions[sessionIndex].isOutlineLoaded {
             return sessions[sessionIndex].outlineTree
         }
         guard let document = try? pdfDocument(for: sessionID) else { return [] }
@@ -477,8 +482,7 @@ final class DocumentStore {
                 guard let firstPosition = sessions[sessionIndex].firstPagePosition else { return nil }
                 return OutlineNode(
                     title: sessions[sessionIndex].title,
-                    pageIndex: firstPosition.pageIndex,
-                    destinationPoint: firstPosition.point,
+                    destination: .pdf(firstPosition),
                     children: outlineTree(for: sessionID),
                     sourceSessionID: sessionID,
                     isDocumentRoot: true
@@ -497,7 +501,7 @@ final class DocumentStore {
     func refreshExternallyChangedFile(at url: URL) {
         let normalizedURL = url.standardizedFileURL
         let matchingIndexes = sessions.indices.filter {
-            sessions[$0].isBlank == false && sessions[$0].url.standardizedFileURL == normalizedURL
+            sessions[$0].isPDF && sessions[$0].url.standardizedFileURL == normalizedURL
         }
         guard matchingIndexes.isEmpty == false,
               let snapshot = PDFFileSnapshot(url: normalizedURL),
@@ -535,7 +539,7 @@ final class DocumentStore {
 
     func setDisplayMode(_ mode: ReaderDisplayMode, for sessionID: UUID) {
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
-        guard sessions[sessionIndex].displayMode != mode else { return }
+        guard sessions[sessionIndex].isPDF, sessions[sessionIndex].displayMode != mode else { return }
         sessions[sessionIndex].displayMode = mode
         if mode.usesBookLayout {
             sessions[sessionIndex].isHorizontalPanLocked = false
@@ -545,13 +549,13 @@ final class DocumentStore {
     }
 
     func effectiveHorizontalPanLock(for session: DocumentSession) -> Bool {
-        !session.isBlank && !session.displayMode.usesBookLayout &&
+        session.isPDF && !session.displayMode.usesBookLayout &&
             (appConfiguration.reader.globalHorizontalPanLock || session.isHorizontalPanLocked)
     }
 
     func setHorizontalPanLocked(_ enabled: Bool, for sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
-              !sessions[index].isBlank,
+              sessions[index].isPDF,
               !enabled || !sessions[index].displayMode.usesBookLayout,
               sessions[index].isHorizontalPanLocked != enabled else { return }
         sessions[index].isHorizontalPanLocked = enabled
@@ -565,7 +569,7 @@ final class DocumentStore {
     }
 
     func setScaleMode(_ mode: ReaderScaleMode, scaleFactor: CGFloat, for sessionID: UUID) {
-        guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }), sessions[sessionIndex].isPDF else { return }
         let previousMode = sessions[sessionIndex].scaleMode
         let modeChanged = previousMode != mode
         let scaleChanged = abs(sessions[sessionIndex].zoomScale - scaleFactor) > 0.001
@@ -577,8 +581,7 @@ final class DocumentStore {
         if modeChanged, appConfiguration.reader.autoLockAfterFitTextWidth {
             // Only mode transitions change Lock so a manual unlock survives page refits.
             if mode == .fitTextWidth {
-                sessions[sessionIndex].isHorizontalPanLocked = !sessions[sessionIndex].isBlank
-                    && !sessions[sessionIndex].displayMode.usesBookLayout
+                sessions[sessionIndex].isHorizontalPanLocked = !sessions[sessionIndex].displayMode.usesBookLayout
             } else if previousMode == .fitTextWidth {
                 sessions[sessionIndex].isHorizontalPanLocked = false
             }
@@ -599,7 +602,7 @@ final class DocumentStore {
     }
 
     func updateReadingPosition(_ position: ReadingPosition, scaleFactor: CGFloat, for sessionID: UUID) {
-        guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }), sessions[sessionIndex].isPDF else { return }
         let session = sessions[sessionIndex]
         let pageChanged = session.currentPageIndex != position.pageIndex
         let scaleChanged = abs(session.zoomScale - scaleFactor) > 0.001
@@ -732,22 +735,28 @@ final class DocumentStore {
     }
 
     func searchSelection(for match: SearchSidebarMatch) -> PDFSelection? {
-        searchSelection(
-            pageIndex: match.pageIndex,
+        guard case .page(let pageIndex) = match.location else { return nil }
+        return searchSelection(
+            pageIndex: pageIndex,
             textRange: match.textRange,
             sessionID: match.sessionID
         )
     }
 
+    func searchMatches(for sessionID: UUID, in windowID: UUID) -> [DocumentSearchMatch] {
+        let snapshot = searchSnapshot(in: windowID)
+        if snapshot.scope == .allOpen, let tabID = publicSessionID(forDisplayedSessionID: sessionID, in: windowID) {
+            return snapshot.matches(for: tabID)
+        }
+        return snapshot.matches(for: sessionID)
+    }
+
     func searchSelections(for sessionID: UUID, in windowID: UUID) -> [PDFSelection] {
-        searchSnapshot(in: windowID).matches(for: sessionID)
+        searchMatches(for: sessionID, in: windowID)
             .prefix(Self.highlightedSearchSelectionLimit)
             .compactMap { match in
-            searchSelection(
-                pageIndex: match.pageIndex,
-                textRange: match.textRange,
-                sessionID: sessionID
-            )
+                guard case .page(let pageIndex) = match.location else { return nil }
+                return searchSelection(pageIndex: pageIndex, textRange: match.textRange, sessionID: sessionID)
             }
     }
 
@@ -793,6 +802,7 @@ final class DocumentStore {
         }
 
         for index in sessions.indices {
+            guard !sessions[index].isEPUB else { continue }
             sessions[index].annotationSavePolicy = configuration.annotations.autoSavePolicy
             let wasTextFit = sessions[index].scaleMode == .fitTextWidth
             if fitWidthChanged, sessions[index].scaleMode != targetScaleMode {
@@ -1066,24 +1076,24 @@ final class DocumentStore {
         let restoredState = seedState == nil ? try readingStateStore.loadState(for: url) : nil
         let lastReadPosition = seedState.map {
             $0.needsInitialReadingPosition ? nil : $0.lastReadPosition
-        } ?? restoredState?.readingPosition
+        } ?? restoredState?.readingPosition.pdfPosition
         return DocumentSession(
             url: url,
             title: seedState?.title,
             pageCount: seedState?.pageCount,
-            currentPageIndex: seedState?.currentPageIndex ?? restoredState?.readingPosition.pageIndex ?? 0,
+            currentPageIndex: seedState?.currentPageIndex ?? restoredState?.readingPosition.pdfPosition?.pageIndex ?? 0,
             displayMode: seedState?.displayMode ?? restoredState?.displayMode ?? appConfiguration.reader.defaultDisplayMode,
             scaleMode: seedState?.scaleMode ?? resolvedScaleMode(restoredState?.scaleMode),
             zoomScale: seedState?.zoomScale ?? restoredState?.scaleFactor ?? 1.0,
             overviewPageWidth: seedState?.overviewPageWidth ?? restoredState?.overviewPageWidth,
             isHorizontalPanLocked: seedState?.isHorizontalPanLocked ?? restoredState?.isHorizontalPanLocked ?? false,
             lastReadPosition: lastReadPosition,
+            epubPosition: seedState?.epubPosition ?? restoredState?.readingPosition.epubPosition,
             outlineTree: [],
             isOutlineLoaded: false,
             annotationSavePolicy: seedState?.annotationSavePolicy ?? appConfiguration.annotations.autoSavePolicy,
             annotationCache: seedState?.annotationCache ?? DocumentHighlightCache(),
-            isAnnotationCacheLoaded: seedState?.isAnnotationCacheLoaded ?? false,
-            fileSnapshot: PDFFileSnapshot(url: url)
+            isAnnotationCacheLoaded: seedState?.isAnnotationCacheLoaded ?? false
         )
     }
 
@@ -1096,6 +1106,7 @@ final class DocumentStore {
             overviewPageWidth: source.overviewPageWidth,
             isHorizontalPanLocked: source.isHorizontalPanLocked,
             lastReadPosition: source.needsInitialReadingPosition ? nil : source.lastReadPosition,
+            epubPosition: source.epubPosition,
             annotationSavePolicy: source.annotationSavePolicy, fileSnapshot: source.fileSnapshot)
         duplicate.tabSessionID = tabSessionID
         sessions.append(duplicate)
@@ -1112,6 +1123,7 @@ final class DocumentStore {
         sessions[index].overviewPageWidth = source.overviewPageWidth
         sessions[index].isHorizontalPanLocked = source.isHorizontalPanLocked
         sessions[index].lastReadPosition = source.lastReadPosition
+        if let position = source.epubPosition { sessions[index].epub?.position = position }
         sessions[index].needsInitialReadingPosition = source.needsInitialReadingPosition
     }
 
@@ -1124,7 +1136,7 @@ final class DocumentStore {
         }
         guard title.isEmpty == false, title.contains("/") == false else { return }
         let oldURL = sessions[index].url
-        let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(title).appendingPathExtension("pdf")
+        let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(title).appendingPathExtension(oldURL.pathExtension)
 
         guard oldURL != newURL else {
             sessions[index].title = title
@@ -1139,7 +1151,7 @@ final class DocumentStore {
             return
         }
 
-        let snapshot = PDFFileSnapshot(url: newURL)
+        let snapshot = sessions[index].isPDF ? PDFFileSnapshot(url: newURL) : nil
         let affectedIndexes = sessions.indices.filter { sessions[$0].url == oldURL }
         let affectedSessionIDs = Set(affectedIndexes.map { sessions[$0].id })
         for affectedIndex in affectedIndexes {

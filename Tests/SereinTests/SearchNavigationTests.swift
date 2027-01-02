@@ -585,11 +585,12 @@ final class SearchNavigationTests: XCTestCase {
         XCTAssertTrue(reader.pdfView.document === (try store.pdfDocument(for: sessionID)))
 
         let expectedSelection = try XCTUnwrap(store.searchSelection(for: match))
+        guard case let .page(pageIndex) = match.location else { return XCTFail("Expected a PDF match") }
         let expectedPage = try XCTUnwrap(expectedSelection.pages.first)
         let expectedBounds = expectedSelection.bounds(for: expectedPage)
         let actualSelection = try XCTUnwrap(reader.pdfView.currentSelection)
         let actualPage = try XCTUnwrap(actualSelection.pages.first)
-        XCTAssertEqual(reader.pdfView.document?.index(for: actualPage), match.pageIndex)
+        XCTAssertEqual(reader.pdfView.document?.index(for: actualPage), pageIndex)
         XCTAssertEqual(actualSelection.string, expectedSelection.string)
         let actualBounds = actualSelection.bounds(for: actualPage)
         XCTAssertEqual(actualBounds.minX, expectedBounds.minX, accuracy: 0.5)
@@ -598,9 +599,9 @@ final class SearchNavigationTests: XCTestCase {
         XCTAssertEqual(actualBounds.height, expectedBounds.height, accuracy: 0.5)
 
         let currentPage = try XCTUnwrap(reader.pdfView.currentPage)
-        XCTAssertEqual(reader.pdfView.document?.index(for: currentPage), match.pageIndex)
+        XCTAssertEqual(reader.pdfView.document?.index(for: currentPage), pageIndex)
         let expectedPosition = ReadingPosition(
-            pageIndex: match.pageIndex,
+            pageIndex: pageIndex,
             point: NSPoint(x: expectedBounds.minX, y: expectedBounds.maxY)
         )
         XCTAssertEqual(store.session(for: sessionID)?.lastReadPosition, expectedPosition)

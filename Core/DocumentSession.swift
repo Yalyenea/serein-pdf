@@ -1,6 +1,23 @@
 import Foundation
 import PDFKit
 
+enum DocumentKind {
+    case blank, pdf, epub
+
+    init?(supportedURL url: URL) {
+        switch url.pathExtension.lowercased() {
+        case "pdf": self = .pdf
+        case "epub": self = .epub
+        default: return nil
+        }
+    }
+
+    init(url: URL) {
+        // Files identified by UTType as PDF may be extensionless.
+        self = DocumentKind(supportedURL: url) ?? .pdf
+    }
+}
+
 enum AnnotationSavePolicy: String, CaseIterable, Equatable, Codable, Sendable {
     case after10Minutes = "after_10_minutes"
     case never
@@ -60,20 +77,27 @@ struct DocumentSession {
         get { storedTitle ?? L10n.text("Untitled", "未命名") }
         set { storedTitle = isBlank && newValue.isEmpty ? nil : newValue }
     }
-    var isBlank: Bool
+    let kind: DocumentKind
+    var isBlank: Bool { kind == .blank }
+    var isPDF: Bool { kind == .pdf }
+    var isEPUB: Bool { kind == .epub }
     /// The public tab that owns an additional reading viewport.
     var tabSessionID: UUID? = nil
+    let epub: EPUBReadingSession?
+    var epubPosition: EPUBPosition? { epub?.position }
+    var epubAnchors: [String: Int] { epub?.anchors ?? [:] }
+    var readingLocation: ReadingLocation { epubPosition.map(ReadingLocation.epub) ?? .pdf(lastReadPosition) }
     var pageCount: Int?
-    var currentPageIndex: Int
     var displayMode: ReaderDisplayMode
     var scaleMode: ReaderScaleMode
+    var currentPageIndex: Int
     var zoomScale: CGFloat
     var overviewPageWidth: CGFloat?
     var isHorizontalPanLocked: Bool
-    var lastReadPosition: ReadingPosition
     var needsInitialReadingPosition: Bool
-    var outlineTree: [OutlineNode]
     var isOutlineLoaded: Bool
+    var outlineTree: [OutlineNode]
+    var lastReadPosition: ReadingPosition
     var firstPagePosition: ReadingPosition?
     var edits: DocumentEditState
     var isDirty: Bool { edits.isDirty }
@@ -104,6 +128,7 @@ struct DocumentSession {
         overviewPageWidth: CGFloat? = nil,
         isHorizontalPanLocked: Bool = false,
         lastReadPosition: ReadingPosition? = nil,
+        epubPosition: EPUBPosition? = nil,
         outlineTree: [OutlineNode] = [],
         isOutlineLoaded: Bool = false,
         isDirty: Bool = false,
@@ -116,7 +141,9 @@ struct DocumentSession {
         self.id = id
         self.url = url
         self.storedTitle = isBlank ? title : (title ?? url.deletingPathExtension().lastPathComponent)
-        self.isBlank = isBlank
+        let kind: DocumentKind = isBlank ? .blank : DocumentKind(url: url)
+        self.kind = kind
+        self.epub = kind == .epub ? EPUBReadingSession(position: epubPosition ?? .start) : nil
         self.pageCount = pageCount ?? pdfDocument?.pageCount
         self.currentPageIndex = currentPageIndex
         self.displayMode = displayMode
@@ -125,7 +152,7 @@ struct DocumentSession {
         self.overviewPageWidth = overviewPageWidth
         self.isHorizontalPanLocked = isHorizontalPanLocked && !displayMode.usesBookLayout
         self.lastReadPosition = lastReadPosition ?? .zero
-        needsInitialReadingPosition = isBlank == false && lastReadPosition == nil
+        needsInitialReadingPosition = kind == .pdf && lastReadPosition == nil
         self.outlineTree = outlineTree
         self.isOutlineLoaded = isOutlineLoaded
         if isBlank {
@@ -142,7 +169,7 @@ struct DocumentSession {
         self.annotationSavePolicy = annotationSavePolicy
         self.annotationCache = annotationCache
         self.isAnnotationCacheLoaded = isAnnotationCacheLoaded
-        self.fileSnapshot = isBlank ? nil : (fileSnapshot ?? PDFFileSnapshot(url: url))
+        self.fileSnapshot = kind == .pdf ? (fileSnapshot ?? PDFFileSnapshot(url: url)) : nil
     }
 
     static func blank(

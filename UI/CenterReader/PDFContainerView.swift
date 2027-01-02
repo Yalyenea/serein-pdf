@@ -607,11 +607,19 @@ final class PDFContainerView: NSView {
         readingFocusOverlay.setSettings(settings)
     }
 
-    func setNightModeEnabled(_ isEnabled: Bool) {
+    var fillsPageBackground = false {
+        didSet { refreshBackground() }
+    }
+
+    private func refreshBackground() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let backgroundColor = NightModeStyle.readerBackdropColor
+            let backgroundColor = fillsPageBackground ? NightModeStyle.pageBackgroundColor : NightModeStyle.readerBackdropColor
             layer?.backgroundColor = backgroundColor.cgColor
         }
+    }
+
+    func setNightModeEnabled(_ isEnabled: Bool) {
+        refreshBackground()
         readingFocusOverlay.setNightModeEnabled(isEnabled)
         refreshStatusColors()
         areaSelectionOverlay.refreshThemeAppearance()

@@ -42,19 +42,50 @@ struct OutlineLocationResolverTests {
         let resolver = OutlineLocationResolver(nodes: [
             heading("Source", page: 0, y: 700, sourceID: sourceID),
             heading("Other", page: 0, y: 300, sourceID: otherID),
-            OutlineNode(title: "No destination", pageIndex: nil, children: []),
+            OutlineNode(title: "No destination", destination: nil, children: []),
         ])
         let position = ReadingPosition(pageIndex: 0, point: CGPoint(x: 0, y: 100))
-        #expect(resolver.activeEntryIndex(at: position, sessionIDs: [sourceID, comparisonID]) == 0)
-        #expect(resolver.activeEntryIndex(at: position, sessionIDs: [otherID]) == 1)
-        #expect(resolver.activeEntryIndex(at: position, sessionIDs: [UUID()]) == nil)
+        func active(_ session: UUID, source: UUID? = nil) -> Int? {
+            resolver.activeEntryIndex(at: .init(
+                sessionID: session, sourceSessionID: source ?? session, position: .pdf(position)
+            ))
+        }
+        #expect(active(comparisonID, source: sourceID) == 0)
+        #expect(active(otherID) == 1)
+        #expect(active(UUID()) == nil)
+    }
+
+    @Test
+    func epubFollowsTextOffsetsWithinTheVisibleChapterOnly() {
+        func section(_ chapter: Int, _ fragment: String?, children: [OutlineNode] = []) -> OutlineNode {
+            OutlineNode(title: fragment ?? "Chapter", destination: .epub(.init(chapter: chapter, fragment: fragment)),
+                        children: children)
+        }
+        let resolver = OutlineLocationResolver(nodes: [
+            section(0, nil),
+            section(1, nil, children: [section(1, "details"), section(1, "missing"), section(1, "notes")]),
+            section(2, "details"),
+        ])
+        func active(_ chapter: Int, _ offset: Int) -> [Int]? {
+            let location = OutlineReadingLocation(
+                sessionID: UUID(), sourceSessionID: UUID(),
+                position: .epub(.init(chapter: chapter, offset: offset)), anchors: ["details": 12, "notes": 72]
+            )
+            return resolver.activeEntryIndex(at: location).map { resolver.entries[$0].path }
+        }
+        #expect(active(1, 11) == [1])
+        #expect(active(1, 12) == [1, 0])
+        #expect(active(1, 72) == [1, 2])
+        #expect(active(2, 11) == [1, 2])
+        #expect(active(2, 12) == [2])
+        #expect(active(0, 12) == [0])
     }
 
     private func activePath(_ resolver: OutlineLocationResolver, page: Int, y: CGFloat) -> [Int]? {
-        resolver.activeEntryIndex(
-            at: ReadingPosition(pageIndex: page, point: CGPoint(x: 0, y: y)),
-            sessionIDs: []
-        ).map { resolver.entries[$0].path }
+        resolver.activeEntryIndex(at: .init(
+            sessionID: UUID(), sourceSessionID: UUID(),
+            position: .pdf(ReadingPosition(pageIndex: page, point: CGPoint(x: 0, y: y)))
+        )).map { resolver.entries[$0].path }
     }
 
     private func heading(
@@ -66,8 +97,7 @@ struct OutlineLocationResolverTests {
     ) -> OutlineNode {
         OutlineNode(
             title: title,
-            pageIndex: page,
-            destinationPoint: CGPoint(x: 0, y: y),
+            destination: .pdf(ReadingPosition(pageIndex: page, point: CGPoint(x: 0, y: y))),
             children: children,
             sourceSessionID: sourceID
         )

@@ -2,13 +2,13 @@ import Foundation
 import UniformTypeIdentifiers
 
 enum OpenDocumentSelectionResolverError: Error, LocalizedError, Equatable {
-    case noPDFFilesFound
+    case noDocumentsFound
     case unreadableFolder(URL)
 
     var errorDescription: String? {
         switch self {
-        case .noPDFFilesFound:
-            return L10n.text("No PDF files were found in the selected files or folders.", "所选文件或文件夹中未找到 PDF 文件。")
+        case .noDocumentsFound:
+            return L10n.text("No PDF or EPUB files found in the selection.", "所选文件或文件夹中未找到 PDF 或 EPUB 文件。")
         case let .unreadableFolder(url):
             return L10n.text("Unable to read folder at \(url.path)", "无法读取文件夹：\(url.path)")
         }
@@ -36,7 +36,7 @@ struct OpenDocumentSelectionResolver {
         }
 
         guard resolvedURLs.isEmpty == false else {
-            throw OpenDocumentSelectionResolverError.noPDFFilesFound
+            throw OpenDocumentSelectionResolverError.noDocumentsFound
         }
 
         return resolvedURLs
@@ -45,13 +45,13 @@ struct OpenDocumentSelectionResolver {
     private func expand(_ selectedURL: URL) throws -> [URL] {
         let resourceValues = try selectedURL.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .contentTypeKey])
         if resourceValues.isDirectory == true {
-            return try pdfURLs(in: selectedURL)
+            return try documentURLs(in: selectedURL)
         }
         guard resourceValues.isRegularFile == true else { return [] }
-        return isPDFFile(at: selectedURL, resourceValues: resourceValues) ? [selectedURL] : []
+        return isSupported(selectedURL, resourceValues: resourceValues) ? [selectedURL] : []
     }
 
-    private func pdfURLs(in directoryURL: URL) throws -> [URL] {
+    private func documentURLs(in directoryURL: URL) throws -> [URL] {
         let resourceKeys: Set<URLResourceKey> = [.isRegularFileKey, .contentTypeKey]
         guard let enumerator = fileManager.enumerator(
             at: directoryURL,
@@ -65,7 +65,7 @@ struct OpenDocumentSelectionResolver {
         for case let url as URL in enumerator {
             let resourceValues = try url.resourceValues(forKeys: resourceKeys)
             guard resourceValues.isRegularFile == true else { continue }
-            guard isPDFFile(at: url, resourceValues: resourceValues) else { continue }
+            guard isSupported(url, resourceValues: resourceValues) else { continue }
             urls.append(url)
         }
 
@@ -74,11 +74,8 @@ struct OpenDocumentSelectionResolver {
         }
     }
 
-    private func isPDFFile(at url: URL, resourceValues: URLResourceValues) -> Bool {
-        if resourceValues.contentType?.conforms(to: .pdf) == true {
-            return true
-        }
-        return url.pathExtension.compare("pdf", options: [.caseInsensitive]) == .orderedSame
+    private func isSupported(_ url: URL, resourceValues: URLResourceValues) -> Bool {
+        DocumentKind(supportedURL: url) != nil || resourceValues.contentType?.conforms(to: .pdf) == true
     }
 
     private func normalizePath(_ url: URL) -> String {

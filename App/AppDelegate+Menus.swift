@@ -747,7 +747,7 @@ extension AppDelegate {
               let activeSession = documentStore.activeSession(in: sourceController.windowID),
               activeSession.isBlank == false else {
             menus.moveCurrentPDFToWindowItem.isEnabled = false
-            addUnavailableWindowMoveItem(title: L10n.text("No PDF to Move", "没有可移动的 PDF"))
+            addUnavailableWindowMoveItem(title: L10n.text("No Document to Move", "没有可移动的文档"))
             return
         }
 
@@ -879,7 +879,8 @@ extension AppDelegate {
         let controller = mainWindowController
         let windowID = controller?.windowID
         let activeSession = windowID.flatMap { documentStore.activeSession(in: $0) }
-        let activePDFSession = activeSession?.isBlank == false ? activeSession : nil
+        let hasDocument = activeSession?.isBlank == false
+        let activePDFSession = activeSession?.isPDF == true ? activeSession : nil
         let canUseReaderShortcuts = (commandWindowContext != nil || NSApp.keyWindow === controller?.window)
             && ReaderShortcutsController.shouldHandlePlainShortcut(for: controller?.window?.firstResponder)
 
@@ -901,12 +902,12 @@ extension AppDelegate {
         case #selector(mergeAllWindows(_:)):
             return mainWindowControllers.count > 1
         case #selector(moveCurrentPDFToNewWindow(_:)):
-            return activePDFSession != nil
+            return hasDocument
         case #selector(moveCurrentPDFToExistingWindow(_:)):
             guard let destinationWindowIDString = menuItem.representedObject as? String,
                   let destinationWindowID = UUID(uuidString: destinationWindowIDString),
                   let sourceWindowID = windowID else { return false }
-            return activePDFSession != nil &&
+            return hasDocument &&
                 destinationWindowID != sourceWindowID &&
                 documentStore.windowIDs().contains(destinationWindowID)
         case #selector(refreshLibraryIndex(_:)), #selector(showLibraryPalette(_:)):
@@ -920,10 +921,10 @@ extension AppDelegate {
             return controller?.isAnnotationModeEnabled == true
         case #selector(toggleNightMode(_:)):
             menuItem.state = controller?.isNightModeEnabled == true ? .on : .off
-            return activePDFSession != nil
+            return hasDocument
         case #selector(toggleReadingFocusModeAction(_:)):
             menuItem.state = controller?.isReadingFocusModeEnabled == true ? .on : .off
-            return activePDFSession != nil
+            return hasDocument
         case #selector(toggleGlobalHorizontalPanLockAction(_:)):
             menuItem.state = appConfiguration.reader.globalHorizontalPanLock ? .on : .off
             return true
@@ -935,7 +936,7 @@ extension AppDelegate {
                 && controller?.isHorizontalPanLocked == true ? .on : .off
             return activePDFSession.map { $0.displayMode.usesBookLayout == false } == true
         case #selector(showReadingFocusControlsAction(_:)):
-            return activePDFSession != nil
+            return hasDocument
         case #selector(saveAnnotations(_:)):
             return activePDFSession?.isDirty == true || controller?.pdfEditor?.draft != nil
         case #selector(editPDF(_:)):
@@ -953,7 +954,7 @@ extension AppDelegate {
             let count = windowID.map { documentStore.selectedPDFSessionIDs(in: $0).count } ?? 0
             let title = count > 1 ? L10n.text("Merge \(count) Selected PDFs…", "合并所选 \(count) 份 PDF…") : ShortcutCommand.mergePDFs.menuTitle
             menuItem.title = menuTitle(title, for: .mergePDFs)
-            return controller?.window != nil && controller?.window?.attachedSheet == nil
+            return (activeSession?.isEPUB != true || count > 1) && controller?.window != nil && controller?.window?.attachedSheet == nil
         case #selector(organizePages(_:)):
             return activePDFSession != nil && controller?.isDemoModeEnabled == false
         case #selector(exportFixedCopy(_:)):
@@ -963,7 +964,7 @@ extension AppDelegate {
             guard let session = activePDFSession, let doc = documentStore.loadedPDFDocument(for: session.id) else { return false }
             return doc.canCopyContents
         case #selector(shareDocument(_:)):
-            return activePDFSession != nil
+            return hasDocument
         case #selector(printDocument(_:)):
             guard controller?.window?.attachedSheet == nil,
                   let session = activePDFSession,
@@ -988,7 +989,7 @@ extension AppDelegate {
             menuItem.state = menuItem.tag == palette.selectedIndex ? .on : .off
             return true
         case #selector(findInCurrentDocument(_:)), #selector(findInAllOpenDocuments(_:)):
-            return activePDFSession != nil
+            return hasDocument
         case #selector(showRecentFilesPalette(_:)):
             return documentStore.recentDocumentURLs.isEmpty == false
         case #selector(showAllTabs(_:)):
@@ -998,7 +999,7 @@ extension AppDelegate {
         case #selector(copyAsLaTeX(_:)):
             return canUseReaderShortcuts && controller?.canCopyAsLaTeX == true
         case #selector(showQuickOutline(_:)), #selector(splitCurrentPDFRight(_:)), #selector(splitCurrentPDFDown(_:)):
-            return canUseReaderShortcuts && activePDFSession != nil
+            return canUseReaderShortcuts && hasDocument
         case #selector(focusPaneLeft(_:)), #selector(focusPaneDown(_:)),
              #selector(focusPaneUp(_:)), #selector(focusPaneRight(_:)),
              #selector(swapPaneLeft(_:)), #selector(swapPaneDown(_:)),
@@ -1011,23 +1012,24 @@ extension AppDelegate {
             if let windowID {
                 menuItem.state = documentStore.isContinuousReadingEnabled(in: windowID) ? .on : .off
                 return documentStore.isContinuousReadingEnabled(in: windowID)
-                    || documentStore.selectedSessionIDs(in: windowID).count > 1
+                    || documentStore.canStartContinuousReadingFromSelection(in: windowID)
             }
             return false
         case #selector(openContainingFolder(_:)), #selector(copyCurrentPDFPath(_:)):
-            return activePDFSession != nil
+            return hasDocument
         case #selector(copyCurrentPageAsImage(_:)):
             return currentPageImageSession() != nil
         case #selector(sendContextToCodex(_:)):
             menuItem.isHidden = !appConfiguration.integrations.codexEnabled
-            let dynamicTitle = controller?.selectedReaderText == nil
-                ? L10n.text("Send Page Image to Codex", "发送页面图片到 Codex")
-                : L10n.text("Send Selection to Codex", "发送选中文字到 Codex")
+            let hasSelection = controller?.selectedReaderText != nil
+            let dynamicTitle = hasSelection || activeSession?.isEPUB == true
+                ? L10n.text("Send Selection to Codex", "发送选中文字到 Codex")
+                : L10n.text("Send Page Image to Codex", "发送页面图片到 Codex")
             menuItem.title = menuTitle(dynamicTitle, for: .sendContextToCodex)
-            return appConfiguration.integrations.codexEnabled && currentPageImageSession() != nil
+            return appConfiguration.integrations.codexEnabled && (hasSelection || activePDFSession != nil)
         case #selector(sendCurrentPDFToCodex(_:)):
             menuItem.isHidden = !appConfiguration.integrations.codexEnabled
-            return appConfiguration.integrations.codexEnabled && currentPublicPDFSession() != nil
+            return appConfiguration.integrations.codexEnabled && activePDFSession != nil
         case #selector(findNextMatchAction(_:)), #selector(findPreviousMatchAction(_:)):
             return controller?.isFindBarVisible == true
         case #selector(useSidebarTabs(_:)):
@@ -1067,21 +1069,25 @@ extension AppDelegate {
         case #selector(fitReaderToTextWidth(_:)):
             menuItem.state = activePDFSession?.scaleMode == .fitTextWidth ? .on : .off
             return activePDFSession != nil
-        case #selector(zoomInReader(_:)), #selector(zoomOutReader(_:)):
-            return activePDFSession != nil
+        case #selector(zoomInReader(_:)), #selector(zoomOutReader(_:)),
+             #selector(goToFirstPageAction(_:)), #selector(goToLastPageAction(_:)), #selector(beginPageJump(_:)):
+            guard let command = menuItem.representedObject as? ShortcutCommand else { return false }
+            let name = activeSession?.isEPUB == true ? command.epubTitle : command.menuTitle
+            let title = menuTitle(name, for: command)
+            if menuItem.title != title { menuItem.title = title }
+            if activePDFSession != nil && command != .zoomIn && command != .zoomOut {
+                return (controller?.currentPageCount ?? 0) > 0
+            }
+            return hasDocument
         case #selector(goToNextPageAction(_:)),
              #selector(goToPreviousPageAction(_:)),
              #selector(scrollHalfPageDownAction(_:)),
              #selector(scrollHalfPageUpAction(_:)):
-            return activePDFSession != nil
-        case #selector(goToFirstPageAction(_:)), #selector(goToLastPageAction(_:)):
-            return activePDFSession != nil && (controller?.currentPageCount ?? 0) > 0
+            return hasDocument
         case #selector(navigateBackAction(_:)):
             return controller?.canGoBack == true
         case #selector(navigateForwardAction(_:)):
             return controller?.canGoForward == true
-        case #selector(beginPageJump(_:)):
-            return activePDFSession != nil && (controller?.currentPageCount ?? 0) > 0
         case #selector(reopenLastClosed(_:)):
             return windowID.map { documentStore.recentlyClosedURLs(in: $0).isEmpty == false } == true
         case #selector(toggleAllPagesOverview(_:)):
@@ -1089,15 +1095,15 @@ extension AppDelegate {
             return activePDFSession != nil
         case #selector(toggleDemoModeAction(_:)):
             menuItem.state = controller?.isDemoModeEnabled == true ? .on : .off
-            return activePDFSession != nil
+            return activePDFSession != nil || controller?.isDemoModeEnabled == true
         case #selector(toggleImmersiveModeAction(_:)):
             menuItem.state = controller?.isImmersiveModeEnabled == true ? .on : .off
-            return activePDFSession != nil
+            return hasDocument
         case #selector(toggleReaderSplitAction(_:)):
             menuItem.state = .off
             return controller?.isReaderSplitEnabled == true
         case #selector(toggleRightSidebarModeAction(_:)):
-            return windowID.map { documentStore.isRightSidebarVisible(in: $0) } == true
+            return activePDFSession != nil && windowID.map { documentStore.isRightSidebarVisible(in: $0) } == true
         case #selector(useSinglePage(_:)):
             menuItem.state = activePDFSession?.displayMode == .singlePage ? .on : .off
             return activePDFSession != nil
@@ -1118,6 +1124,19 @@ extension AppDelegate {
             return activePDFSession != nil
         default:
             return true
+        }
+    }
+}
+
+private extension ShortcutCommand {
+    var epubTitle: String {
+        switch self {
+        case .zoomIn: L10n.text("Increase Font Size", "增大字号")
+        case .zoomOut: L10n.text("Decrease Font Size", "减小字号")
+        case .goToFirstPage: L10n.text("Go to Beginning of Book", "跳转到书首")
+        case .goToLastPage: L10n.text("Go to End of Book", "跳转到书末")
+        case .gotoPage: L10n.text("Go to Section…", "跳转到分节…")
+        default: menuTitle
         }
     }
 }

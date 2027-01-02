@@ -28,9 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     struct LocalizedMenus {
         let recentFilesMenu = NSMenu(title: L10n.text("Recent", "最近"))
         let windowMenu = NSMenu(title: L10n.text("Window", "窗口"))
-        let moveCurrentPDFToWindowMenu = NSMenu(title: L10n.text("Move Current PDF to Window", "将当前 PDF 移至窗口"))
+        let moveCurrentPDFToWindowMenu = NSMenu(title: L10n.text("Move Tab to Window", "将标签页移至窗口"))
         let moveCurrentPDFToWindowItem = NSMenuItem(
-            title: L10n.text("Move Current PDF to Window", "将当前 PDF 移至窗口"),
+            title: L10n.text("Move Tab to Window", "将标签页移至窗口"),
             action: nil,
             keyEquivalent: ""
         )
@@ -359,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
         panel.directoryURL = usersURL
-        panel.message = L10n.text("/Users is already selected. Allow access once so Serein can keep reading PDFs under user folders after reinstalling.", "已选择 /Users。允许访问后，Serein 可在重新安装后继续读取用户文件夹中的 PDF。")
+        panel.message = L10n.text("/Users is already selected. Allow access once so Serein can keep reading documents under user folders after reinstalling.", "已选择 /Users。允许访问后，Serein 可在重新安装后继续读取用户文件夹中的文档。")
         panel.prompt = L10n.text("Allow /Users", "允许访问 /Users")
 
         guard panel.runModal() == .OK,
@@ -470,7 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if menu === menus.openWithMenu {
             rebuildOpenWithMenu()
         }
-        menus.openWithItem.isEnabled = currentPublicPDFSession() != nil
+        menus.openWithItem.isEnabled = currentPublicDocumentSession() != nil
         refreshManagedMenuState(in: menu)
     }
 
@@ -721,12 +721,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func presentOpenPanel(preferredWindowID targetWindowID: UUID) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.pdf]
+        panel.allowedContentTypes = [.pdf, .epub]
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.canCreateDirectories = false
-        panel.message = L10n.text("Open one or more PDF files or folders.", "打开一个或多个 PDF 文件或文件夹。")
+        panel.message = L10n.text("Open PDF or EPUB files, or choose a folder.", "打开 PDF 或 EPUB 文件，或选择文件夹。")
 
         guard panel.runModal() == .OK else { return }
 
@@ -826,6 +826,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let closingControllers = mainWindowControllers.values.filter { $0.windowID != targetController.windowID }
         guard closingControllers.isEmpty == false else { return }
 
+        closingControllers.forEach { $0.flushPendingReadingPositions() }
         documentStore.mergeAllWindows(into: targetController.windowID)
         for controller in closingControllers {
             controller.window?.performClose(sender)
@@ -835,8 +836,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc
     func moveCurrentPDFToNewWindow(_ sender: Any?) {
-        guard let sourceController = mainWindowController,
-              let windowID = documentStore.moveActiveSessionToNewWindow(from: sourceController.windowID) else { return }
+        guard let sourceController = mainWindowController else { return }
+        sourceController.flushPendingReadingPositions()
+        guard let windowID = documentStore.moveActiveSessionToNewWindow(from: sourceController.windowID) else { return }
         let controller = makeWindowController(windowID: windowID)
         controller.showWindow(sender)
         controller.window?.makeKeyAndOrderFront(sender)
@@ -848,12 +850,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
               let destinationWindowID = UUID(uuidString: destinationWindowIDString),
               let sourceController = mainWindowController,
               let session = documentStore.activeSession(in: sourceController.windowID),
-              session.isBlank == false,
-              documentStore.moveSession(
-                session.id,
-                from: sourceController.windowID,
-                to: destinationWindowID
-              ) else { return }
+              session.isBlank == false else { return }
+        sourceController.flushPendingReadingPositions()
+        guard documentStore.moveSession(
+            session.id,
+            from: sourceController.windowID,
+            to: destinationWindowID
+        ) else { return }
         bringWindowToFront(destinationWindowID)
     }
 
@@ -951,7 +954,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func toggleHorizontalPanLockAction(_ sender: Any?) {
         guard let controller = mainWindowController,
               let session = documentStore.activeSession(in: controller.windowID),
-              !session.isBlank, !session.displayMode.usesBookLayout else { return }
+              session.isPDF, !session.displayMode.usesBookLayout else { return }
         if appConfiguration.reader.globalHorizontalPanLock {
             var configuration = appConfiguration
             configuration.reader.globalHorizontalPanLock = false

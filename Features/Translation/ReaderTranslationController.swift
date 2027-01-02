@@ -2,6 +2,17 @@ import AppKit
 import AVFoundation
 import PDFKit
 
+extension NSTextView {
+    var selectedReaderText: String? {
+        let range = selectedRange()
+        guard range.length > 0, let storage = textStorage else { return nil }
+        let text = storage.mutableString.substring(with: range)
+            .replacingOccurrences(of: "\u{FFFC}", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+}
+
 @MainActor
 final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSynthesizerDelegate {
     typealias HostFactory = @MainActor (NSView, SelectionTranslation) -> (any TranslationTaskHosting)?
@@ -46,10 +57,22 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
 
     @discardableResult
     func show(selection: PDFSelection, sessionID: UUID, in source: PDFView) -> Bool {
-        guard let owner = source.window,
+        guard let owner = source.window, let page = selection.pages.first,
               let translation = try? SelectionTranslation(
                 selection: selection, sessionID: sessionID, documentStore: documentStore
               ) else { return false }
+        let rect = source.convert(selection.bounds(for: page), from: page)
+        return show(translation, in: owner, near: owner.convertToScreen(source.convert(rect, to: nil)), source: source)
+    }
+
+    @discardableResult
+    func show(selectionIn source: NSTextView) -> Bool {
+        guard let owner = source.window, let text = source.selectedReaderText else { return false }
+        let rect = source.firstRect(forCharacterRange: source.selectedRange(), actualRange: nil)
+        return show(SelectionTranslation(text: text), in: owner, near: rect, source: source)
+    }
+
+    private func show(_ translation: SelectionTranslation, in owner: NSWindow, near rect: NSRect, source: NSView) -> Bool {
         close()
         self.translation = translation
         translation.onChange = { [weak self] in self?.updateResult() }
@@ -83,7 +106,9 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
         )
         startRequest()
         refreshThemeAppearance()
-        position(panel, near: selection, in: source)
+        let viewport = owner.convertToScreen(source.convert(source.visibleRect, to: nil))
+        let anchor = rect.intersection(viewport)
+        position(panel, near: anchor.isEmpty ? viewport : anchor, in: owner)
         panel.makeKeyAndOrderFront(nil)
         return true
     }
@@ -259,11 +284,7 @@ final class ReaderTranslationController: NSObject, NSWindowDelegate, AVSpeechSyn
         }
     }
 
-    private func position(_ panel: NSPanel, near selection: PDFSelection, in source: PDFView) {
-        guard let owner = source.window, let page = selection.pages.first else { return }
-        let rect = source.convert(selection.bounds(for: page), from: page).intersection(source.visibleRect)
-        let anchor = rect.isEmpty ? source.visibleRect : rect
-        let screenAnchor = owner.convertToScreen(source.convert(anchor, to: nil))
+    private func position(_ panel: NSPanel, near screenAnchor: NSRect, in owner: NSWindow) {
         let available = (owner.screen?.visibleFrame ?? owner.frame).insetBy(dx: 8, dy: 8)
         panel.setFrameOrigin(NSPoint(
             x: min(max(screenAnchor.midX - panel.frame.width / 2, available.minX), available.maxX - panel.frame.width),

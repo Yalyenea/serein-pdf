@@ -36,6 +36,9 @@ struct OpenTabsPaletteItem: Equatable, Sendable {
         if session.isBlank {
             self.pageText = L10n.text("Blank", "空白")
             self.compactPageText = L10n.text("Blank", "空白")
+        } else if let location = session.epubPosition {
+            self.pageText = L10n.text("Section \(location.chapter + 1)", "第 \(location.chapter + 1) 节")
+            self.compactPageText = "§ \(location.chapter + 1)"
         } else {
             let pageCount = session.pageCount
             let pageIndex = pageCount.map { $0 > 0 ? min(max(session.currentPageIndex, 0), $0 - 1) : 0 }

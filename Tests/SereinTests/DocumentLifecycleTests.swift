@@ -283,7 +283,7 @@ final class DocumentLifecycleTests: XCTestCase {
     private func readingState(for url: URL) -> PersistedReadingState {
         PersistedReadingState(
             url: url, displayMode: .singlePageContinuous, scaleMode: .manual,
-            scaleFactor: 1, readingPosition: .zero
+            scaleFactor: 1, readingPosition: .pdf(.zero)
         )
     }
 }

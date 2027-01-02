@@ -6,6 +6,34 @@ import Testing
 @MainActor
 struct RightSidebarViewControllerTests {
     @Test
+    func epubHidesPDFModesAndPreservesPageModeOnReturn() throws {
+        let store = makeIsolatedDocumentStore()
+        let id = store.defaultWindowID
+        let pdf = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "epub-switch"))
+        store.setRightSidebarMode(.pages, in: id)
+        let sidebar = RightSidebarViewController(documentStore: store, windowID: id)
+        let view = PDFView()
+        view.document = try store.pdfDocument(for: pdf.id)
+        sidebar.configure(pdfView: view)
+        sidebar.loadViewIfNeeded()
+        let buttons = findAllDescendants(of: SidebarModeButton.self, in: sidebar.view)
+        let book = DocumentSession(url: URL(fileURLWithPath: "switch.epub"))
+        store.sessions.append(book)
+        store.windowWorkspaces[0].sessionIDs.append(book.id)
+        store.activate(sessionID: book.id, in: id)
+
+        #expect(store.isOutlineSidebarVisible(in: id))
+        #expect(!sidebar.outlineViewController.view.isHidden)
+        #expect(sidebar.pagesPDFView == nil)
+        #expect(!sidebar.pagesGrid.testingHasDocument)
+        #expect(buttons.filter { !$0.isHidden }.compactMap { RightSidebarMode(rawValue: $0.tag) } == [.outline, .search])
+        store.activate(sessionID: pdf.id, in: id)
+        #expect(buttons.allSatisfy { !$0.isHidden })
+        #expect(store.rightSidebarMode(in: id) == .pages)
+        #expect(sidebar.pagesPDFView === view)
+    }
+
+    @Test
     func thumbnailsBindOnlyWhilePagesHaveAnActiveDocument() throws {
         let store = makeIsolatedDocumentStore()
         let session = try store.open(

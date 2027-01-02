@@ -38,6 +38,8 @@ struct OutlineSourceFingerprint: Equatable {
 }
 
 private final class OutlineClipView: NSClipView {
+    weak var outline: OutlineViewController?
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         drawsBackground = false
@@ -61,10 +63,12 @@ private final class OutlineClipView: NSClipView {
 
     override func scroll(to newOrigin: NSPoint) {
         super.scroll(to: clampedOrigin(for: newOrigin))
+        outline?.mountVisibleRows()
     }
 
     override func setBoundsOrigin(_ newOrigin: NSPoint) {
         super.setBoundsOrigin(clampedOrigin(for: newOrigin))
+        outline?.mountVisibleRows()
     }
 
     private func clampedOrigin(for origin: NSPoint) -> NSPoint {
@@ -77,10 +81,10 @@ private final class OutlineClipView: NSClipView {
 }
 
 private final class OutlineScrollView: NSScrollView {
-    var onManualScroll: (() -> Void)?
+    let clip = OutlineClipView()
 
     override func scrollWheel(with event: NSEvent) {
-        onManualScroll?()
+        clip.outline?.isFollowingSuspended = true
         let isHorizontalOnly = abs(event.scrollingDeltaX) > 0.1 && abs(event.scrollingDeltaY) < 0.1
         guard isHorizontalOnly == false else {
             lockHorizontalPosition()
@@ -392,6 +396,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         let node: OutlineNode
         let path: [Int]
         let level: Int
+        var frame = NSRect.zero
     }
 
     private static let outlineFontSize: CGFloat = 13
@@ -423,7 +428,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private weak var observedPDFView: PDFView?
     private var activePath: [Int]?
     private var isPointerInside = false
-    private var isFollowingSuspended = false
+    fileprivate var isFollowingSuspended = false
     private var isFilterFieldFocused = false
     private var isQuickNavigationActive = false
     private var filterQuery = ""
@@ -432,10 +437,9 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private var collapsedPaths = Set<[Int]>()
     private var expandablePaths = Set<[Int]>()
     private var selectedPath: [Int]?
-    private var rowViewCache: [String: OutlineRowView] = [:]
+    private var rowViewCache: [[Int]: OutlineRowView] = [:]
     private var renderedRows: [VisibleRow] = []
-    private var renderedRowHeights: [String: CGFloat] = [:]
-    private var renderedContentHeight: CGFloat = 1
+    private var mountedRange: Range<Int>?
     private var pendingScrollAnchor: (path: [Int], offset: CGFloat)?
 
     init(documentStore: DocumentStore, windowID: UUID, headerButton: NSButton? = nil) {
@@ -465,10 +469,11 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        syncOutlineContentFrame()
+        if outlineDocumentView.frame.width != rowWidth { layoutOutlineRows() }
+        mountVisibleRows()
         if let anchor = pendingScrollAnchor, !view.isHiddenOrHasHiddenAncestor {
             pendingScrollAnchor = nil
-            if let row = rowViewCache[OutlineRowView.pathKey(anchor.path)], row.superview != nil {
+            if let row = renderedRows.first(where: { $0.path == anchor.path }) {
                 scrollView.contentView.scroll(to: NSPoint(x: 0, y: row.frame.minY + min(anchor.offset, row.frame.height)))
                 scrollView.reflectScrolledClipView(scrollView.contentView)
             }
@@ -483,8 +488,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         if let pendingScrollAnchor { return pendingScrollAnchor }
         let y = scrollView.contentView.bounds.minY
         for row in renderedRows {
-            guard let frame = rowViewCache[OutlineRowView.pathKey(row.path)]?.frame, frame.maxY > y else { continue }
-            return (row.path, y - frame.minY)
+            if row.frame.maxY > y { return (row.path, y - row.frame.minY) }
         }
         return nil
     }
@@ -558,9 +562,6 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         container.onCommand = { [weak self] selector in
             self?.handleNavigationCommand(selector) ?? false
         }
-        scrollView.onManualScroll = { [weak self] in
-            self?.isFollowingSuspended = true
-        }
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.clear.cgColor
 
@@ -614,7 +615,8 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         scrollView.autohidesScrollers = true
         scrollView.horizontalScrollElasticity = .none
         scrollView.verticalScrollElasticity = .none
-        scrollView.contentView = OutlineClipView()
+        scrollView.clip.outline = self
+        scrollView.contentView = scrollView.clip
         scrollView.contentView.drawsBackground = false
         scrollView.contentView.backgroundColor = .clear
         scrollView.documentView = outlineDocumentView
@@ -689,7 +691,6 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         filterQuery = nextQuery
         isFollowingSuspended = true
         rowViewCache.removeAll()
-        renderedRowHeights.removeAll()
         rowsContainerView.subviews.forEach { $0.removeFromSuperview() }
         renderOutlineRows()
         selectInitialQuickNavigationRow()
@@ -746,7 +747,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
             moveQuickNavigationSelection(by: -1)
         case #selector(NSResponder.insertNewline(_:)):
             guard let row = renderedRows.first(where: { $0.path == selectedPath }),
-                  row.node.pageIndex != nil, row.node.destinationPoint != nil else { return true }
+                  row.node.destination != nil else { return true }
             activate(node: row.node, at: row.path)
             finishQuickNavigation()
         case #selector(NSResponder.cancelOperation(_:)):
@@ -759,7 +760,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
 
     private var navigableRows: [VisibleRow] {
         renderedRows.filter {
-            $0.node.pageIndex != nil && $0.node.destinationPoint != nil
+            $0.node.destination != nil
                 && (filterQuery.isEmpty || $0.node.title.localizedCaseInsensitiveContains(filterQuery))
         }
     }
@@ -834,7 +835,6 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         selectedPath = nil
         rowViewCache.removeAll()
         renderedRows.removeAll()
-        renderedRowHeights.removeAll()
         rowsContainerView.subviews.forEach { $0.removeFromSuperview() }
         renderOutlineRows()
         updateExpansionToggleButton()
@@ -854,7 +854,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         displayedViewport = viewport
         displayedReadingLocation = location
         activePath = location.flatMap { location in
-            locationResolver.activeEntryIndex(at: location.position, sessionIDs: location.sessionIDs)
+            locationResolver.activeEntryIndex(at: location)
                 .map { locationResolver.entries[$0].path }
         }
         guard !isQuickNavigationActive, !isFilterFieldFocused, filterQuery.isEmpty,
@@ -880,7 +880,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         let previousPath = selectedPath
         selectedPath = path
         for changedPath in [previousPath, path].compactMap({ $0 }) {
-            guard let row = rowViewCache[OutlineRowView.pathKey(changedPath)] else { continue }
+            guard let row = rowViewCache[changedPath] else { continue }
             let isSelected = changedPath == path
             row.updateAppearance(
                 attributedTitle: attributedTitle(for: row.node, isSelected: isSelected),
@@ -892,7 +892,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
 
     private func revealSelectedRow() {
         guard let selectedPath,
-              let row = rowViewCache[OutlineRowView.pathKey(selectedPath)], row.superview != nil,
+              let row = renderedRows.first(where: { $0.path == selectedPath }),
               scrollView.contentSize.height > 0 else { return }
         let visible = scrollView.contentView.bounds
         let frame = row.frame
@@ -912,7 +912,6 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         renderedRows = visibleRows()
         if nodes.isEmpty {
             rowViewCache.removeAll()
-            renderedRowHeights.removeAll()
             rowsContainerView.subviews.forEach { $0.removeFromSuperview() }
         }
 
@@ -928,9 +927,10 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         preferredContentHeightDidChange?()
     }
 
-    func preferredContentHeight(for width: CGFloat) -> CGFloat {
+    func preferredContentHeight(for width: CGFloat, limit: CGFloat) -> CGFloat {
         loadViewIfNeeded()
 
+        if CGFloat(renderedRows.count) * OutlineRowView.minimumHeight >= limit { return limit }
         let rowWidth = max(width, 1)
         let rowsHeight = renderedRows.enumerated().reduce(CGFloat.zero) { partialHeight, entry in
             let row = entry.element
@@ -954,40 +954,72 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         return ceil(fixedChromeHeight + bodyHeight)
     }
 
-    private func syncOutlineContentFrame() {
-        guard isViewLoaded else { return }
-        layoutOutlineRows()
-    }
+    private var rowWidth: CGFloat { max(scrollView.contentSize.width, scrollView.bounds.width, 1) }
 
     private func layoutOutlineRows() {
         guard isViewLoaded else { return }
-        let visibleWidth = max(scrollView.contentSize.width, scrollView.bounds.width, 1)
-        let rows = renderedRows
-        let visibleKeys = Set(rows.map { OutlineRowView.pathKey($0.path) })
-
-        for case let rowView as OutlineRowView in rowsContainerView.subviews where
-            visibleKeys.contains(OutlineRowView.pathKey(rowView.path)) == false {
-            rowView.removeFromSuperview()
-        }
-
+        let visibleWidth = rowWidth
         var nextY: CGFloat = 0
-        renderedRowHeights.removeAll(keepingCapacity: true)
+        // Avoid measuring long titles at one character per line before the first layout.
+        for index in renderedRows.indices {
+            let row = renderedRows[index]
+            let height = visibleWidth <= 1 ? OutlineRowView.minimumHeight : OutlineRowView.fittingHeight(
+                for: attributedTitle(for: row.node), level: row.level, rowWidth: visibleWidth
+            )
+            renderedRows[index].frame = NSRect(x: 0, y: nextY, width: visibleWidth, height: height)
+            nextY += height + Self.rowSpacing
+        }
+        mountedRange = nil
+        let height = max(nextY - Self.rowSpacing, 1)
+        rowsContainerView.frame = NSRect(x: 0, y: 0, width: visibleWidth, height: height)
+        if outlineDocumentView.frame.size != rowsContainerView.frame.size {
+            outlineDocumentView.setFrameSize(rowsContainerView.frame.size)
+        }
+        let maximumY = max(height - scrollView.contentSize.height, 0)
+        let currentY = scrollView.contentView.bounds.origin.y
+        if currentY > maximumY || currentY < 0 {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: min(max(currentY, 0), maximumY)))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+        scrollView.lockHorizontalPosition()
+        mountVisibleRows()
+    }
+
+    // Keep one screen of rows above and below the viewport. Their frames remain
+    // addressable for keyboard navigation even when a row has no view yet.
+    fileprivate func mountVisibleRows() {
+        let bounds = scrollView.contentView.bounds
+        let margin = max(bounds.height, OutlineRowView.minimumHeight * 8)
+        func row(at y: CGFloat) -> Int {
+            var low = 0, high = renderedRows.count
+            while low < high {
+                let mid = (low + high) / 2
+                if renderedRows[mid].frame.maxY < y { low = mid + 1 } else { high = mid }
+            }
+            return low
+        }
+        let start = row(at: bounds.minY - margin)
+        let end = min(row(at: bounds.maxY + margin) + 1, renderedRows.count)
+        let range = start..<end
+        guard range != mountedRange else { return }
+        let refresh = mountedRange == nil
+        mountedRange = range
+        let rows = renderedRows[range]
+        let wanted = Set(rows.map(\.path))
+        for (path, row) in rowViewCache where !wanted.contains(path) {
+            row.removeFromSuperview()
+            rowViewCache.removeValue(forKey: path)
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
             context.allowsImplicitAnimation = false
 
-            for row in rows {
-                let rowKey = OutlineRowView.pathKey(row.path)
+            for row in rows where refresh || rowViewCache[row.path] == nil {
                 let title = attributedTitle(
                     for: row.node,
                     isSelected: selectedPath == row.path
                 )
                 let isExpanded = collapsedPaths.contains(row.path) == false
-                let rowHeight = OutlineRowView.fittingHeight(
-                    for: title,
-                    level: row.level,
-                    rowWidth: visibleWidth
-                )
                 let rowView = existingOrNewRowView(for: row, attributedTitle: title, isExpanded: isExpanded)
                 rowView.updateAppearance(
                     attributedTitle: title,
@@ -997,26 +1029,9 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
                 if rowView.superview == nil {
                     rowsContainerView.addSubview(rowView)
                 }
-                rowView.applyManualFrame(NSRect(x: 0, y: nextY, width: visibleWidth, height: rowHeight))
-                renderedRowHeights[rowKey] = rowHeight
-                nextY += rowHeight + Self.rowSpacing
+                rowView.applyManualFrame(row.frame)
             }
         }
-
-        renderedContentHeight = max(nextY > 0 ? nextY - Self.rowSpacing : 1, 1)
-        rowsContainerView.frame = NSRect(x: 0, y: 0, width: visibleWidth, height: renderedContentHeight)
-        if abs(outlineDocumentView.frame.width - visibleWidth) > 0.5 ||
-            abs(outlineDocumentView.frame.height - renderedContentHeight) > 0.5 {
-            outlineDocumentView.setFrameSize(NSSize(width: visibleWidth, height: renderedContentHeight))
-        }
-
-        let maximumY = max(outlineDocumentView.frame.height - scrollView.contentSize.height, 0)
-        let currentY = scrollView.contentView.bounds.origin.y
-        if currentY > maximumY || currentY < 0 {
-            scrollView.contentView.scroll(to: NSPoint(x: 0, y: min(max(currentY, 0), maximumY)))
-            scrollView.reflectScrolledClipView(scrollView.contentView)
-        }
-        scrollView.lockHorizontalPosition()
     }
 
     private func existingOrNewRowView(
@@ -1024,7 +1039,7 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
         attributedTitle: NSAttributedString,
         isExpanded: Bool
     ) -> OutlineRowView {
-        let rowKey = OutlineRowView.pathKey(row.path)
+        let rowKey = row.path
         if let cachedRowView = rowViewCache[rowKey] {
             return cachedRowView
         }
@@ -1052,22 +1067,14 @@ final class OutlineViewController: NSViewController, NSSearchFieldDelegate {
     private func activate(node: OutlineNode, at path: [Int]) {
         setSelectedPath(path)
 
-        guard let pageIndex = node.pageIndex,
-              let destinationPoint = node.destinationPoint else { return }
+        guard let destination = node.destination else { return }
         let location = OutlineReadingLocation.capture(from: documentStore, windowID: windowID)
         let targetSessionID = node.sourceSessionID.flatMap { sourceID in
-            location?.sessionIDs.contains(sourceID) == true ? location?.sessionID : sourceID
+            location?.matches(sourceID) == true ? location?.sessionID : sourceID
         } ?? location?.sessionID
         guard let targetSessionID else { return }
 
-        let request = OutlineNavigationRequest(
-            sessionID: targetSessionID,
-            position: ReadingPosition(
-                pageIndex: pageIndex,
-                point: destinationPoint
-            )
-        )
-        onNavigationRequested?(request)
+        onNavigationRequested?(OutlineNavigationRequest(sessionID: targetSessionID, destination: destination))
     }
 
     private func toggleNodeExpansion(at path: [Int]) {

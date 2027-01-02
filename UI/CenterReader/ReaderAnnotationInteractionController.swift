@@ -11,6 +11,10 @@ extension ReaderViewController {
     }
 
     private func contextAction(_ command: ShortcutCommand, at point: NSPoint) -> (() -> Void)? {
+        if let textView = epubReader?.textView {
+            guard command == .copySelection, textView.selectedRange().length > 0 else { return nil }
+            return { textView.copy(nil) }
+        }
         guard pdfEditor == nil, !isAllPagesOverviewActive, !presentationOverlay.isPresentationEnabled,
               !pdfContainerView.areaSelectionOverlay.isSelecting, displayedSessionID == targetSessionID else { return nil }
         return annotationInteraction.contextAction(command, at: point)

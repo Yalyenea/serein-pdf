@@ -638,7 +638,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
         blankPageCountSlider.translatesAutoresizingMaskIntoConstraints = false
         blankPageCountSlider.target = self
         blankPageCountSlider.action = #selector(handleGeneralControlChanged(_:))
-        blankPageCountSlider.setAccessibilityLabel(L10n.text("Number of recent PDFs", "最近 PDF 条数"))
+        blankPageCountSlider.setAccessibilityLabel(L10n.text("Number of recent files", "最近文件条数"))
         blankPageCountValueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         blankPageCountValueLabel.alignment = .right
         SettingsChrome.setTextStyle(.secondary, for: blankPageCountValueLabel)
@@ -651,10 +651,10 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
                            autoCheckUpdatesSwitch),
             ]),
             SettingsForm.section(L10n.text("Blank page", "空白页"), rows: [
-                formSwitch(L10n.text("Show Open PDF and recent files", "显示打开 PDF 和最近文件"),
+                formSwitch(L10n.text("Show Open File and recent files", "显示打开文件和最近文件"),
                            blankPageSwitch, identifier: "showBlankPageActions"),
                 SettingsForm.row(
-                    L10n.text("Number of recent PDFs", "最近 PDF 条数"),
+                    L10n.text("Number of recent files", "最近文件条数"),
                     sliderControl(blankPageCountSlider, valueLabel: blankPageCountValueLabel)
                 ),
             ]),
@@ -683,7 +683,7 @@ private final class SettingsViewController: NSViewController, NSSearchFieldDeleg
                            seamlessPagesSwitch, identifier: "seamlessPagesCheckbox"),
                 formSwitch(L10n.text("Show page number at bottom right", "在右下角显示页码"),
                            showPageCounterSwitch, identifier: "showPageCounterCheckbox"),
-                formSwitch(L10n.text("Show filename when switching PDFs", "切换 PDF 时在顶部显示文件名"),
+                formSwitch(L10n.text("Show filename when switching documents", "切换文档时在顶部显示文件名"),
                            showDocumentTitleOnSwitchSwitch, identifier: "showDocumentTitleOnSwitchCheckbox"),
                 SettingsForm.row(L10n.text("Scroll speed", "滚动速度"), scrollSpeed),
             ]),

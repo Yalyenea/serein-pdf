@@ -3,7 +3,17 @@ import PDFKit
 
 struct NavigationHistoryEntry: Equatable {
     let sessionID: UUID
-    let position: ReadingPosition
+    let location: ReadingLocation
+
+    init(sessionID: UUID, position: ReadingPosition) {
+        self.sessionID = sessionID
+        self.location = .pdf(position)
+    }
+
+    init(sessionID: UUID, location: ReadingLocation) {
+        self.sessionID = sessionID
+        self.location = location
+    }
 }
 
 struct PendingExternalNavigation {
@@ -14,12 +24,12 @@ struct PendingExternalNavigation {
 extension ReaderViewController {
     @discardableResult
     func goToNextPage() -> Bool {
-        turnPage(by: 1)
+        epubReader?.advance(by: 0.92) ?? turnPage(by: 1)
     }
 
     @discardableResult
     func goToPreviousPage() -> Bool {
-        turnPage(by: -1)
+        epubReader?.advance(by: -0.92) ?? turnPage(by: -1)
     }
 
     @discardableResult
@@ -60,12 +70,12 @@ extension ReaderViewController {
 
     @discardableResult
     func scrollHalfPageDown() -> Bool {
-        scrollByViewportFraction(0.5)
+        epubReader?.advance(by: 0.5) ?? scrollByViewportFraction(0.5)
     }
 
     @discardableResult
     func scrollHalfPageUp() -> Bool {
-        scrollByViewportFraction(-0.5)
+        epubReader?.advance(by: -0.5) ?? scrollByViewportFraction(-0.5)
     }
 
     func goToFirstPage() {
@@ -73,6 +83,7 @@ extension ReaderViewController {
     }
 
     func goToLastPage() {
+        if let epubReader { epubReader.goToEnd(); return }
         guard let document = pdfView.document,
               document.pageCount > 0,
               let page = document.page(at: document.pageCount - 1) else { return }
@@ -126,14 +137,14 @@ extension ReaderViewController {
     }
 
     /// Test seam: owned history page indices (back stack, oldest → newest).
-    var testingNavigationBackPageIndices: [Int] { navigationBackStack.map(\.position.pageIndex) }
+    var testingNavigationBackPageIndices: [Int] { testingNavigationBackPositions.map(\.pageIndex) }
     var testingReferencePreviewContent: ReferencePreviewViewController? { referencePreview.content }
     /// Test seam: owned history positions (back stack, oldest → newest).
-    var testingNavigationBackPositions: [ReadingPosition] { navigationBackStack.map(\.position) }
+    var testingNavigationBackPositions: [ReadingPosition] { navigationBackStack.compactMap(\.location.pdfPosition) }
     /// Test seam: owned history session IDs (back stack, oldest → newest).
     var testingNavigationBackSessionIDs: [UUID] { navigationBackStack.map(\.sessionID) }
     /// Test seam: owned history page indices (forward stack, nearest → furthest).
-    var testingNavigationForwardPageIndices: [Int] { navigationForwardStack.map(\.position.pageIndex) }
+    var testingNavigationForwardPageIndices: [Int] { navigationForwardStack.compactMap(\.location.pdfPosition?.pageIndex) }
     /// Test seam: live PDFKit viewport anchor.
     var testingCurrentReadingPosition: ReadingPosition? { currentReadingPosition() }
     var testingHasPendingReadingPositionWriteback: Bool {
@@ -161,7 +172,12 @@ extension ReaderViewController {
 
     @discardableResult
     func goToPage(_ pageIndex: Int) -> Bool {
-        jumpToPage(pageIndex, recordHistory: true)
+        if let epubReader {
+            guard pageIndex >= 0, pageIndex < epubReader.chapterCount else { return false }
+            epubReader.go(to: EPUBPosition(chapter: pageIndex, offset: 0), recordHistory: true)
+            return true
+        }
+        return jumpToPage(pageIndex, recordHistory: true)
     }
 
     /// Exact navigation entry point for Outline and other page-point targets.
@@ -245,7 +261,11 @@ extension ReaderViewController {
         // Always record intentional jumps (even while a prior history epoch is
         // still open for deferred PDFKit page-change events).
         guard let current = currentHistoryEntry() else { return }
-        pushBackHistory(current)
+        recordNavigationOrigin(current)
+    }
+
+    func recordNavigationOrigin(_ origin: NavigationHistoryEntry) {
+        pushBackHistory(origin)
         navigationForwardStack.removeAll(keepingCapacity: true)
     }
 
@@ -286,11 +306,14 @@ extension ReaderViewController {
               token == nil || pending.token == token else { return }
         pendingExternalNavigation = nil
         guard let target, target != pending.origin else { return }
-        pushBackHistory(pending.origin)
-        navigationForwardStack.removeAll(keepingCapacity: true)
+        recordNavigationOrigin(pending.origin)
     }
 
     func currentHistoryEntry() -> NavigationHistoryEntry? {
+        if let epubReader {
+            epubReader.flushPosition()
+            return NavigationHistoryEntry(sessionID: historySessionID(for: epubReader.sessionID), location: .epub(epubReader.historyPosition))
+        }
         guard let sessionID = displayedSessionID,
               let position = historyAnchorPosition() else { return nil }
         return NavigationHistoryEntry(
@@ -309,13 +332,7 @@ extension ReaderViewController {
     }
 
     func historySessionID(for displayedSessionID: UUID) -> UUID {
-        guard let displayedSession = documentStore.session(for: displayedSessionID),
-              let workspace = documentStore.windowWorkspace(for: windowID) else {
-            return displayedSessionID
-        }
-        return workspace.sessionIDs.first { sessionID in
-            documentStore.session(for: sessionID)?.url == displayedSession.url
-        } ?? displayedSessionID
+        documentStore.publicSessionID(forDisplayedSessionID: displayedSessionID, in: windowID) ?? displayedSessionID
     }
 
     func pushBackHistory(_ entry: NavigationHistoryEntry) {
@@ -342,20 +359,25 @@ extension ReaderViewController {
         defer { endHistoryNavigation(epoch) }
 
         var playbackSessionID = entry.sessionID
-        if displayedSessionID != entry.sessionID {
+        if displayedSessionID.map(historySessionID(for:)) != entry.sessionID {
             guard let resolvedSessionID = onHistorySessionNavigationRequested?(entry.sessionID),
                   displayedSessionID == resolvedSessionID else { return false }
             playbackSessionID = resolvedSessionID
         }
-        guard documentStore.session(for: playbackSessionID) != nil,
+        if case .epub(let position) = entry.location {
+            guard let epubReader else { return false }
+            epubReader.go(to: position, recordHistory: false)
+            return true
+        }
+        guard let position = entry.location.pdfPosition, documentStore.session(for: playbackSessionID) != nil,
               let document = pdfView.document,
-              entry.position.pageIndex >= 0,
-              entry.position.pageIndex < document.pageCount,
-              let page = document.page(at: entry.position.pageIndex) else { return false }
+              position.pageIndex >= 0,
+              position.pageIndex < document.pageCount,
+              let page = document.page(at: position.pageIndex) else { return false }
         applyProgrammaticDestination(
             page: page,
-            point: entry.position.point,
-            storePosition: entry.position
+            point: position.point,
+            storePosition: position
         )
         return true
     }
@@ -547,9 +569,10 @@ extension ReaderViewController {
         return document.index(for: currentPage)
     }
 
-    var currentPageCount: Int { pdfView.document?.pageCount ?? 0 }
+    var currentPageCount: Int { epubReader?.chapterCount ?? pdfView.document?.pageCount ?? 0 }
 
     var usesContinuousScrolling: Bool {
+        if epubReader != nil { return true }
         guard let mode = targetSession()?.displayMode else { return false }
         return mode == .singlePageContinuous || mode == .twoUpContinuous
     }

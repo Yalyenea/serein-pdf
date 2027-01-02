@@ -357,7 +357,7 @@ final class NavigationHistoryTests: XCTestCase {
         )
         XCTAssertTrue(
             workspace.navigate(
-                to: OutlineNavigationRequest(sessionID: second.id, position: secondPosition)
+                to: OutlineNavigationRequest(sessionID: second.id, destination: .pdf(secondPosition))
             )
         )
         XCTAssertEqual(store.activeSessionID(in: store.defaultWindowID), second.id)

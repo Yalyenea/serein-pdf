@@ -10,11 +10,59 @@ private struct SearchSelectionKey: Equatable {
     let matchIndex: Int
 }
 
+/// NSTableView asks for row numbers. Keep only the heading positions and share
+/// the snapshot's result arrays, even for books with tens of thousands of hits.
+private struct SearchResultRows {
+    let sections: [SearchSidebarSection]
+    let totalMatches: Int
+    private let limitRows: Int
+    private var headings = IndexSet()
+
+    init(_ snapshot: SearchSnapshot = .empty()) {
+        sections = snapshot.sections
+        totalMatches = snapshot.totalMatches
+        limitRows = snapshot.reachedEPUBLimit ? 1 : 0
+        var row = limitRows
+        for section in sections {
+            headings.insert(row)
+            row += section.results.count + 1
+        }
+    }
+
+    var count: Int { limitRows + sections.count + totalMatches }
+    var indices: Range<Int> { 0..<count }
+
+    func isMatch(_ row: Int) -> Bool {
+        row >= limitRows && row < count && !headings.contains(row)
+    }
+
+    func matchIndex(at row: Int) -> Int? {
+        guard isMatch(row) else { return nil }
+        return row - limitRows - headings.count(in: 0..<row)
+    }
+
+    subscript(row: Int) -> SearchResultsRow {
+        guard let header = headings.integerLessThanOrEqualTo(row) else { return .section(.epubLimit) }
+        let section = sections[headings.count(in: 0..<header)]
+        if row == header { return .section(section.heading) }
+        return .match(section.matches[row - header - 1])
+    }
+
+    func rowIndex(for key: SearchSelectionKey) -> Int? {
+        for (header, section) in zip(headings, sections) where section.sessionID == key.sessionID {
+            if let index = section.results.firstIndex(where: { $0.matchIndex == key.matchIndex }) {
+                return header + 1 + index
+            }
+        }
+        return nil
+    }
+}
+
 private final class SearchResultCellView: NSTableCellView {
     private let snippet = NSTextField(wrappingLabelWithString: "")
     private let page = NSTextField(labelWithString: "")
     private let font = NSFont.systemFont(ofSize: 12)
-    private var match: SearchSidebarMatch?
+    private var preview: (text: String, range: NSRange)?
     private var renderedWidth: CGFloat = 0
 
     override init(frame frameRect: NSRect) {
@@ -34,27 +82,31 @@ private final class SearchResultCellView: NSTableCellView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(_ match: SearchSidebarMatch, showsPage: Bool) {
-        self.match = match
-        page.isHidden = !showsPage
-        page.stringValue = String(match.pageIndex + 1)
-        page.setAccessibilityLabel(L10n.pageTitle(match.pageIndex))
+    func configure(_ match: SearchSidebarMatch, showsLocation: Bool) {
+        let preview = match.result.preview
+        self.preview = preview
+        page.isHidden = !showsLocation
+        switch match.location {
+        case .page(let index): page.stringValue = String(index + 1)
+        case .chapter(let index): page.stringValue = L10n.text("§ \(index + 1)", "第 \(index + 1) 节")
+        }
+        page.setAccessibilityLabel(match.location.title)
         page.textColor = NightModeStyle.secondaryTextColor
-        toolTip = match.previewText
+        toolTip = preview.text
         renderedWidth = 0
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
-        guard let match, bounds.width > 0, renderedWidth != bounds.width else { return }
+        guard let preview, bounds.width > 0, renderedWidth != bounds.width else { return }
         renderedWidth = bounds.width
         page.sizeToFit()
         page.setFrameOrigin(NSPoint(x: bounds.maxX - page.frame.width - 8, y: bounds.maxY - page.frame.height - 6))
         let width = max(1, bounds.width - 16 - (page.isHidden ? 0 : page.frame.width + 5))
         // Cap the context before the match so even a narrow sidebar shows the hit on line one.
-        let text = match.previewText as NSString
-        let leading = text.substring(to: match.previewMatchRange.location)
+        let text = preview.text as NSString
+        let leading = text.substring(to: preview.range.location)
         let reversed = NSAttributedString(string: String(leading.reversed()), attributes: [.font: font])
         let length = CTTypesetterSuggestLineBreak(CTTypesetterCreateWithAttributedString(reversed), 0, width * 0.56)
         let start = reversed.length - length
@@ -62,7 +114,7 @@ private final class SearchResultCellView: NSTableCellView {
         let result = NSMutableAttributedString(string: visible, attributes: [
             .font: font, .foregroundColor: NightModeStyle.primaryTextColor,
         ])
-        let range = NSRange(location: length + (start > 0 ? 1 : 0), length: match.previewMatchRange.length)
+        let range = NSRange(location: length + (start > 0 ? 1 : 0), length: preview.range.length)
         result.addAttributes([
             .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
             .backgroundColor: NightModeStyle.highlightColor(for: .pink, appearance: effectiveAppearance)
@@ -85,7 +137,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
     private let scrollView = NSScrollView()
     private let tableView = NSTableView()
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("SearchResultColumn"))
-    private var rows: [SearchResultsRow] = []
+    private var rows = SearchResultRows()
     /// Survives `reloadData` / store churn better than `tableView.selectedRow` alone.
     private var selectedMatchKey: SearchSelectionKey?
     private var displayedSearchSource: SearchSnapshotSource?
@@ -206,7 +258,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
     }
 
     func selectionSummary() -> (selectedIndex: Int?, totalMatches: Int) {
-        (selectedMatchIndex(), totalMatchCount())
+        (selectedMatchIndex(), rows.totalMatches)
     }
 
     @objc
@@ -214,11 +266,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
         guard notification.affects(windowID: windowID) else { return }
         let change = notification.documentStoreChange
         guard change.intersection([.content, .tabs, .search]).isEmpty == false else { return }
-        if change == .all {
-            documentStore.rebuildSearchIfNeeded(in: windowID)
-            guard displayedSearchSource != documentStore.searchSnapshot(in: windowID).source else { return }
-        }
-        rebuildRows()
+        rebuildRows(resultsChanged: change.contains(.search) && change != .all)
     }
 
     @objc
@@ -231,17 +279,16 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
         // The first click already activated the selected match.
     }
 
-    private func rebuildRows() {
+    private func rebuildRows(resultsChanged: Bool = true) {
         guard isViewLoaded else { return }
         documentStore.rebuildSearchIfNeeded(in: windowID)
         let snapshot = documentStore.searchSnapshot(in: windowID)
+        guard resultsChanged || displayedSearchSource != snapshot.source else { return }
         displayedSearchSource = snapshot.source
         let previousSelection = selectedMatchKey ?? selectedMatch().map {
             SearchSelectionKey(sessionID: $0.sessionID, matchIndex: $0.matchIndex)
         }
-        rows = snapshot.sections.flatMap { section in
-            [SearchResultsRow.section(section.heading)] + section.matches.map { .match($0) }
-        }
+        rows = SearchResultRows(snapshot)
         tableView.reloadData()
 
         if let previousSelection,
@@ -260,7 +307,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
     }
 
     private func selectMatch(offset: Int) -> SearchSidebarMatch? {
-        guard rows.isEmpty == false else { return nil }
+        guard rows.totalMatches > 0 else { return nil }
         let direction = offset >= 0 ? 1 : -1
         guard let currentRow = currentMatchRow(for: direction) else { return nil }
         if selectedMatchKey == nil, tableView.selectedRow < 0 {
@@ -270,7 +317,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
         var row = currentRow
         for _ in 0..<rows.count {
             row = (row + direction + rows.count) % rows.count
-            if case .match = rows[row] {
+            if rows.isMatch(row) {
                 return selectRow(row)
             }
         }
@@ -295,28 +342,14 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
         if tableView.selectedRow >= 0 {
             return tableView.selectedRow
         }
-        return direction >= 0 ? firstMatchRow() : lastMatchRow()
-    }
-
-    private func firstMatchRow() -> Int? {
-        rows.firstIndex {
-            if case .match = $0 { return true }
-            return false
-        }
-    }
-
-    private func lastMatchRow() -> Int? {
-        rows.lastIndex {
-            if case .match = $0 { return true }
-            return false
-        }
+        return direction >= 0 ? rows.indices.first(where: rows.isMatch) : rows.count - 1
     }
 
     private func rowIndex(for key: SearchSelectionKey) -> Int? {
-        rows.firstIndex { row in
-            guard case let .match(match) = row else { return false }
-            return match.sessionID == key.sessionID && match.matchIndex == key.matchIndex
-        }
+        let row = tableView.selectedRow
+        if rows.isMatch(row), case let .match(match) = rows[row],
+           match.sessionID == key.sessionID, match.matchIndex == key.matchIndex { return row }
+        return rows.rowIndex(for: key)
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
@@ -324,15 +357,11 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        guard rows.indices.contains(row) else { return false }
-        if case .match = rows[row] {
-            return true
-        }
-        return false
+        rows.isMatch(row)
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        guard rows.indices.contains(row), case .match = rows[row] else { return nil }
+        guard rows.isMatch(row) else { return nil }
         let view = ThemedTableRowView()
         view.selectionCornerRadius = 7
         view.selectionInsets = NSSize(width: 0, height: 1)
@@ -342,12 +371,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard rows.indices.contains(row) else { return 24 }
-        switch rows[row] {
-        case .section:
-            return 26
-        case .match:
-            return 42
-        }
+        return rows.isMatch(row) ? 42 : 26
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -379,7 +403,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
             let identifier = NSUserInterfaceItemIdentifier("SearchMatchCell")
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? SearchResultCellView
                 ?? makeMatchCell(identifier: identifier)
-            cell.configure(match, showsPage: displayedSearchSource?.scope == .allOpen)
+            cell.configure(match, showsLocation: displayedSearchSource?.scope == .allOpen)
             return cell
         }
     }
@@ -409,7 +433,7 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
     }
 
     private func notifySelectionChanged() {
-        onSelectionChanged?(selectedMatchIndex(), totalMatchCount())
+        onSelectionChanged?(selectedMatchIndex(), rows.totalMatches)
     }
 
     private func syncTableColumnWidth() {
@@ -419,29 +443,8 @@ final class SearchResultsViewController: NSViewController, NSTableViewDataSource
         column.width = targetWidth
     }
 
-    private func totalMatchCount() -> Int {
-        rows.reduce(into: 0) { count, row in
-            if case .match = row {
-                count += 1
-            }
-        }
-    }
-
     private func selectedMatchIndex() -> Int? {
-        let selectedRow = selectedMatchKey.flatMap(rowIndex(for:)) ?? {
-            rows.indices.contains(tableView.selectedRow) ? tableView.selectedRow : nil
-        }()
-        guard let selectedRow else { return nil }
-
-        var currentIndex = 0
-        for (rowIndex, row) in rows.enumerated() {
-            if case .match = row {
-                if rowIndex == selectedRow {
-                    return currentIndex
-                }
-                currentIndex += 1
-            }
-        }
-        return nil
+        let row = selectedMatchKey.flatMap(rowIndex(for:)) ?? tableView.selectedRow
+        return rows.matchIndex(at: row)
     }
 }

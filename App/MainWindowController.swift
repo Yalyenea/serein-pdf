@@ -632,6 +632,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         splitViewController.readerWorkspaceViewController
     }
 
+    private var hasActivePDF: Bool { documentStore.activeSession(in: windowID)?.isPDF == true }
+
     func fitReaderToWidth() { readerWorkspace.fitToWidth() }
     func fitReaderToTextWidth() { readerWorkspace.fitToTextWidth() }
     func fitReaderToHeight() { readerWorkspace.fitToHeight() }
@@ -648,6 +650,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func navigateForward() { readerWorkspace.navigateForward() }
 
     func beginPageJump() {
+        guard documentStore.activeSession(in: windowID)?.isBlank == false else { return }
         readerWorkspace.cancelSplitPicker()
         let reader = readerWorkspace.activeReaderViewController()
         reader.setAllPagesOverviewActive(false)
@@ -674,6 +677,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func organizePages() {
+        guard hasActivePDF else { return }
         readerWorkspace.cancelSplitPicker()
         readerWorkspace.activeReaderViewController().organizePages()
     }
@@ -685,6 +689,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func editPDF(with tool: PDFMarkupTool? = nil) {
+        guard hasActivePDF else { return }
         readerWorkspace.cancelSplitPicker()
         let reader = readerWorkspace.activeReaderViewController()
         if tool == nil, reader.pdfEditor != nil { reader.endPDFEditing() }
@@ -693,10 +698,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @discardableResult
     func toggleAllPagesOverview() -> Bool {
-        splitViewController.readerViewController.toggleAllPagesOverview()
+        guard hasActivePDF else { return false }
+        return splitViewController.readerViewController.toggleAllPagesOverview()
     }
 
     func toggleRightSidebarMode() {
+        guard hasActivePDF else { return }
         splitViewController.rightSidebarViewController.toggleMode()
     }
 
@@ -706,9 +713,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @discardableResult
     func toggleReadingFocusMode() -> Bool {
-        guard documentStore.activeSession(in: windowID)?.isBlank == false else {
-            return isReadingFocusModeEnabled
-        }
+        guard documentStore.activeSession(in: windowID)?.isBlank == false else { return isReadingFocusModeEnabled }
         return splitViewController.readerWorkspaceViewController.toggleReadingFocusMode()
     }
 
@@ -719,7 +724,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     @discardableResult
     func toggleHorizontalPanLock() -> Bool {
         guard let session = documentStore.activeSession(in: windowID),
-              session.isBlank == false,
+              session.isPDF,
               session.displayMode.usesBookLayout == false else {
             return isHorizontalPanLocked
         }
@@ -808,7 +813,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return
         }
 
-        guard documentStore.activeSession(in: windowID)?.isBlank == false else { return }
+        guard hasActivePDF else { return }
         enterDemoMode()
     }
 
@@ -1056,6 +1061,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func closeSession(_ sessionID: UUID, collapseSplitKeeping survivorPane: ReaderPane?) {
+        flushPendingReadingPositions()
         documentStore.close(sessionID: sessionID, from: windowID)
 
         guard let survivorPane,
@@ -1233,6 +1239,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func saveAnnotations() throws {
+        guard hasActivePDF else { return }
         try readerWorkspace.saveAnnotations()
     }
 

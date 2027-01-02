@@ -72,7 +72,7 @@ final class RightSidebarViewController: NSViewController {
     private var modeBarWidth: NSLayoutConstraint!
     private let modeContentGuide = NSLayoutGuide()
     private var modeHeaderConstraints: [NSLayoutConstraint] = []
-    private var lastAppliedDocumentPresence: Bool?
+    private var appliedDocumentKind: DocumentKind?
     private var appliedMode: RightSidebarMode?
     private var pageScrollBeforeSearch: (sessionID: UUID, origin: NSPoint)?
 
@@ -123,9 +123,7 @@ final class RightSidebarViewController: NSViewController {
         annotationsViewController.onChangeHighlightColor = { [weak self] group, color in
             self?.onChangeAnnotationColor?(group, color)
         }
-        applyMode()
-        applyDocumentPresence()
-        updateThumbnailBinding()
+        applyStateFromStore()
     }
 
     deinit {
@@ -249,16 +247,6 @@ final class RightSidebarViewController: NSViewController {
         }
     }
 
-    private func applyDocumentPresence() {
-        let hasDocument = activeDocument() != nil
-        guard hasDocument != lastAppliedDocumentPresence else { return }
-        lastAppliedDocumentPresence = hasDocument
-
-        modeBar.isHidden = !hasDocument
-        setModeContentHidden(!hasDocument)
-        view.needsLayout = true
-    }
-
     private func setModeContentHidden(_ hidden: Bool) {
         outlineViewController.view.isHidden = hidden || appliedMode != .outline
         pagesGrid.isHidden = hidden || appliedMode != .pages
@@ -274,14 +262,17 @@ final class RightSidebarViewController: NSViewController {
     }
 
     private func applyMode() {
+        let session = activeDocument()
+        let kind = session?.kind ?? .blank
         let mode = documentStore.rightSidebarMode(in: windowID)
-        guard appliedMode != mode else { return }
-        for button in modeButtons {
-            button.state = button.tag == mode.rawValue ? .on : .off
+        guard appliedMode != mode || appliedDocumentKind != kind else { return }
+        for (button, option) in zip(modeButtons, RightSidebarMode.allCases) {
+            button.isHidden = session.map { !option.supports($0) } ?? false
+            button.state = option == mode ? .on : .off
             button.refreshChromeColors()
         }
 
-        if appliedMode == .pages, mode == .search, let id = activeDocument()?.id, pagesPDFView != nil {
+        if appliedMode == .pages, mode == .search, let id = session?.id, pagesPDFView != nil {
             pageScrollBeforeSearch = (id, pagesGrid.scrollOrigin)
         } else if mode != .pages {
             pageScrollBeforeSearch = nil
@@ -291,7 +282,9 @@ final class RightSidebarViewController: NSViewController {
             addModeView(annotationsViewController.view, in: view)
         }
         appliedMode = mode
-        setModeContentHidden(lastAppliedDocumentPresence != true)
+        appliedDocumentKind = kind
+        modeBar.isHidden = session == nil
+        setModeContentHidden(session == nil)
 
         view.needsLayout = true
     }
@@ -399,7 +392,6 @@ final class RightSidebarViewController: NSViewController {
 
     func applyStateFromStore() {
         applyMode()
-        applyDocumentPresence()
         updateThumbnailBinding()
     }
 

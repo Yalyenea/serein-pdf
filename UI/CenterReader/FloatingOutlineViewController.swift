@@ -225,7 +225,7 @@ final class FloatingOutlineViewController: NSViewController {
         )
         let heightLimit = min(configuredHeightLimit, maximumAvailableHeight)
         let outlineWidth = Self.expandedWidth - Self.panelContentInset * 2
-        let naturalHeight = outlineViewController.preferredContentHeight(for: outlineWidth)
+        let naturalHeight = outlineViewController.preferredContentHeight(for: outlineWidth, limit: heightLimit)
             + Self.panelBottomInset
         return min(naturalHeight, heightLimit)
     }
@@ -447,7 +447,10 @@ final class FloatingOutlineViewController: NSViewController {
             hasFloatingState = false
         }
         guard !isSuppressed, !pinned else {
-            hideFloatingOutline(clearItems: false)
+            let sourceChanged = !items.isEmpty
+                && displayedSourceFingerprint?.sessions.first?.id != documentStore.activeSessionID(in: windowID)
+            if sourceChanged { displayedSourceFingerprint = nil }
+            hideFloatingOutline(clearItems: sourceChanged)
             return
         }
 
@@ -485,9 +488,7 @@ final class FloatingOutlineViewController: NSViewController {
             ? liveReadingLocation ?? storedLocation : storedLocation
         guard forceMarkerUpdate || displayedActiveLocation != activeLocation else { return }
         displayedActiveLocation = activeLocation
-        let nextActiveItemIndex = activeLocation.flatMap {
-            locationResolver.activeEntryIndex(at: $0.position, sessionIDs: $0.sessionIDs)
-        }
+        let nextActiveItemIndex = activeLocation.flatMap(locationResolver.activeEntryIndex(at:))
         let activeItemChanged = activeItemIndex != nextActiveItemIndex
         guard activeItemChanged || forceMarkerUpdate else { return }
         activeItemIndex = nextActiveItemIndex

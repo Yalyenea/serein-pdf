@@ -295,6 +295,7 @@ final class TranslationPanelContent: GlassSurfaceView {
 
     func display(_ translation: SelectionTranslation) {
         retryButton.isHidden = true
+        addButton.isHidden = !translation.hasAnnotationSource
         addButton.isEnabled = false
         copyButton.isEnabled = false
         targetSpeechButton.isEnabled = false
@@ -311,7 +312,7 @@ final class TranslationPanelContent: GlassSurfaceView {
             resultText = text
             hasResult = true
             addButton.isEnabled = translation.canAnnotate && translation.addedGroupID == nil
-            if !translation.canAnnotate {
+            if translation.hasAnnotationSource && !translation.canAnnotate {
                 addButton.toolTip = L10n.text("This PDF does not allow annotations.", "此 PDF 不允许添加批注。")
             }
             copyButton.isEnabled = true

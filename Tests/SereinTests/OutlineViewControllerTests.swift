@@ -6,6 +6,30 @@ import Testing
 @MainActor
 struct OutlineViewControllerTests {
     @Test
+    func longOutlineOnlyMountsRowsNearViewportAndRevealsDistantChapters() throws {
+        let store = makeIsolatedDocumentStore()
+        let id = store.defaultWindowID
+        let nodes = (0..<1_200).map { index in
+            OutlineNode(title: "Chapter \(index)", destination: .epub(.init(chapter: index, fragment: nil)), children: [])
+        }
+        let book = DocumentSession(url: URL(fileURLWithPath: "long.epub"), outlineTree: nodes, isOutlineLoaded: true)
+        store.sessions = [book]
+        store.windowWorkspaces[0] = WindowWorkspace(id: id, sessionIDs: [book.id], primarySessionID: book.id)
+        let controller = OutlineViewController(documentStore: store, windowID: id)
+        controller.view.frame = NSRect(x: 0, y: 0, width: 260, height: 320)
+        controller.view.layoutSubtreeIfNeeded()
+        let scroll = try #require(outlineScrollView(in: controller.view))
+        #expect(outlineRows(in: controller.view).count < 60)
+        store.updateEPUBPosition(.init(chapter: 1_100, offset: 0), scaleFactor: 1, for: book.id)
+        let rows = outlineRows(in: controller.view)
+        #expect(rows.count < 60)
+        #expect(rows.contains { $0.path == [1_100] && $0.frame.intersects(scroll.contentView.bounds) })
+        #expect(!rows.contains { $0.path == [0] })
+        scroll.contentView.scroll(to: .zero)
+        #expect(outlineRows(in: controller.view).contains { $0.path == [0] })
+    }
+
+    @Test
     func sidebarFilterTracksThemeDuringEditing() throws {
         _ = NSApplication.shared
         let original = ThemeManager.shared.selection
@@ -222,7 +246,7 @@ struct OutlineViewControllerTests {
         #expect(controller.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         #expect(requests == [OutlineNavigationRequest(
             sessionID: session.id,
-            position: ReadingPosition(pageIndex: 1, point: CGPoint(x: 48, y: 180))
+            destination: .pdf(ReadingPosition(pageIndex: 1, point: CGPoint(x: 48, y: 180)))
         )])
         #expect(field.stringValue.isEmpty)
         #expect(completionCount == 1)
@@ -417,11 +441,11 @@ struct OutlineViewControllerTests {
         #expect(requests == [
             OutlineNavigationRequest(
                 sessionID: session.id,
-                position: ReadingPosition(pageIndex: 0, point: samePagePoint)
+                destination: .pdf(ReadingPosition(pageIndex: 0, point: samePagePoint))
             ),
             OutlineNavigationRequest(
                 sessionID: session.id,
-                position: ReadingPosition(pageIndex: 1, point: differentPagePoint)
+                destination: .pdf(ReadingPosition(pageIndex: 1, point: differentPagePoint))
             ),
         ])
         #expect(store.session(for: session.id)?.lastReadPosition == positionBeforeClicks)
@@ -683,7 +707,7 @@ struct OutlineViewControllerTests {
 
         #expect(request == OutlineNavigationRequest(
             sessionID: sessions[1].id,
-            position: ReadingPosition(pageIndex: 0, point: targetPoint)
+            destination: .pdf(ReadingPosition(pageIndex: 0, point: targetPoint))
         ))
     }
 }

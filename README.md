@@ -4,7 +4,7 @@
   <img src="Resources/AppIcon.png" width="96" alt="Serein icon">
 </p>
 
-A minimal PDF reader for macOS, built with Swift, AppKit, and PDFKit.
+A native PDF and EPUB reader for macOS, built with Swift, AppKit, PDFKit, and TextKit.
 
 [Website](https://serein.yfff.me) · [User guide](https://serein.yfff.me/guide.html) · [中文指南](docs/guide.md) · [Intro video](#intro-video) · [Split view demo (17s)](https://serein.yfff.me/#split-demo) · [Download](https://github.com/Yalyenea/serein-pdf/releases/latest) · [Changelog](CHANGELOG.md)
 
@@ -24,13 +24,14 @@ Choose **Serein → Check for Updates** to see release highlights and instructio
 
 ![Serein reading a PDF with an outline in the sidebar](Website/assets/serein-reader-light.webp)
 
-- **Blank page.** Press `⌘T` to open a blank tab. Open a PDF or click a recent file beneath the wordmark. Hover over a filename to see its folder. Settings → General → Blank page lets you hide the actions or show up to 20 recent files.
+- **Blank page.** Press `⌘T` to open a blank tab. Open a PDF or EPUB, or click a recent file beneath the wordmark. Hover over a filename to see its folder. Settings → General → Blank page lets you hide the actions or show up to 20 recent files.
+- **EPUB reading.** Adjust the text size, follow links and footnotes, search chapters, and translate selected text. Serein remembers your reading position and text size. TextKit lays out the visible part of the book without a web view.
 - **Tabs and windows.** Choose sidebar or titlebar tabs for each window in Settings → Layout. Put the navigator on either side, with vertical tabs opposite it or stacked above it. Drag tabs between windows. Hover over the document button to see hidden tabs, or search the titlebar overflow list when tabs no longer fit.
 - **Reading layout.** Choose Compact for an edge-to-edge reader or Comfortable for a small inset with rounded corners. Settings uses the same panel style. On macOS 26 or later, turn Liquid Glass on or off independently.
-- **Split reading.** Drag a PDF tab to a pane’s edge to split it, or to its center to replace the PDF. To compare two parts of one PDF, press `B` or `⇧B`, then Return. Each pane keeps its own reading position and zoom. Drag the page counter onto another pane to swap them, or to an edge to move the pane. Press `⇧⌘Return` to expand a pane and again to restore the layout.
-- **Reading modes.** Choose single-page, two-page, or book layouts with optional continuous scrolling.
+- **Split reading.** Drag a tab to a pane’s edge to split it, or to its center to replace the document. To compare two parts of one PDF or EPUB, press `B` or `⇧B`, then Return. Each pane keeps its own reading position and zoom. Drag the counter onto another pane to swap them, or to an edge to move the pane. Press `⇧⌘Return` to expand a pane and again to restore the layout.
+- **PDF reading modes.** Choose single-page, two-page, or book layouts with optional continuous scrolling.
 - **All Pages Overview.** Press `⇧⌘O` to browse thumbnails around your current page. Type a page number or use the arrow keys, hold Space to preview, then press Return to jump or Esc to go back. Pinch to resize thumbnails for each PDF.
-- **Navigation.** Pin the floating outline to keep it open. Search the current PDF or all open documents in the window, then close Find to return to the previous panel.
+- **Navigation.** Pin the floating outline to keep it open. Search the current document or all open PDFs and EPUBs in the window, then close Find to return to the previous panel.
 - **Annotations.** Click an existing mark to recolor it, copy the passage, comment or delete. Customize six colors in Settings → General → Annotations. All windows and panes remember your last choice across launches. Export notes as Markdown, plain text, or JSON.
 - **PDF editing.** Press `⌘E` or choose an action from **Tools** to add text, images, signatures, shapes, and freehand marks. Drag the toolbar to any edge.
 - **Tools & Menus.** In Settings → Tools & Menus, choose a toolbar or context menu. Drag actions to reorder them, switch them on or off, or click a shortcut to record a new one. To keep a signature button handy, choose Reading, set All Toolbars to Always Show, and enable Add Signature.
@@ -41,11 +42,17 @@ Choose **Serein → Check for Updates** to see release highlights and instructio
 - **Copy as LaTeX.** Double-click an equation or select a passage that includes math, then press `⇧⌥⌘C`. Serein keeps the surrounding prose and converts recognized formulas to LaTeX on your Mac.
 - **Image copying.** Right-click an embedded image to copy it, or choose Copy Area and drag around a chart, text, or annotations. Release to copy; press Escape to cancel.
 - **Themes.** Press `⌘K` then `T` to search the presets. Preview with ↑ and ↓, press Return to save, or press Escape to cancel. Customize the page and window colors separately.
-- **Translation.** Translate Chinese and English selections, look up words, and save translations as comments.
+- **Translation.** Translate Chinese and English selections, look up words, and save translations as PDF comments.
 - **PDF library.** Browse local folders and reopen recent documents.
 - **Live reload.** Read PDFs alongside LaTeX or Typst and see updates as you compile.
 - **Presentation.** Present full screen with a pen and laser pointer.
 - **Keyboard controls.** A command palette, Vim-style navigation, and customizable shortcuts.
+
+### Reading an EPUB
+
+Press `⌘O` to open a DRM-free, reflowable EPUB 2 or 3 book. Use `⌘=` and `⌘-` to change the text size. The counter shows sections, so `§ 2 / 12` means the second of twelve sections. Click the counter or press `⌥⌘G` to enter a section number. Use `⌘[` and `⌘]` to return from a footnote and jump forward again.
+
+Serein reads XHTML chapters with basic formatting and local images. Fixed-layout books, scripts, and full CSS styling are unsupported. Annotations, page editing, continuous reading across files, and the folder library are PDF features.
 
 ### Working with a PDF
 
@@ -67,9 +74,9 @@ Choose **Export Editable Copy** to keep editing. Choose **Export Flattened Copy*
 | Command palette | `⇧⌘P` |
 | Choose a theme | `⌘K` then `T` or `⌘T` |
 | Print | `⌘P` |
-| Open PDFs | `⌘O` |
+| Open PDFs or EPUBs | `⌘O` |
 | All Pages Overview | `⇧⌘O` |
-| Find in current PDF / open PDFs | `⌘F` / `⇧⌘F` |
+| Find in current document / all open documents | `⌘F` / `⇧⌘F` |
 | Copy selection as LaTeX | `⇧⌥⌘C` |
 | Highlight / underline / strikethrough | `A` / `U` / `S` |
 | Choose a color with the palette open or in continuous markup | `1`–`6` |
@@ -77,8 +84,8 @@ Choose **Export Editable Copy** to keep editing. Choose **Export Flattened Copy*
 | Add or edit comment | `M` |
 | Translate selection | `T` |
 | Toggle outline | `O` |
-| Choose a PDF for a split to the right / below | `B` / `⇧B` |
-| Add a PDF to the right | `⌥` + click its tab |
+| Choose a document for a split to the right / below | `B` / `⇧B` |
+| Add a document to the right | `⌥` + click its tab |
 | Focus pane left / down / up / right | `⌃H` / `⌃J` / `⌃K` / `⌃L` |
 | Expand focused pane / restore layout | `⇧⌘Return` |
 | Focus / swap with a neighboring pane | `⌥` / `⌘` + arrow key |

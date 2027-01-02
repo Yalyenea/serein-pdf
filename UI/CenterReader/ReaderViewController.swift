@@ -36,6 +36,8 @@ final class ReaderViewController: NSViewController {
     let documentStore: DocumentStore
     let windowID: UUID
     let pdfView = ReaderPDFView()
+    private(set) var epubReader: EPUBReader?
+    var readingResponder: NSView { epubReader?.textView ?? pdfView }
     var onFocusRequested: (() -> Void)?
     var onFindActionRequested: ((FindNavigationAction) -> Void)?
     var onOpenURLsRequested: (([URL]) -> Void)?
@@ -150,7 +152,15 @@ final class ReaderViewController: NSViewController {
     var isHorizontalPanLocked = false
     var readingFocusSettings: ReadingFocusSettings = .default
     var targetSessionID: UUID? {
-        willSet { if newValue != targetSessionID { endPDFEditing() } }
+        willSet {
+            guard newValue != targetSessionID else { return }
+            endPDFEditing()
+            if let epubReader {
+                epubReader.detach()
+                self.epubReader = nil
+                pdfContainerView.fillsPageBackground = false
+            }
+        }
         didSet {
             guard oldValue != targetSessionID else { return }
             pendingFindNavigationAfterSearch = nil
@@ -213,7 +223,7 @@ final class ReaderViewController: NSViewController {
         }
         pdfContainerView.pageCounterView.onReturnFocus = { [weak self] in
             guard let self else { return }
-            self.pdfView.window?.makeFirstResponder(self.pdfView)
+            self.view.window?.makeFirstResponder(self.readingResponder)
         }
         pdfContainerView.configureSplitMenu = { [documentStore] menu in
             documentStore.appConfiguration.arrange(menu, for: .splitMenu)
@@ -432,6 +442,7 @@ final class ReaderViewController: NSViewController {
     override func viewDidLayout() {
         super.viewDidLayout()
         updateNoticeLayout()
+        guard epubReader == nil else { return }
         layoutPDFTools()
         guard !isAnimatingChromeSizeChange else { return }
         defer {
@@ -504,16 +515,22 @@ final class ReaderViewController: NSViewController {
     override func viewWillDisappear() {
         super.viewWillDisappear()
         referencePreview.close()
-        flushPendingReadingPositionWriteback()
+        flushPendingReadingPosition()
     }
 
     func flushPendingReadingPosition() {
+        epubReader?.flushPosition()
         flushPendingReadingPositionWriteback()
     }
 
     var currentPosition: ReadingPosition? { currentReadingPosition() }
 
     @objc func translateSelection() {
+        if let epubReader {
+            onFocusRequested?()
+            translationController.show(selectionIn: epubReader.textView)
+            return
+        }
         guard let selection = pdfView.currentSelection,
               let sessionID = displayedSessionID else { return }
         onFocusRequested?()
@@ -820,6 +837,7 @@ final class ReaderViewController: NSViewController {
     }
 
     var selectedText: String? {
+        if let epubReader { return epubReader.textView.selectedReaderText }
         guard let text = pdfView.currentSelection?.string.map(PDFTextSanitizer.sanitize),
               text.isEmpty == false else { return nil }
         return text
@@ -841,7 +859,7 @@ final class ReaderViewController: NSViewController {
         clearSearchResults()
         lastSubmittedSearchKey = nil
         pendingFindNavigationAfterSearch = nil
-        pdfView.window?.makeFirstResponder(pdfView)
+        view.window?.makeFirstResponder(readingResponder)
     }
 
     func updateFindStatus(matchIndex: Int?, totalMatches: Int) {
@@ -862,10 +880,11 @@ final class ReaderViewController: NSViewController {
     @objc private func prepareForPageChanges(_ notification: Notification) {
         guard let mapping = notification.userInfo?["mapping"] as? PDFPageMapping else { return }
         func updated(_ entry: NavigationHistoryEntry) -> NavigationHistoryEntry? {
-            guard notification.affects(sessionID: entry.sessionID) else { return entry }
-            let old = entry.position.pageIndex
+            guard notification.affects(sessionID: entry.sessionID),
+                  case .pdf(let position) = entry.location else { return entry }
+            let old = position.pageIndex
             guard mapping.newIndex.indices.contains(old), let index = mapping.newIndex[old] else { return nil }
-            return NavigationHistoryEntry(sessionID: entry.sessionID, position: .init(pageIndex: index, point: entry.position.point))
+            return NavigationHistoryEntry(sessionID: entry.sessionID, position: .init(pageIndex: index, point: position.point))
         }
         navigationBackStack = navigationBackStack.compactMap(updated)
         navigationForwardStack = navigationForwardStack.compactMap(updated)
@@ -1146,8 +1165,37 @@ final class ReaderViewController: NSViewController {
         }
     }
 
+    private func showEPUB(_ session: DocumentSession) {
+        clearDisplayedDocument(displayedSessionID: session.id)
+        setEmptyStateVisible(false)
+        exitHighlightMode()
+        let reader = EPUBReader(session: session, store: documentStore, windowID: windowID)
+        epubReader = reader
+        reader.onJump = { [weak self, id = session.id] origin in
+            guard let self else { return }
+            self.recordNavigationOrigin(.init(sessionID: self.historySessionID(for: id), location: .epub(origin)))
+        }
+        reader.onNotice = { [weak self] message in self?.showSwitchTitleToast(message) }
+        reader.onStatusChange = { [weak self] in
+            self?.syncPageCounter()
+            self?.syncReadingFocusAvailability()
+        }
+        reader.onTranslate = { [weak self] in self?.translateSelection() }
+        reader.translatesAutoresizingMaskIntoConstraints = false
+        pdfContainerView.addSubview(reader, positioned: .above, relativeTo: pdfView)
+        NSLayoutConstraint.activate([
+            reader.topAnchor.constraint(equalTo: pdfContainerView.topAnchor),
+            reader.leadingAnchor.constraint(equalTo: pdfContainerView.leadingAnchor),
+            reader.trailingAnchor.constraint(equalTo: pdfContainerView.trailingAnchor),
+            reader.bottomAnchor.constraint(equalTo: pdfContainerView.bottomAnchor, constant: -36),
+        ])
+        pdfContainerView.fillsPageBackground = true
+        if view.window?.firstResponder === pdfView { view.window?.makeFirstResponder(reader.textView) }
+    }
+
     func refreshDisplayedDocument() {
         guard isViewLoaded else { return }
+        if epubReader != nil { return }
         defer {
             syncPDFTools()
             annotationInteraction.activeSessionID = displayedSessionID
@@ -1171,6 +1219,10 @@ final class ReaderViewController: NSViewController {
 
         guard let session = targetSession(), session.isBlank == false else {
             clearDisplayedDocument(displayedSessionID: targetSession()?.id)
+            return
+        }
+        if session.isEPUB {
+            showEPUB(session)
             return
         }
 
@@ -1293,6 +1345,7 @@ final class ReaderViewController: NSViewController {
     }
 
     func syncDisplayedStateWithoutRefreshIfPossible() -> Bool {
+        if epubReader != nil { return true }
         guard let session = targetSession(),
               session.id == displayedSessionID,
               let document = documentStore.loadedPDFDocument(for: session.id),
@@ -1511,6 +1564,7 @@ final class ReaderViewController: NSViewController {
     }
 
     func applyReaderAppearance() {
+        epubReader?.refreshTheme()
         annotationInteraction.refreshThemeAppearance()
         pdfEditor?.refreshGeometry()
         pdfEditor?.refresh()
@@ -1553,13 +1607,15 @@ final class ReaderViewController: NSViewController {
             && pdfEditor == nil
             && isReadingFocusModeEnabled
             && pdfContainerView.isHidden == false
-            && pdfView.isHidden == false
-            && pdfView.document != nil
+            && (epubReader?.excerpt != nil || (!pdfView.isHidden && pdfView.document != nil))
         pdfContainerView.setReadingFocusEnabled(isAvailable)
     }
 
     func readingFocusPageBounds(at point: NSPoint) -> NSRect? {
         let overlay = pdfContainerView.readingFocusOverlay
+        if let epubReader {
+            return overlay.convert(epubReader.bounds, from: epubReader)
+        }
         let pointInPDF = pdfView.convert(point, from: overlay)
         guard pdfView.bounds.contains(pointInPDF),
               let page = pdfView.page(for: pointInPDF, nearest: false) else { return nil }
@@ -1569,6 +1625,9 @@ final class ReaderViewController: NSViewController {
 
     func visibleReadingFocusPageCenter() -> NSPoint? {
         let overlay = pdfContainerView.readingFocusOverlay
+        if let epubReader {
+            return overlay.convert(NSPoint(x: epubReader.bounds.midX, y: epubReader.bounds.midY), from: epubReader)
+        }
         let page = pdfView.currentPage
             ?? pdfView.page(
                 for: NSPoint(x: pdfView.bounds.midX, y: pdfView.bounds.midY),

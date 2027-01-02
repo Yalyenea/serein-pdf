@@ -4,12 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>User Guide · Serein</title>
-    <meta name="description" content="Learn how to use Serein for Mac with split views, six highlight colors, PDF editing, page organization, merging, and export.">
+    <meta name="description" content="Learn how to read PDFs and EPUBs on Mac, compare documents, annotate PDFs, organize pages, and export copies.">
     <link rel="canonical" href="https://serein.yfff.me/guide.html">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://serein.yfff.me/guide.html">
     <meta property="og:title" content="User Guide · Serein">
-    <meta property="og:description" content="Read, annotate and edit PDFs, organize pages, merge files and share a flattened copy with Serein.">
+    <meta property="og:description" content="Read PDFs and EPUBs side by side, annotate PDFs, organize pages, and share copies with Serein.">
     <meta property="og:image" content="https://serein.yfff.me/assets/og-guide.jpg?v=fa4611ab">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
@@ -72,7 +72,7 @@
         <header class="guide-hero">
           <p class="eyebrow" data-i18n="guide.eyebrow">Documentation</p>
           <h1 data-i18n="guide.title">Serein User Guide</h1>
-          <p class="guide-hero__lead" data-i18n="guide.lead">Open and compare PDFs, mark passages, add text and signatures, organize pages, and choose a copy to share.</p>
+          <p class="guide-hero__lead" data-i18n="guide.lead">Read PDFs and EPUBs side by side. Learn how to annotate, edit, organize, and share PDFs.</p>
         </header>
 
         <!-- 1. Getting Started -->
@@ -85,13 +85,13 @@
             <ol>
               <li>Download the latest DMG from <a class="text-link" href="https://github.com/Yalyenea/serein-pdf/releases/latest">GitHub Releases</a> and drag <strong>Serein.app</strong> into Applications.</li>
               <li>Because releases are not notarized yet, macOS may block the first launch. Open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>.</li>
-              <li>Open PDFs with <kbd>⌘O</kbd> (you can select multiple files or entire folders), drag files onto the window, or use <strong>Recent</strong> in the menu bar and Dock menu.</li>
+              <li>Open PDFs and EPUBs with <kbd>⌘O</kbd> (you can select multiple files or entire folders), drag files onto the window, or use <strong>Recent</strong> in the menu bar and Dock menu.</li>
             </ol>
             <h3>Window layout</h3>
             <ul>
-              <li><strong>Document sidebar or titlebar</strong> lists open PDFs in this window.</li>
-              <li><strong>Center workspace</strong>: one or more PDF panes, with page counter and lock status in the lower-right corner.</li>
-              <li><strong>Navigator</strong> offers <strong>Outline</strong>, <strong>Pages</strong> (thumbnails), <strong>Search</strong>, and <strong>Annotations</strong>.</li>
+              <li><strong>Document sidebar or titlebar</strong> lists open documents in this window.</li>
+              <li>The <strong>reading area</strong> shows the page or section number in the lower-right corner of each pane.</li>
+              <li>The <strong>navigator</strong> shows the outline and search results. PDFs also have page thumbnails and annotations.</li>
             </ul>
             <div class="callout">
               <strong>Interface language:</strong> Switch between Automatic, English, and 中文 live in <strong>Settings → General → Language</strong>—no restart needed.
@@ -106,13 +106,13 @@
             <ol>
               <li>从 <a class="text-link" href="https://github.com/Yalyenea/serein-pdf/releases/latest">GitHub Releases</a> 下载最新 DMG，把 <strong>Serein.app</strong> 拖进「应用程序」。</li>
               <li>由于发布包暂未公证，首次打开若被 macOS 拦截，请前往「<strong>系统设置 → 隐私与安全性 → 仍要打开</strong>」。</li>
-              <li>按 <kbd>⌘O</kbd> 打开 PDF 或整个文件夹（支持多选，自动扫描文件夹内的 PDF），也可以直接把文件拖入窗口，或通过菜单栏 <strong>Recent（最近）</strong> 与程序坞右键打开。</li>
+              <li>按 <kbd>⌘O</kbd> 打开 PDF、EPUB 或整个文件夹（支持多选和混合打开），也可以直接把文件拖入窗口，或通过菜单栏 <strong>Recent（最近）</strong> 与程序坞右键打开。</li>
             </ol>
             <h3>三栏界面分工</h3>
             <ul>
               <li><strong>文档栏或标题栏</strong>列出当前窗口打开的文档。</li>
-              <li><strong>中栏阅读区</strong>：承载单屏或嵌套分屏阅读，右下角常驻页码和锁定状态。</li>
-              <li><strong>导航栏</strong>提供目录、页面缩略图、搜索结果和批注列表。</li>
+              <li><strong>中栏阅读区</strong>支持单屏或嵌套分屏，右下角显示 PDF 页码或 EPUB 节号。</li>
+              <li><strong>导航栏</strong>提供目录和搜索。打开 PDF 时也能查看页面缩略图和批注。</li>
             </ul>
             <div class="callout">
               <strong>界面语言：</strong>前往「设置 → 通用 → 语言」可在自动、English 与中文之间即时切换，无需重启。
@@ -135,9 +135,9 @@
             </ul>
             <h3>Switching, dragging &amp; multi-window</h3>
             <ul>
-              <li><strong>MRU switcher (<kbd>⌃Tab</kbd>)</strong>: hold <kbd>⌃</kbd> and tap <kbd>Tab</kbd> or <kbd>⇧Tab</kbd> (or arrow keys) to cycle open PDFs in this window by recent use; release <kbd>⌃</kbd> to switch, <kbd>Esc</kbd> to cancel.</li>
+              <li><strong>MRU switcher (<kbd>⌃Tab</kbd>)</strong>: hold <kbd>⌃</kbd> and tap <kbd>Tab</kbd> or <kbd>⇧Tab</kbd> (or arrow keys) to cycle open documents in this window by recent use; release <kbd>⌃</kbd> to switch, <kbd>Esc</kbd> to cancel.</li>
               <li><strong>Recent Documents (<kbd>⇧⌘Space</kbd>)</strong>: fuzzy-search recent PDFs; supports multi-select when opening normally.</li>
-              <li><strong>Move across windows</strong>: drag any tab straight into another Serein window, right-click a tab → <em>Move to Window</em>, or press <kbd>⌘K</kbd> then <kbd>⌘N</kbd> to send the current PDF to a new window (<kbd>⌘K</kbd> then <kbd>⌘M</kbd> merges all windows).</li>
+              <li><strong>Move across windows</strong>: drag any tab straight into another Serein window, right-click a tab → <em>Move to Window</em>, or press <kbd>⌘K</kbd> then <kbd>⌘N</kbd> to send the current document to a new window (<kbd>⌘K</kbd> then <kbd>⌘M</kbd> merges all windows).</li>
               <li><strong>Tab tricks</strong>: hover any tab to see its full filename; click an active tab title to rename; drag empty space in the vertical sidebar to move the window; <kbd>⇧⌘T</kbd> reopens recently closed tabs (up to 10 per window).</li>
             </ul>
             <h3>Continuous reading across multiple PDFs</h3>
@@ -175,7 +175,10 @@
         <section class="guide-section" id="reading">
           <div data-lang-content="en">
             <h2>3. Reading, Zoom &amp; Locking</h2>
-            <h3>Display modes &amp; page turns</h3>
+            <h3>Reading an EPUB</h3>
+            <p>Open a DRM-free, reflowable EPUB 2 or 3 book with XHTML chapters. Text wraps to fit each pane. Fixed layouts, scripts, and full CSS styling are unsupported. Annotations, page editing, continuous reading across files, and the folder library are PDF features.</p>
+            <p>Change the text size with <kbd>⌘=</kbd> and <kbd>⌘-</kbd>. Move down or up with <kbd>J</kbd> and <kbd>K</kbd>. The counter <code>§ 2 / 12</code> means section 2 of 12. Click it or press <kbd>⌥⌘G</kbd> to jump to another section. After following a footnote, press <kbd>⌘[</kbd> to return. Serein restores your reading position and text size when you reopen the book.</p>
+            <h3>PDF display modes &amp; page turns</h3>
             <ul>
               <li>Left ⌘1–3 selects a tab. Hold right Command for reading modes.</li>
               <li><kbd>⌘1</kbd> Single Page · <kbd>⌘2</kbd> Single Page Continuous · <kbd>⌘3</kbd> Two-Up · <kbd>⌘4</kbd> Two-Up Continuous.</li>
@@ -197,7 +200,10 @@
 
           <div data-lang-content="zh">
             <h2>3. 翻页、缩放与水平锁定</h2>
-            <h3>阅读排版与翻页</h3>
+            <h3>阅读 EPUB</h3>
+            <p>支持无 DRM、正文为 XHTML 的可重排 EPUB 2 和 EPUB 3。书中的文字会随窗口宽度重新排版。固定版式、脚本和完整 CSS 样式暂不支持。批注、页面编辑、连续阅读组和资料库仍限 PDF。</p>
+            <p>用 <kbd>⌘=</kbd> / <kbd>⌘-</kbd> 调整字号，按 <kbd>J</kbd> / <kbd>K</kbd> 向下或向上翻阅。右下角的 <code>§ 2 / 12</code> 表示全书共 12 节，当前在第 2 节。点按计数器或按 <kbd>⌥⌘G</kbd> 输入节号。点击书内脚注后，按 <kbd>⌘[</kbd> 返回原处。重新打开书籍时会恢复阅读位置和字号。</p>
+            <h3>PDF 阅读排版与翻页</h3>
             <ul>
               <li>左 ⌘1–3 切换标签页。按住右侧 ⌘ 切换阅读模式。</li>
               <li><kbd>⌘1</kbd> 单页 · <kbd>⌘2</kbd> 单页连续 · <kbd>⌘3</kbd> 双页 · <kbd>⌘4</kbd> 双页连续。</li>
@@ -281,28 +287,28 @@
         <section class="guide-section" id="splits">
           <div data-lang-content="en">
             <h2>5. Split view</h2>
-            <p>Drag a PDF tab from the titlebar or sidebar to any edge of the reading area to split it. Drag another tab to the bottom of either pane to stack two PDFs on that side. Drop a tab in the center to replace the PDF in that pane.</p>
+            <p>Drag a document tab from the titlebar or sidebar to any edge of the reading area to split it. Drag another tab to the bottom of either pane to stack two documents on that side. Drop a tab in the center to replace the document in that pane.</p>
             <ul>
-              <li>Press <kbd>B</kbd> to split right or <kbd>⇧B</kbd> to split below. Press <kbd>Return</kbd> to <strong>compare two parts of one PDF</strong>. Both panes start at the same position and let you scroll and zoom independently. You can also choose an open or recent PDF, or cancel with <kbd>Esc</kbd> or <kbd>⌘W</kbd>.</li>
-              <li><strong>Click a tab</strong> to focus the pane displaying that PDF. Click another tab to replace the focused pane’s PDF. Option-click a tab to add a new pane on the right.</li>
+              <li>Press <kbd>B</kbd> to split right or <kbd>⇧B</kbd> to split below. Press <kbd>Return</kbd> to <strong>compare two parts of one PDF or EPUB</strong>. Both panes start at the same position and let you scroll and zoom independently. You can also choose an open or recent document, or cancel with <kbd>Esc</kbd> or <kbd>⌘W</kbd>.</li>
+              <li><strong>Click a tab</strong> to focus the pane displaying that document. Click another tab to replace the document in the focused pane. Option-click a tab to add a new pane on the right.</li>
               <li><strong>Drag the page counter</strong> from the bottom right to the center of another pane to swap them. Drop the counter on an edge to move the pane there. Right-click the counter to equalize pane sizes, expand or close a pane, or exit split view.</li>
               <li>The numbers on the tabs match those beside the page counters. A bold number and a short line at the bottom mark the active pane. Use Option–Arrow to <strong>move focus</strong> or Command–Arrow to swap panes. You can also use <kbd>⌃H</kbd>, <kbd>⌃J</kbd>, <kbd>⌃K</kbd>, and <kbd>⌃L</kbd> to focus left, down, up, and right.</li>
               <li>Press <kbd>⇧⌘Return</kbd> to <strong>expand the focused pane</strong>. Press the same shortcut again or click the restore icon beside the page counter to bring back the layout and reading positions.</li>
-              <li>In split view, <kbd>⌘W</kbd> closes the focused pane. Press <kbd>⌃⌘\</kbd> to <strong>exit split view</strong> and keep the focused PDF on screen.</li>
+              <li>In split view, <kbd>⌘W</kbd> closes the focused pane. Press <kbd>⌃⌘\</kbd> to <strong>exit split view</strong> and keep the focused document on screen.</li>
             </ul>
             <p>Each pane needs at least 320 × 160 pt. When you reopen Serein, it restores the layout, pane sizes, focus, and reading positions.</p>
           </div>
 
           <div data-lang-content="zh">
             <h2>5. 嵌套分屏对照</h2>
-            <p>从标题栏或侧栏把 PDF 标签拖到阅读区任一边缘即可分屏。再把另一个标签拖到某个窗格的下边缘，就能在这一侧上下对照。把标签拖到窗格中央可替换其中的 PDF。</p>
+            <p>把标题栏或侧栏中的文档标签拖到阅读区边缘即可分屏。把另一份文档拖到窗格下边缘可上下对照，拖到中央则替换该窗格中的文档。</p>
             <ul>
-              <li>按 <kbd>B</kbd> 向右分屏，或按 <kbd>⇧B</kbd> 向下分屏。直接按 <kbd>Return</kbd> 可<strong>对照同一份 PDF</strong>，两个窗格从同一位置开始，能分别滚动和缩放。也可在列表中选择已打开或最近读过的其他 PDF。按 <kbd>Esc</kbd> 或 <kbd>⌘W</kbd> 取消。</li>
-              <li><strong>单击标签</strong>时，如果这份 PDF 已在分屏中显示，就会聚焦对应窗格。单击其他标签只替换当前窗格的 PDF。按住 <kbd>⌥</kbd> 单击标签可在右侧新增窗格。</li>
+              <li>按 <kbd>B</kbd> 向右分屏，或按 <kbd>⇧B</kbd> 向下分屏。直接按 <kbd>Return</kbd> 可<strong>对照同一份 PDF 或 EPUB</strong>，两个窗格从同一位置开始，能分别滚动和缩放。也可在列表中选择已打开或最近读过的其他文档。按 <kbd>Esc</kbd> 或 <kbd>⌘W</kbd> 取消。</li>
+              <li><strong>单击标签</strong>时，如果这份文档已在分屏中显示，就会聚焦对应窗格。单击其他标签只替换当前窗格的文档。按住 <kbd>⌥</kbd> 单击标签可在右侧新增窗格。</li>
               <li><strong>拖动右下角的页码</strong>，放到另一窗格中央可交换位置，放到边缘可将窗格移到该处。右键单击页码可均分布局、放大或关闭窗格，也可退出分屏。</li>
               <li>标签与页码旁的编号一一对应。当前窗格的编号加粗，底部有一条短线。用 <kbd>⌥</kbd> + 方向键<strong>切换焦点</strong>，用 <kbd>⌘</kbd> + 方向键交换相邻窗格。<kbd>⌃H</kbd>、<kbd>⌃J</kbd>、<kbd>⌃K</kbd>、<kbd>⌃L</kbd> 分别向左、下、上、右切换焦点。</li>
               <li>按 <kbd>⇧⌘Return</kbd> 可<strong>放大当前窗格</strong>，让它占满阅读区。再按一次，或点击页码旁的还原图标，即可恢复分屏布局和各窗格的阅读位置。</li>
-              <li>分屏时按 <kbd>⌘W</kbd> 只关闭当前窗格。按 <kbd>⌃⌘\</kbd> 可<strong>退出分屏</strong>，只显示当前窗格的 PDF。</li>
+              <li>分屏时按 <kbd>⌘W</kbd> 只关闭当前窗格。按 <kbd>⌃⌘\</kbd> 可<strong>退出分屏</strong>，只显示当前窗格的文档。</li>
             </ul>
             <p>每个窗格至少需要 320 × 160 pt。重新打开 Serein 时，布局、窗格比例、焦点和各窗格的阅读位置都会恢复。</p>
           </div>
@@ -369,7 +375,7 @@
             <ul>
               <li><strong>Copy Embedded Image</strong>: right-click any image inside a PDF → <em>Copy Image</em> to extract it cleanly with rotation, clipping, and transparency preserved.</li>
               <li><strong>Copy Area…</strong>: right-click anywhere on a page → <em>Copy Area…</em> and drag a rectangle to copy charts, equations, text, and annotations as a crisp 2× white-background image (<kbd>Esc</kbd> or right-click cancels).</li>
-              <li><strong>Whole page &amp; path</strong>: <kbd>⌥⌘C</kbd> copies the current page as a 2× PNG; <kbd>⇧⌘C</kbd> copies the PDF file path; <kbd>⌘R</kbd> reveals the file in Finder.</li>
+              <li><strong>Whole page &amp; path</strong>: <kbd>⌥⌘C</kbd> copies the current page as a 2× PNG; <kbd>⇧⌘C</kbd> copies the current document path; <kbd>⌘R</kbd> reveals the file in Finder.</li>
             </ul>
           </div>
 
@@ -435,7 +441,7 @@
             <h2>7. Outline, Search, Focus &amp; Presentation</h2>
             <ul>
               <li><strong>Outline (<kbd>O</kbd>)</strong> follows the chapter at the top of the reading pane. When the outline is hidden, hover over the rail on the navigator side or press <kbd>O</kbd> to filter headings. Drag the top or bottom edge to resize it. Click the pin to keep the outline open with your filter and scroll position intact.</li>
-              <li><strong>Search (<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>)</strong>: <kbd>⌘F</kbd> searches the current document (auto-filling selected text); <kbd>⇧⌘F</kbd> searches across all open PDFs in the window. Toggle <code>Aa</code> (case-sensitive) and <code>Word</code> (whole word) right in the find bar; step hits with <kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> or <kbd>↩</kbd>. Closing Find restores the previous panel or hides the navigator again unless you changed it yourself.</li>
+              <li><strong>Search (<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>)</strong>: <kbd>⌘F</kbd> searches the current document (auto-filling selected text); <kbd>⇧⌘F</kbd> searches all open PDFs and EPUBs in the window. A match in another visible document takes you to its pane. Toggle <code>Aa</code> (case-sensitive) and <code>Word</code> (whole word) right in the find bar; step hits with <kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> or <kbd>↩</kbd>. Closing Find restores the previous panel or hides the navigator again unless you changed it yourself.</li>
               <li><strong>Reading Focus Band (<kbd>F</kbd> / <kbd>⌥F</kbd>)</strong>: dims the page outside a soft spotlight band that follows your cursor without blocking selection, links, or scrolling. Press <kbd>⌥F</kbd> to adjust width (Page / Column / Custom) and height for the current window.</li>
               <li>Dots mark common settings on sliders for reading focus, scrolling speed, floating outline height and drawing styles.</li>
               <li><strong>All Pages Overview (<kbd>⇧⌘O</kbd>)</strong> marks your reading position with a dot and outlines the selected page. Use the arrow keys or <kbd>H/J/K/L</kbd> to move, or type a page number. Hold Space to preview and release it to return to the grid. Click a thumbnail or press Return to jump, or press <kbd>Esc</kbd> to go back. Pinch or use the zoom shortcuts to resize thumbnails. Serein remembers the size for each PDF.</li>
@@ -448,7 +454,7 @@
             <h2>7. 目录、搜索、阅读聚焦与演示</h2>
             <ul>
               <li><strong>浮动目录（<kbd>O</kbd>）</strong>跟随阅读区顶部的章节。导航栏未显示目录时，阅读区同侧显示目录轨。悬停或按 <kbd>O</kbd> 展开并筛选，拖动上下边缘调整高度。点击图钉固定目录，保留筛选和滚动位置。</li>
-              <li><strong>当前与跨文档搜索（<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>）</strong>：<kbd>⌘F</kbd> 搜索当前 PDF（有选区时自动带入），<kbd>⇧⌘F</kbd> 跨当前窗口全部已打开 PDF 搜索。搜索条支持切换 <code>Aa</code>（区分大小写）和 <code>Word</code>（全词匹配），<kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> 或连按 <kbd>↩</kbd> 跳转命中。关闭搜索会恢复原面板或收起临时展开的导航栏。搜索中手动切换的面板会保留。</li>
+              <li><strong>当前与跨文档搜索（<kbd>⌘F</kbd> / <kbd>⇧⌘F</kbd>）</strong>：<kbd>⌘F</kbd> 搜索当前文档（有选区时自动带入），<kbd>⇧⌘F</kbd> 搜索当前窗口内所有 PDF 和 EPUB。若命中已在另一窗格显示的文档，直接跳到该窗格。搜索条支持切换 <code>Aa</code>（区分大小写）和 <code>Word</code>（全词匹配），<kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> 或连按 <kbd>↩</kbd> 跳转命中。关闭搜索会恢复原面板或收起临时展开的导航栏。搜索中手动切换的面板会保留。</li>
               <li><strong>阅读聚焦带（<kbd>F</kbd> / <kbd>⌥F</kbd>）</strong>：开启跟随鼠标的圆角高亮聚焦带、压暗周围干扰，不阻断划词、点链和滚动。按 <kbd>⌥F</kbd> 可即时调节当前窗口聚焦宽度（整页 / 单栏 / 自定义）与高度。</li>
               <li>滑轨上的圆点标出常用位置，阅读聚焦、滚动速度、浮动目录高度和绘图样式都沿用这一设计。</li>
               <li><strong>全览网格（<kbd>⇧⌘O</kbd>）</strong>用圆点标记原阅读页，细框标记选中页。用方向键或 <kbd>H/J/K/L</kbd> 移动选择，也可以直接输入页码。按住空格放大预览，松开回到网格。单击缩略图或按回车跳转，按 <kbd>Esc</kbd> 返回原阅读位置。捏合或用缩放快捷键调整缩略图大小，Serein 会为每份 PDF 记住这个尺寸。</li>
@@ -502,7 +508,7 @@
             <ul>
               <li><strong>Local deep links</strong>: open any local PDF from notes, scripts, or launchers via <code>serein://open?file=&lt;encoded file URL&gt;</code>.</li>
               <li><strong>Codex handoff</strong>: press <kbd>⌃⌘C</kbd> to send selected text (or the current page image if nothing is selected) to Codex, or <kbd>⌃⌘⇧C</kbd> to send the current PDF. Both commands are in <strong>File</strong>. Toggle this integration in <strong>Settings → General</strong>.</li>
-              <li><strong>Open With &amp; Print</strong>: use <strong>File → Open With</strong> (or tab right-click) to open a PDF in other installed apps, and <kbd>⌘P</kbd> to print with unsaved annotations in original PDF colors.</li>
+              <li><strong>Open With &amp; Print</strong>: use <strong>File → Open With</strong> (or tab right-click) to open the document in other installed apps, and <kbd>⌘P</kbd> to print with unsaved annotations in original PDF colors.</li>
             </ul>
             <h3>Configuration file</h3>
             <p>All preferences and custom shortcuts live in a plain TOML file at:</p>

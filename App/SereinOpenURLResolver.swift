@@ -4,7 +4,7 @@ enum SereinOpenURLResolverError: Error, LocalizedError, Equatable {
     case invalidDeepLink
     case invalidFileURL
     case unreadableFile(URL)
-    case notPDF(URL)
+    case unsupportedDocument(URL)
 
     var errorDescription: String? {
         switch self {
@@ -14,8 +14,8 @@ enum SereinOpenURLResolverError: Error, LocalizedError, Equatable {
             L10n.text("The Serein link must contain a local file URL.", "Serein 链接必须包含本地文件 URL。")
         case let .unreadableFile(url):
             L10n.text("Unable to read the requested file at \(url.path).", "无法读取文件 \(url.path)。")
-        case let .notPDF(url):
-            L10n.text("The requested file is not a PDF: \(url.lastPathComponent)", "该文件不是 PDF：\(url.lastPathComponent)")
+        case let .unsupportedDocument(url):
+            L10n.text("Unable to open “\(url.lastPathComponent)”. Choose a PDF or EPUB file.", "无法打开“\(url.lastPathComponent)”。请选择 PDF 或 EPUB 文件。")
         }
     }
 }
@@ -62,8 +62,8 @@ struct SereinOpenURLResolver {
               fileManager.isReadableFile(atPath: normalizedURL.path) else {
             throw SereinOpenURLResolverError.unreadableFile(normalizedURL)
         }
-        guard normalizedURL.pathExtension.compare("pdf", options: [.caseInsensitive]) == .orderedSame else {
-            throw SereinOpenURLResolverError.notPDF(normalizedURL)
+        guard DocumentKind(supportedURL: normalizedURL) != nil else {
+            throw SereinOpenURLResolverError.unsupportedDocument(normalizedURL)
         }
         return normalizedURL
     }

@@ -34,14 +34,28 @@ final class OpenDocumentSelectionResolverTests: XCTestCase {
         XCTAssertEqual(normalizedPaths(resolved), normalizedPaths([sharedPDF]))
     }
 
-    func testResolveThrowsWhenNoPDFsAreFound() throws {
+    func testResolveIncludesDirectAndNestedEPUBsOnceAlongsidePDFs() throws {
+        let root = try makeTemporaryDirectory()
+        let folder = root.appendingPathComponent("books", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let book = try createFile(named: "第一册.ePuB", in: folder)
+        let pdf = try createFile(named: "paper.pdf", in: root)
+        let other = try createFile(named: "second.epub", in: folder)
+        _ = try createFile(named: "ignored.zip", in: root)
+
+        let result = try resolver.resolve([book, pdf, root])
+
+        XCTAssertEqual(normalizedPaths(result), normalizedPaths([book, pdf, other]))
+    }
+
+    func testResolveThrowsWhenNoDocumentsAreFound() throws {
         let root = try makeTemporaryDirectory()
         let folder = root.appendingPathComponent("empty", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         _ = try createFile(named: "readme.txt", in: folder)
 
         XCTAssertThrowsError(try resolver.resolve([folder])) { error in
-            XCTAssertEqual(error as? OpenDocumentSelectionResolverError, .noPDFFilesFound)
+            XCTAssertEqual(error as? OpenDocumentSelectionResolverError, .noDocumentsFound)
         }
     }
 

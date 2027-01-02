@@ -174,7 +174,7 @@ final class DocumentStoreTests: XCTestCase {
     func testReadingStateWithoutPanLockStillDecodes() throws {
         let state = PersistedReadingState(
             url: URL(fileURLWithPath: "/test.pdf"), displayMode: .singlePage,
-            scaleMode: .fitHeight, scaleFactor: 1, readingPosition: .zero,
+            scaleMode: .fitHeight, scaleFactor: 1, readingPosition: .pdf(.zero),
             isHorizontalPanLocked: true
         )
         let data = try JSONEncoder().encode(state)
@@ -1181,7 +1181,7 @@ final class DocumentStoreTests: XCTestCase {
             displayMode: .twoUpContinuous,
             scaleMode: .manual,
             scaleFactor: 1.75,
-            readingPosition: ReadingPosition(pageIndex: 2, point: CGPoint(x: 14, y: 28))
+            readingPosition: .pdf(ReadingPosition(pageIndex: 2, point: CGPoint(x: 14, y: 28)))
         )
         let store = DocumentStore(
             persistence: InMemoryDocumentStorePersistence(),
@@ -1211,7 +1211,7 @@ final class DocumentStoreTests: XCTestCase {
             displayMode: .singlePageContinuous,
             scaleMode: .manual,
             scaleFactor: 1,
-            readingPosition: ReadingPosition(pageIndex: 99, point: CGPoint(x: 41, y: 53))
+            readingPosition: .pdf(ReadingPosition(pageIndex: 99, point: CGPoint(x: 41, y: 53)))
         )
         let store = makeStore(readingStateStore: readingStateStore)
         let session = try store.open(documentAt: url)
@@ -1224,7 +1224,7 @@ final class DocumentStoreTests: XCTestCase {
 
         XCTAssertEqual(store.session(for: session.id)?.currentPageIndex, 1)
         XCTAssertEqual(store.session(for: session.id)?.lastReadPosition, expected)
-        XCTAssertEqual(readingStateStore.states[url]?.readingPosition, expected)
+        XCTAssertEqual(readingStateStore.states[url]?.readingPosition.pdfPosition, expected)
         XCTAssertNotEqual(expected.point, .zero)
     }
 
@@ -1236,7 +1236,7 @@ final class DocumentStoreTests: XCTestCase {
             displayMode: .singlePageContinuous,
             scaleMode: .fitWidth,
             scaleFactor: 1.4,
-            readingPosition: ReadingPosition(pageIndex: 0, point: CGPoint(x: 0, y: 0))
+            readingPosition: .pdf(ReadingPosition(pageIndex: 0, point: CGPoint(x: 0, y: 0)))
         )
         let store = DocumentStore(
             persistence: InMemoryDocumentStorePersistence(),
@@ -1319,7 +1319,7 @@ final class DocumentStoreTests: XCTestCase {
                         displayMode: .singlePageContinuous,
                         scaleMode: .manual,
                         scaleFactor: 1.0,
-                        readingPosition: .zero
+                        readingPosition: .pdf(.zero)
                     )
                 )
             ) as? [String: Any]
@@ -1372,8 +1372,8 @@ final class DocumentStoreTests: XCTestCase {
         store.setDisplayMode(.twoUp, for: session.id)
         store.setScaleMode(.manual, scaleFactor: 1.5, for: session.id)
 
-        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.pageIndex, 4)
-        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.point, CGPoint(x: 33, y: 77))
+        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.pdfPosition?.pageIndex, 4)
+        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.pdfPosition?.point, CGPoint(x: 33, y: 77))
         XCTAssertEqual(readingStateStore.states[session.url]?.scaleFactor, 1.5)
         XCTAssertEqual(readingStateStore.states[session.url]?.displayMode, .twoUp)
         XCTAssertEqual(readingStateStore.states[session.url]?.scaleMode, .manual)
@@ -1400,7 +1400,7 @@ final class DocumentStoreTests: XCTestCase {
         )
 
         XCTAssertEqual(counter.count, 0)
-        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.point, CGPoint(x: 33, y: 77))
+        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.pdfPosition?.point, CGPoint(x: 33, y: 77))
 
         store.updateReadingPosition(
             ReadingPosition(pageIndex: 1, point: CGPoint(x: 5, y: 9)),
@@ -1431,9 +1431,9 @@ final class DocumentStoreTests: XCTestCase {
 
         XCTAssertEqual(recorder.observedChange, .readingPosition)
         XCTAssertEqual(persistence.state?.workspaceWindows, snapshotAfterOpen.workspaceWindows)
-        XCTAssertEqual(persistence.state?.sessions.first?.readingState?.readingPosition.pageIndex, 1)
+        XCTAssertEqual(persistence.state?.sessions.first?.readingState?.readingPosition.pdfPosition?.pageIndex, 1)
         XCTAssertEqual(persistence.state?.sessions.map(\.id), snapshotAfterOpen.sessions.map(\.id))
-        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.pageIndex, 1)
+        XCTAssertEqual(readingStateStore.states[session.url]?.readingPosition.pdfPosition?.pageIndex, 1)
     }
 
     func testReadingChangesStayInOneViewportWhileAnnotationsNotifyAllSharedReaders() throws {
@@ -1486,9 +1486,9 @@ final class DocumentStoreTests: XCTestCase {
         )
 
         XCTAssertEqual(readingStateStore.states[first.url]?.displayMode, .singlePage)
-        XCTAssertEqual(readingStateStore.states[first.url]?.readingPosition.pageIndex, 1)
+        XCTAssertEqual(readingStateStore.states[first.url]?.readingPosition.pdfPosition?.pageIndex, 1)
         XCTAssertEqual(readingStateStore.states[second.url]?.displayMode, .twoUpContinuous)
-        XCTAssertEqual(readingStateStore.states[second.url]?.readingPosition.pageIndex, 6)
+        XCTAssertEqual(readingStateStore.states[second.url]?.readingPosition.pdfPosition?.pageIndex, 6)
     }
 
     func testToggleDisplayModeContinuityPreservesPageLayout() throws {
@@ -2024,7 +2024,7 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertEqual(readingStateStore.savedStates.count, primarySaveCount)
         let persistedComparison = try XCTUnwrap(persistence.state?.sessions.first { $0.id == comparisonID })
         XCTAssertEqual(persistedComparison.tabSessionID, session.id)
-        XCTAssertEqual(persistedComparison.readingState?.readingPosition, ReadingPosition(pageIndex: 1, point: CGPoint(x: 17, y: 29)))
+        XCTAssertEqual(persistedComparison.readingState?.readingPosition.pdfPosition, ReadingPosition(pageIndex: 1, point: CGPoint(x: 17, y: 29)))
         XCTAssertEqual(persistedComparison.readingState?.scaleFactor, 1.8)
         XCTAssertEqual(persistence.state?.sessions.first { $0.id == session.id }?.readingState, expectedPrimaryState)
     }
@@ -2240,7 +2240,7 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertEqual(moved.scaleMode, .manual)
         XCTAssertEqual(moved.displayMode, .twoUpContinuous)
         XCTAssertTrue(moved.isHorizontalPanLocked)
-        XCTAssertEqual(readingStates.states[pdf.url]?.readingPosition, position)
+        XCTAssertEqual(readingStates.states[pdf.url]?.readingPosition.pdfPosition, position)
         store.flushPersistence()
         let restored = makeStore(persistence: persistence, readingStateStore: readingStates)
         try restored.restorePersistedState()
@@ -2684,7 +2684,7 @@ final class DocumentStoreTests: XCTestCase {
     private func persistedReadingState(for url: URL) -> PersistedReadingState {
         PersistedReadingState(
             url: url, displayMode: .singlePageContinuous, scaleMode: .manual,
-            scaleFactor: 1, readingPosition: .zero
+            scaleFactor: 1, readingPosition: .pdf(.zero)
         )
     }
 
@@ -2749,7 +2749,7 @@ final class DocumentStoreTests: XCTestCase {
             displayMode: .singlePageContinuous,
             scaleMode: .fitWidth,
             scaleFactor: 1.5,
-            readingPosition: .zero
+            readingPosition: .pdf(.zero)
         )
         recentFilesStore.recentFiles = [oldURL]
 

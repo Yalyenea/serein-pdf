@@ -5,6 +5,39 @@ import XCTest
 
 @MainActor
 final class SelectionTranslationTests: XCTestCase {
+    func testTextKitSelectionKeepsOnlyTextAndRestoresPDFAnnotationControls() throws {
+        _ = NSApplication.shared
+        let view = NSTextView(usingTextLayoutManager: true)
+        view.string = "🪶 翻译\u{FFFC}这一句。 inference"
+        XCTAssertNil(view.selectedReaderText)
+        view.setSelectedRange((view.string as NSString).range(of: "\u{FFFC}"))
+        XCTAssertNil(view.selectedReaderText)
+        view.setSelectedRange((view.string as NSString).range(of: " 翻译\u{FFFC}这一句。 "))
+        XCTAssertEqual(view.selectedReaderText, "翻译 这一句。")
+        view.setSelectedRange((view.string as NSString).range(of: "inference"))
+        let translation = SelectionTranslation(text: try XCTUnwrap(view.selectedReaderText))
+        view.string = ""
+        XCTAssertEqual(translation.englishWord, "inference")
+        XCTAssertEqual(translation.request.targetLanguage.languageCode?.identifier, "zh")
+        translation.complete(translation.request, with: .success("推理"))
+        XCTAssertThrowsError(try translation.addAnnotation())
+
+        let content = TranslationPanelContent(frame: .zero)
+        content.prepare(for: translation)
+        content.display(translation)
+        XCTAssertTrue(content.addButton.isHidden)
+        XCTAssertTrue(content.copyButton.isEnabled)
+        XCTAssertTrue(content.sourceSpeechButton.isEnabled)
+        XCTAssertEqual(content.output.string, "推理")
+
+        let pdf = try makeFixture(named: "translation-after-text").translation
+        pdf.complete(pdf.request, with: .success("翻译这段文字"))
+        content.prepare(for: pdf)
+        content.display(pdf)
+        XCTAssertFalse(content.addButton.isHidden)
+        XCTAssertTrue(content.addButton.isEnabled)
+    }
+
     func testTranslationKeepsOriginalSelectionAfterChangingPageAndDocument() async throws {
         let store = makeIsolatedDocumentStore()
         let first = try store.open(documentAt: TestPDFFixtures.makeSearchablePDF(

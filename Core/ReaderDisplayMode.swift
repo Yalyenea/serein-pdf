@@ -359,7 +359,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .copyHighlightsMarkdown:
             L10n.text("Copy Highlights as Markdown", "将高亮复制为 Markdown")
         case .copyCurrentPDFPath:
-            L10n.text("Copy Current PDF Path", "复制当前 PDF 路径")
+            L10n.text("Copy File Path", "复制文件路径")
         case .copyAsLaTeX:
             L10n.text("Copy as LaTeX", "复制为 LaTeX")
         case .copyCurrentPageAsImage:
@@ -434,7 +434,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .navigateForward:
             L10n.text("Forward", "前进")
         case .findAllOpen:
-            L10n.text("Find in All Open PDFs…", "在所有打开的 PDF 中查找…")
+            L10n.text("Find in All Open Documents…", "在所有打开的文档中查找…")
         case .findNextMatch:
             L10n.text("Find Next Match", "查找下一处")
         case .findPreviousMatch:
@@ -460,7 +460,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .mergeAllWindows:
             L10n.text("Merge All Windows", "合并所有窗口")
         case .moveCurrentPDFToNewWindow:
-            L10n.text("Move Current PDF to New Window", "将当前 PDF 移至新窗口")
+            L10n.text("Move Tab to New Window", "将标签页移至新窗口")
         case .toggleAllPagesOverview:
             L10n.text("All Pages Overview", "全部页面概览")
         case .toggleDemoMode:

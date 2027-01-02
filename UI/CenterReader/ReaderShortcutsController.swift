@@ -210,6 +210,7 @@ final class ReaderShortcutsController {
             return false
         }
         guard let textView = firstResponder as? NSTextView else { return true }
+        if textView is EPUBTextView { return true }
         let className = NSStringFromClass(type(of: textView))
         return className.contains("PDF") || (textView.isEditable == false && textView.isSelectable == false)
     }

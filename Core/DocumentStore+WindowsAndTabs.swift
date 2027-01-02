@@ -36,6 +36,10 @@ extension DocumentStore {
 
     func closeWindow(id windowID: UUID) {
         guard let index = windowWorkspaces.firstIndex(where: { $0.id == windowID }) else { return }
+        let comparisonTabs = Set(sessions.lazy.filter(\.isEPUB).compactMap(\.tabSessionID))
+        for tabID in comparisonTabs where windowWorkspaces[index].sessionIDs.contains(tabID) {
+            preserveClosingComparison(for: tabID)
+        }
         windowWorkspaces.remove(at: index)
         selectionAnchorIDsByWindow.removeValue(forKey: windowID)
         outlineAutoHiddenWindowIDs.remove(windowID)
@@ -204,6 +208,7 @@ extension DocumentStore {
         let closesVisibleSplitSession = isSessionReferencedInSplit(sessionID, workspace: windowWorkspaces[workspaceIndex])
         guard sessionIndexInWindow != nil || closesVisibleSplitSession else { return }
 
+        if closedSession.isEPUB { preserveClosingComparison(for: sessionID) }
         if let sessionIndexInWindow {
             windowWorkspaces[workspaceIndex].sessionIDs.remove(at: sessionIndexInWindow)
         }
@@ -286,6 +291,7 @@ extension DocumentStore {
                 let pane = group.focusedPane
                 // Preserve the last independent viewport when its tab loses its only visible reader.
                 if let previous = group.sessionIDsByPane[pane].flatMap(session(for:)),
+                   previous.isPDF,
                    let tabID = previous.tabSessionID,
                    !group.sessionIDsByPane.contains(where: {
                        $0.key != pane && publicSessionID(for: $0.value, in: workspace) == tabID
@@ -434,7 +440,7 @@ extension DocumentStore {
     }
 
     func selectedPDFSessionIDs(in windowID: UUID) -> [UUID] {
-        selectedSessionIDsInWindowOrder(in: windowID).filter { session(for: $0)?.isBlank == false }
+        selectedSessionIDsInWindowOrder(in: windowID).filter { session(for: $0)?.isPDF == true }
     }
 
     @discardableResult
@@ -557,15 +563,15 @@ extension DocumentStore {
             guard let focusedID = windowWorkspaces[index].activeSessionID,
                   let publicID = publicSessionID(for: focusedID, in: windowWorkspaces[index]),
                   var group = windowWorkspaces[index].activeGroup else { return }
-            if focusedID != publicID, let focused = session(for: focusedID) {
-                copyReadingState(from: focused, to: publicID)
-                change.insert(.readingPosition)
-            }
             group.root = .pane(.primary)
             group.sessionIDsByPane = [.primary: publicID]
             group.focusedPane = .primary
             group.zoomedPane = nil
             windowWorkspaces[index].activeGroup = group
+            if focusedID != publicID, let focused = session(for: focusedID) {
+                adoptComparison(focused, for: publicID)
+                change.insert(.readingPosition)
+            }
         }
         removeUnreferencedSessions()
         rebuildSearchIfNeeded(in: windowID)
@@ -593,19 +599,18 @@ extension DocumentStore {
         let hasSeparatePublicCopies = workspace.sessionIDs.filter {
             documentSessionID(for: $0) == sourceID
         }.count > 1
-        let containsDocument: (ReaderLayoutGroup) -> Bool = { group in
-            if hasSeparatePublicCopies { return group.sessionIDs.contains(sessionID) }
-            return group.sessionIDs.contains { self.documentSessionID(for: $0) == sourceID }
+        let matches: (UUID) -> Bool = { id in
+            if hasSeparatePublicCopies {
+                return id == sessionID || self.session(for: id)?.tabSessionID == sessionID
+            }
+            return self.documentSessionID(for: id) == sourceID
         }
+        let containsDocument: (ReaderLayoutGroup) -> Bool = { $0.sessionIDs.contains(where: matches) }
         let current = workspace.activeGroup.flatMap { containsDocument($0) ? $0 : nil }
         if var group = current ?? workspace.groups.last(where: containsDocument) {
-            let focusedMatches = group.sessionIDsByPane[group.focusedPane].map {
-                hasSeparatePublicCopies ? $0 == sessionID : documentSessionID(for: $0) == sourceID
-            } == true
+            let focusedMatches = group.sessionIDsByPane[group.focusedPane].map(matches) == true
             if !focusedMatches, let pane = group.root.paneIDs.first(where: {
-                group.sessionIDsByPane[$0].map {
-                    hasSeparatePublicCopies ? $0 == sessionID : documentSessionID(for: $0) == sourceID
-                } == true
+                group.sessionIDsByPane[$0].map(matches) == true
             }) { group.focusedPane = pane }
             workspace.activeGroup = group
         } else {
@@ -738,9 +743,16 @@ extension DocumentStore {
     func removeUnreferencedSessions() {
         let references = Set(windowWorkspaces.flatMap(\.referencedSessionIDs))
         let retained = references.union(references.map { documentSessionID(for: $0) })
-        let removedIDs = sessions.filter { !retained.contains($0.id) }.map(\.id)
+        let removed = sessions.filter { !retained.contains($0.id) }
         sessions.removeAll { !retained.contains($0.id) }
-        for id in removedIDs { discardPDFDocumentCache(for: id) }
+        for session in removed {
+            discardPDFDocumentCache(for: session.id)
+            // Closing or replacing a pane can leave its tab open without a reader.
+            if session.isEPUB, let tabID = session.tabSessionID, references.contains(tabID),
+               displayedReadingSessionID(forTab: tabID) == nil {
+                adoptComparison(session, for: tabID)
+            }
+        }
         sharedDocumentSources = sharedDocumentSources.filter { retained.contains($0.key) }
         syncPDFFileMonitor()
     }
@@ -749,7 +761,7 @@ extension DocumentStore {
     func syncPDFFileMonitor() {
         fileMonitor.replaceMonitoredURLs(
             with: Set(sessions.filter {
-                $0.isBlank == false && sharedDocumentSources[$0.id] == nil
+                $0.isPDF && sharedDocumentSources[$0.id] == nil
             }.map { $0.url.standardizedFileURL })
         )
     }
@@ -783,7 +795,7 @@ extension DocumentStore {
             selectionAnchorIDsByWindow.removeValue(forKey: workspace.id)
         }
         workspace.continuousReadingState.orderedSessionIDs.removeAll {
-            !workspace.sessionIDs.contains($0) || session(for: $0)?.isBlank != false
+            !workspace.sessionIDs.contains($0) || session(for: $0)?.isPDF != true
         }
         if workspace.continuousReadingState.orderedSessionIDs.count < 2 { workspace.continuousReadingState = ContinuousReadingState() }
         let invalid = workspace.referencedSessionIDs.subtracting(validIDs)
@@ -874,7 +886,7 @@ extension DocumentStore {
                 readingSessionID = publicSession.id
                 if readingSessionID != sourceID { copyReadingState(from: source, to: readingSessionID) }
             }
-            if let readingPosition, let readingIndex = sessions.firstIndex(where: { $0.id == readingSessionID }) {
+            if source.isPDF, let readingPosition, let readingIndex = sessions.firstIndex(where: { $0.id == readingSessionID }) {
                 sessions[readingIndex].currentPageIndex = readingPosition.pageIndex
                 sessions[readingIndex].lastReadPosition = readingPosition
                 sessions[readingIndex].needsInitialReadingPosition = false
@@ -895,7 +907,7 @@ extension DocumentStore {
             notifyChange(.content, windowIDs: [windowID])
             return newPane
         } catch {
-            Self.logger.error("Unable to split PDF: \(error.localizedDescription, privacy: .public)")
+            Self.logger.error("Unable to split document: \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
@@ -938,7 +950,7 @@ extension DocumentStore {
         var source = windowWorkspaces[sourceIndex]
         guard let tabIndex = source.sessionIDs.firstIndex(of: resolvedSessionID) else { return false }
         let readingSourceID = sessionID == resolvedSessionID ? self.readingSessionID(forTab: resolvedSessionID) : sessionID
-        let movedPosition = readingPosition ?? session(for: readingSourceID)?.lastReadPosition
+        let movedPosition = readingPosition ?? session(for: readingSourceID)?.readingLocation.pdfPosition
         if readingSourceID != resolvedSessionID, let readingSource = session(for: readingSourceID) {
             copyReadingState(from: readingSource, to: resolvedSessionID)
         }
@@ -966,9 +978,11 @@ extension DocumentStore {
 
         let succeeded: Bool
         if let layout = zone.splitLayout, let placement = zone.splitPlacement {
+            // A second window can already have this book at a different chapter and text size.
+            let splitSourceID = draggedSession.isEPUB ? readingSourceID : destinationTabID
             succeeded = splitPane(
                 from: pane, layout: layout, placement: placement,
-                sessionID: destinationTabID, readingPosition: movedPosition, in: destinationWindowID
+                sessionID: splitSourceID, readingPosition: movedPosition, in: destinationWindowID
             ) != nil
         } else {
             let targetPane: ReaderPane? = windowWorkspaces[destinationIndex].isSplitEnabled ? pane : nil
@@ -1027,8 +1041,12 @@ extension DocumentStore {
 
     /// A tab can remain open after its original reader has been replaced by a comparison pane.
     func readingSessionID(forTab sessionID: UUID) -> UUID {
+        displayedReadingSessionID(forTab: sessionID) ?? sessionID
+    }
+
+    private func displayedReadingSessionID(forTab sessionID: UUID) -> UUID? {
         guard let workspace = windowWorkspaces
-            .first(where: { $0.sessionIDs.contains(sessionID) }) else { return sessionID }
+            .first(where: { $0.sessionIDs.contains(sessionID) }) else { return nil }
         for group in workspace.groups.reversed() {
             let matches: (UUID) -> Bool = { id in
                 id == sessionID || self.session(for: id)?.tabSessionID == sessionID
@@ -1036,7 +1054,23 @@ extension DocumentStore {
             if let focused = group.sessionIDsByPane[group.focusedPane], matches(focused) { return focused }
             if let displayed = group.sessionIDs.first(where: matches) { return displayed }
         }
-        return sessionID
+        return nil
+    }
+
+    private func preserveClosingComparison(for tabID: UUID) {
+        let readingID = readingSessionID(forTab: tabID)
+        guard readingID != tabID, let comparison = session(for: readingID) else { return }
+        adoptComparison(comparison, for: tabID)
+    }
+
+    private func adoptComparison(_ comparison: DocumentSession, for tabID: UUID) {
+        // Tab navigation can remove the comparison before its debounced scroll write.
+        if let state = comparison.epub, let pending = state.pendingScrollPosition?() {
+            state.position = pending
+        }
+        copyReadingState(from: comparison, to: tabID)
+        // Only the public tab can update the per-file bookmark after the comparison disappears.
+        if comparison.isEPUB, let tab = session(for: tabID) { persistReadingState(for: tab) }
     }
 
     @discardableResult

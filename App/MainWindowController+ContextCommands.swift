@@ -26,7 +26,9 @@ extension MainWindowController {
         case .moveNavigatorToOtherSide:
             return !isDemoModeEnabled
         case .showOutline, .showPages, .showSearch, .showAnnotations:
-            return !session.isBlank && !isDemoModeEnabled && !isAllPagesOverviewActive
+            guard !session.isBlank, !isDemoModeEnabled, !isAllPagesOverviewActive,
+                  let mode = RightSidebarMode.allCases.first(where: { $0.showCommand == command }) else { return false }
+            return mode.supports(session)
         case .equalizeSplit, .closePane:
             return isReaderSplitEnabled && documentStore.zoomedPane(in: windowID) == nil
         default:

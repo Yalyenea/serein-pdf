@@ -56,7 +56,13 @@ final class SereinOpenURLResolverTests: XCTestCase {
         }
     }
 
-    func testResolveRejectsDirectoryAndNonPDF() throws {
+    func testResolveAcceptsReadableLocalEPUB() throws {
+        let book = try makeTemporaryDirectory().appendingPathComponent("阅读 #1.EPUB")
+        try Data("fixture".utf8).write(to: book)
+        XCTAssertEqual(try resolver.resolve(makeDeepLink(fileURL: book)), book.standardizedFileURL)
+    }
+
+    func testResolveRejectsDirectoryAndUnsupportedFile() throws {
         let root = try makeTemporaryDirectory()
         let textURL = root.appendingPathComponent("notes.txt")
         try Data("fixture".utf8).write(to: textURL)
@@ -68,7 +74,7 @@ final class SereinOpenURLResolverTests: XCTestCase {
 
         let textLink = try makeDeepLink(fileURL: textURL)
         XCTAssertThrowsError(try resolver.resolve(textLink)) { error in
-            XCTAssertEqual(error as? SereinOpenURLResolverError, .notPDF(textURL.standardizedFileURL))
+            XCTAssertEqual(error as? SereinOpenURLResolverError, .unsupportedDocument(textURL.standardizedFileURL))
         }
     }
 

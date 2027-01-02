@@ -15,8 +15,7 @@ enum OutlineExtractor {
         let destination = navigationDestination(for: outline, in: document)
         return OutlineNode(
             title: outline.label ?? "",
-            pageIndex: destination?.pageIndex,
-            destinationPoint: destination?.point,
+            destination: destination.map(OutlineDestination.pdf),
             children: (0..<outline.numberOfChildren).compactMap { index in
                 guard let child = outline.child(at: index) else { return nil }
                 return extractNode(from: child, in: document)

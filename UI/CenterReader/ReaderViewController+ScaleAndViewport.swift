@@ -4,7 +4,7 @@ import QuartzCore
 
 extension ReaderViewController {
     func fitToWidth() {
-        guard let session = targetSession() else { return }
+        guard let session = targetSession(), session.isPDF else { return }
         if pdfView.bounds.width > 0 {
             pendingFitWidthSessionID = nil
         }
@@ -83,7 +83,7 @@ extension ReaderViewController {
     }
 
     func prepareForChromeSizeChange(animated: Bool = false) {
-        guard isViewLoaded, !isApplyingStoreState, !isApplyingProgrammaticScale else { return }
+        guard isViewLoaded, epubReader == nil, !isApplyingStoreState, !isApplyingProgrammaticScale else { return }
         if animated { isAnimatingChromeSizeChange = true }
         if let scroll = pdfScrollView(), scroll.scrollerStyle == .overlay {
             scroll.verticalScroller?.alphaValue = 0
@@ -194,6 +194,7 @@ extension ReaderViewController {
     /// instead of leaving the previous scale (which looks like a sidebar overlay).
     func reflowForContainerSizeChange(completesChromeAnimation: Bool = false,
                                       anchor: PDFViewportAnchor? = nil) {
+        guard epubReader == nil else { return }
         // Split changes can request a reflow while the outer sidebar is
         // still moving. Preserve its anchor until that animation settles.
         guard !isAnimatingChromeSizeChange || completesChromeAnimation else { return }
@@ -295,6 +296,7 @@ extension ReaderViewController {
     }
 
     func zoomIn() {
+        if let epubReader { epubReader.zoom(by: 1.1); return }
         if isAllPagesOverviewActive {
             adjustOverviewZoom(scale: 1.1)
             return
@@ -303,6 +305,7 @@ extension ReaderViewController {
     }
 
     func zoomOut() {
+        if let epubReader { epubReader.zoom(by: 1 / 1.1); return }
         if isAllPagesOverviewActive {
             adjustOverviewZoom(scale: 1 / 1.1)
             return
@@ -661,6 +664,12 @@ extension ReaderViewController {
 
     func syncPageCounter() {
         let counter = pdfContainerView.pageCounterView
+        if let epubReader {
+            counter.update(pageIndex: epubReader.position.chapter, pageCount: epubReader.chapterCount,
+                           displayMode: .singlePage, isChapter: true)
+            pdfContainerView.setStatusBarAllowed(true, showsPageCounter: documentStore.appConfiguration.reader.showPageCounter && epubReader.chapterCount > 0)
+            return
+        }
         guard let document = pdfView.document,
               let session = targetSession(),
               session.id == displayedSessionID,

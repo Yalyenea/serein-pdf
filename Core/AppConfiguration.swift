@@ -705,7 +705,7 @@ enum AppConfigurationError: LocalizedError {
         case let .invalidAnnotationSavePolicy(value):
             L10n.text("Invalid annotation auto-save policy in config: \(value)", "配置中的批注自动保存策略无效：\(value)")
         case let .invalidBlankPageRecentCount(value):
-            L10n.text("Invalid recent PDF count '\(value)'. Enter an integer from 0 to 20.", "最近 PDF 条数 \(value) 无效，请输入 0 到 20 的整数。")
+            L10n.text("Invalid recent file count '\(value)'. Enter an integer from 0 to 20.", "最近文件条数 \(value) 无效，请输入 0 到 20 的整数。")
         case let .invalidScrollSpeed(value):
             L10n.text("Invalid scroll speed '\(value)'. Expected a number from 0.5 to 3.", "滚动速度 \(value) 无效，应在 0.5 到 3 之间。")
         case let .invalidWidth(value):

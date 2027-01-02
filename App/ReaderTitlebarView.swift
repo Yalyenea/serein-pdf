@@ -160,12 +160,15 @@ final class ReaderTitlebarView: NSView {
 
     private func navigatorMenu() -> NSMenu? {
         let menu = NSMenu()
+        let session = sidebar.documentStore.activeSession(in: sidebar.windowID)
+        let selected = sidebar.documentStore.rightSidebarMode(in: sidebar.windowID)
         for mode in RightSidebarMode.allCases {
+            if let session, !mode.supports(session) { continue }
             let item = menu.addItem(withTitle: mode.label, action: #selector(selectMode(_:)), keyEquivalent: "")
             item.image = NSImage(systemSymbolName: mode.symbol, accessibilityDescription: nil)
             item.tag = mode.rawValue
             item.target = self
-            item.state = mode == sidebar.documentStore.rightSidebarMode(in: sidebar.windowID) ? .on : .off
+            item.state = mode == selected ? .on : .off
             item.bind(mode.showCommand)
         }
         menu.addItem(.separator())

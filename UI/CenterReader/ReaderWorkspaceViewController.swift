@@ -317,7 +317,7 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     }
 
     func focusActiveReader() {
-        view.window?.makeFirstResponder(activeReaderViewController().pdfView)
+        view.window?.makeFirstResponder(activeReaderViewController().readingResponder)
     }
 
     @discardableResult
@@ -707,7 +707,15 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     /// cross-document navigation sources.
     @discardableResult
     func navigate(to request: OutlineNavigationRequest) -> Bool {
-        navigate(to: request.position, in: request.sessionID)
+        switch request.destination {
+        case .pdf(let position): return navigate(to: position, in: request.sessionID)
+        case .epub(let destination):
+            let reader = activeReaderViewController()
+            guard isSameDocument(reader.displayedSessionID, request.sessionID),
+                  let epub = reader.epubReader else { return false }
+            epub.go(to: destination)
+            return true
+        }
     }
 
     @discardableResult
@@ -1344,6 +1352,10 @@ final class ReaderWorkspaceViewController: NSViewController, NSPopoverDelegate {
     }
 
     private func syncSearchHighlights(for reader: ReaderViewController, sessionID: UUID?) {
+        if let epub = reader.epubReader {
+            epub.highlightMatches()
+            return
+        }
         guard let sessionID, !documentStore.searchSnapshot(in: windowID).query.isEmpty else {
             reader.clearSearchResults()
             return

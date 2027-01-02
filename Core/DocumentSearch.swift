@@ -1,13 +1,46 @@
 import Foundation
 import PDFKit
 
-struct DocumentSearchMatch {
+enum SearchLocation: Hashable, Sendable {
+    case page(Int)
+    case chapter(Int)
+
+    var index: Int {
+        switch self {
+        case .page(let index), .chapter(let index): index
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .page(let index): L10n.pageTitle(index)
+        case .chapter(let index): L10n.text("Section \(index + 1)", "第 \(index + 1) 节")
+        }
+    }
+}
+
+struct DocumentSearchMatch: Sendable {
+    enum Content: Sendable {
+        case snippet(String, NSRange)
+        case excerpt(String, start: Int, length: Int)
+    }
+
     let matchIndex: Int
-    let pageIndex: Int
+    let location: SearchLocation
     let textRange: NSRange
-    let matchedText: String
-    let previewText: String
-    let previewMatchRange: NSRange
+    let content: Content
+
+    var preview: (text: String, range: NSRange) {
+        switch content {
+        case let .snippet(text, range): return (text, range)
+        case let .excerpt(text, start, length):
+            let range = NSRange(location: textRange.location - start, length: textRange.length)
+            return DocumentSearchService.previewSnippet(
+                in: text, around: Range(range, in: text), matchedText: (text as NSString).substring(with: range),
+                includesStart: start == 0, includesEnd: start + text.utf16.count == length
+            )
+        }
+    }
 }
 
 struct SearchOptions: Equatable, Sendable {
@@ -31,30 +64,40 @@ struct DocumentSearchCache {
 
 struct SearchSidebarMatch {
     let sessionID: UUID
-    let sessionTitle: String
-    let matchIndex: Int
-    let pageIndex: Int
-    let textRange: NSRange
-    let matchedText: String
-    let previewText: String
-    let previewMatchRange: NSRange
+    let result: DocumentSearchMatch
+
+    var matchIndex: Int { result.matchIndex }
+    var location: SearchLocation { result.location }
+    var textRange: NSRange { result.textRange }
+    var matchedText: String {
+        let preview = result.preview
+        return (preview.text as NSString).substring(with: preview.range)
+    }
 }
 
 struct SearchSidebarSection {
     enum Heading {
-        case page(Int)
+        case location(SearchLocation)
         case document(String)
+        case epubLimit
 
         var title: String {
             switch self {
-            case .page(let index): L10n.pageTitle(index)
+            case .location(let location): location.title
             case .document(let name): name
+            case .epubLimit:
+                L10n.text("Up to \(EPUBSearch.matchLimit) matches per EPUB", "每本 EPUB 最多显示 \(EPUBSearch.matchLimit) 条结果")
             }
         }
     }
     let heading: Heading
     var title: String { heading.title }
-    let matches: [SearchSidebarMatch]
+    let sessionID: UUID
+    let results: [DocumentSearchMatch]
+
+    var matches: LazyMapCollection<[DocumentSearchMatch], SearchSidebarMatch> {
+        results.lazy.map { SearchSidebarMatch(sessionID: sessionID, result: $0) }
+    }
 }
 
 struct SearchSnapshotSource: Equatable {
@@ -81,6 +124,11 @@ struct SearchSnapshot {
     var query: String { source.query }
     var scope: SearchScope { source.scope }
     var options: SearchOptions { source.options }
+    var reachedEPUBLimit: Bool {
+        source.targets.contains {
+            matchesBySessionID[$0.sessionID]?.count == EPUBSearch.matchLimit && DocumentKind(url: $0.url) == .epub
+        }
+    }
 
     func matches(for sessionID: UUID) -> [DocumentSearchMatch] {
         matchesBySessionID[sessionID] ?? []
@@ -91,20 +139,6 @@ struct SearchSnapshot {
         matchesBySessionID: [UUID: [DocumentSearchMatch]],
         isSearching: Bool
     ) -> SearchSnapshot {
-        let sidebarMatch: (DocumentSearchMatch, SearchSnapshotSource.Target) -> SearchSidebarMatch = {
-            match, target in
-            SearchSidebarMatch(
-                sessionID: target.sessionID,
-                sessionTitle: target.sessionTitle,
-                matchIndex: match.matchIndex,
-                pageIndex: match.pageIndex,
-                textRange: match.textRange,
-                matchedText: match.matchedText,
-                previewText: match.previewText,
-                previewMatchRange: match.previewMatchRange
-            )
-        }
-
         let sections: [SearchSidebarSection]
         switch source.scope {
         case .currentDocument:
@@ -114,12 +148,12 @@ struct SearchSnapshot {
             }
             let grouped = Dictionary(
                 grouping: matchesBySessionID[target.sessionID, default: []],
-                by: \DocumentSearchMatch.pageIndex
+                by: \DocumentSearchMatch.location
             )
-            sections = grouped.keys.sorted().map { pageIndex in
+            sections = grouped.keys.sorted { $0.index < $1.index }.map { location in
                 SearchSidebarSection(
-                    heading: .page(pageIndex),
-                    matches: grouped[pageIndex, default: []].map { sidebarMatch($0, target) }
+                    heading: .location(location),
+                    sessionID: target.sessionID, results: grouped[location, default: []]
                 )
             }
         case .allOpen:
@@ -128,7 +162,7 @@ struct SearchSnapshot {
                 guard matches.isEmpty == false else { return nil }
                 return SearchSidebarSection(
                     heading: .document(target.sessionTitle),
-                    matches: matches.map { sidebarMatch($0, target) }
+                    sessionID: target.sessionID, results: matches
                 )
             }
         }
@@ -157,8 +191,7 @@ struct SearchSnapshot {
     }
 }
 
-/// One cancellable PDFKit search per window. Each target uses its own short-lived,
-/// read-only PDFDocument so searching never pins the reader's live document cache.
+/// Search one target at a time without pinning the reader's live documents.
 @MainActor
 final class DocumentSearchOperation: NSObject {
     typealias UpdateHandler = ([UUID: [DocumentSearchMatch]], Bool) -> Void
@@ -169,6 +202,7 @@ final class DocumentSearchOperation: NSObject {
     private var matchesBySessionID: [UUID: [DocumentSearchMatch]]
     private var targetIndex = 0
     private var currentDocument: PDFDocument?
+    private var epubSearch: Task<Void, Never>?
     private var currentMatches: [DocumentSearchMatch] = []
     private var currentTextContext = DocumentSearchTextContext()
     private var isCancelled = false
@@ -185,6 +219,8 @@ final class DocumentSearchOperation: NSObject {
         super.init()
     }
 
+    deinit { epubSearch?.cancel() }
+
     func start() {
         guard isCancelled == false else { return }
         onUpdate?(matchesBySessionID, source.targets.isEmpty == false)
@@ -194,6 +230,8 @@ final class DocumentSearchOperation: NSObject {
     func cancel() {
         guard isCancelled == false else { return }
         isCancelled = true
+        epubSearch?.cancel()
+        epubSearch = nil
         removeObservers()
         currentDocument?.cancelFindString()
         currentDocument = nil
@@ -216,13 +254,16 @@ final class DocumentSearchOperation: NSObject {
         }
 
         let target = source.targets[targetIndex]
-        guard let document = loadDocument(target) else {
-            matchesBySessionID[target.sessionID] = []
-            targetIndex += 1
-            onUpdate?(matchesBySessionID, true)
-            DispatchQueue.main.async { [weak self] in
-                self?.advanceToNextTarget()
+        if DocumentKind(url: target.url) == .epub {
+            epubSearch = Task.detached(priority: .userInitiated) { [weak self, url = target.url, source] in
+                let matches = EPUBSearch.matches(in: url, query: source.query, options: source.options)
+                guard !Task.isCancelled else { return }
+                await self?.finishTarget(matches)
             }
+            return
+        }
+        guard let document = loadDocument(target) else {
+            finishTarget([])
             return
         }
 
@@ -264,11 +305,16 @@ final class DocumentSearchOperation: NSObject {
 
     @objc
     private func finishCurrentTargetNotification(_ notification: Notification) {
+        finishTarget(currentMatches)
+    }
+
+    private func finishTarget(_ matches: [DocumentSearchMatch]) {
         guard isCancelled == false,
               source.targets.indices.contains(targetIndex) else { return }
         let target = source.targets[targetIndex]
-        removeObservers()
-        matchesBySessionID[target.sessionID] = currentMatches
+        if currentDocument != nil { removeObservers() }
+        epubSearch = nil
+        matchesBySessionID[target.sessionID] = matches
         currentMatches = []
         currentDocument = nil
         currentTextContext = DocumentSearchTextContext()
@@ -293,12 +339,12 @@ private struct DocumentSearchTextContext {
     var pageText = ""
 }
 
-private enum DocumentSearchService {
+enum DocumentSearchService {
     private static let wordCharacters = CharacterSet.alphanumerics
         .union(.nonBaseCharacters)
         .union(CharacterSet(charactersIn: "_"))
 
-    static func makeMatch(
+    fileprivate static func makeMatch(
         from selection: PDFSelection,
         query: String,
         options: SearchOptions,
@@ -316,26 +362,19 @@ private enum DocumentSearchService {
             textContext.pageText = page.string ?? ""
         }
         let pageText = textContext.pageText
-        if options.matchesWholeWords,
-           selectionMatchesWholeWord(textRange, in: pageText) == false {
-            return nil
-        }
+        if options.matchesWholeWords && !selectionMatchesWholeWord(textRange, in: pageText as NSString) { return nil }
         let matchRange = Range(textRange, in: pageText)
-        let matchedText = normalize(selection.string ?? query)
-        let preview = previewSnippet(in: pageText, around: matchRange, matchedText: matchedText)
+        let preview = previewSnippet(in: pageText, around: matchRange, matchedText: selection.string ?? query)
 
         return DocumentSearchMatch(
             matchIndex: matchIndex,
-            pageIndex: pageIndex,
+            location: .page(pageIndex),
             textRange: textRange,
-            matchedText: matchedText,
-            previewText: preview.text,
-            previewMatchRange: preview.range
+            content: .snippet(preview.text, preview.range)
         )
     }
 
-    private static func selectionMatchesWholeWord(_ range: NSRange, in pageText: String) -> Bool {
-        let text = pageText as NSString
+    static func selectionMatchesWholeWord(_ range: NSRange, in text: NSString) -> Bool {
         guard range.location != NSNotFound,
               range.length > 0,
               range.location >= 0,
@@ -358,11 +397,14 @@ private enum DocumentSearchService {
         return text.substring(with: range).unicodeScalars.contains { wordCharacters.contains($0) }
     }
 
-    private static func previewSnippet(
+    fileprivate static func previewSnippet(
         in pageText: String,
         around range: Range<String.Index>?,
-        matchedText: String
+        matchedText: String,
+        includesStart: Bool = true,
+        includesEnd: Bool = true
     ) -> (text: String, range: NSRange) {
+        let matchedText = normalize(matchedText)
         let length = matchedText.utf16.count
         guard let range else { return (matchedText, NSRange(location: 0, length: length)) }
 
@@ -377,8 +419,8 @@ private enum DocumentSearchService {
         var suffix = normalize(String(after))
         if !prefix.isEmpty, before.last?.isWhitespace == true { prefix += " " }
         if !suffix.isEmpty, after.first?.isWhitespace == true { suffix = " " + suffix }
-        if prefixStart != pageText.startIndex { prefix = "…" + prefix }
-        if suffixEnd != pageText.endIndex { suffix += "…" }
+        if !includesStart || prefixStart != pageText.startIndex { prefix = "…" + prefix }
+        if !includesEnd || suffixEnd != pageText.endIndex { suffix += "…" }
         return (prefix + matchedText + suffix, NSRange(location: prefix.utf16.count, length: length))
     }
 

@@ -94,6 +94,7 @@ final class TabDragSourceButton: NSButton, NSDraggingSource {
 
     private func beginTabDraggingSession(with event: NSEvent) {
         guard let pasteboardItem = dragPayload?.makePasteboardItem() else { return }
+        (window?.windowController as? MainWindowController)?.flushPendingReadingPositions()
         let draggingItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
         let previewView = dragPreviewView ?? self
         let previewImage = snapshot(of: previewView)

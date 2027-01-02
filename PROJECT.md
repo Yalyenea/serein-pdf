@@ -1,10 +1,10 @@
-# PDF Reader for macOS
+# Serein · PDF and EPUB Reader for macOS
 
-面向 macOS 的极简 PDF 阅读器。文档标签可放在侧栏或标题栏，导航栏可放在任一侧，阅读区支持嵌套分屏与多窗口。
+面向 macOS 的原生 PDF 与 EPUB 阅读器。文档标签可放在侧栏或标题栏，导航栏可放在任一侧，阅读区支持嵌套分屏与多窗口。
 
 ## 1. 产品原则
 
-1. 文档栏管理打开的 PDF，导航栏提供目录、页面、搜索与批注，阅读区显示正文。默认文档栏在左，导航栏在右。
+1. 文档栏管理打开的 PDF 和 EPUB。导航栏提供目录与搜索，PDF 另有页面与批注。默认文档栏在左，导航栏在右。
 2. tab 形态可切换,垂直与水平模式共享同一套文档模型。
 3. 每个窗口独立保存标签方向、导航栏位置、上下排列偏好和两栏显隐。
 4. 视觉极简扁平紧凑,避免厚重装饰、强阴影、松散间距。
@@ -15,6 +15,8 @@
 
 ### 2.1 V1 涵盖
 
+支持无 DRM 的可重排 EPUB 2 / 3，读取 XHTML 正文、基础样式、本地图片、目录和书内链接。字号、分节跳转、选区翻译、跨文档查找、分屏对照和阅读位置恢复与现有阅读器共用入口。PDF 编辑、批注、连续阅读组和文件夹资料库仍限 PDF。
+
 文档管理 / 空白标签页 / PDF 库文件夹 / 阅读(单页·双页·书籍、适应宽度、缩放、翻页、鼠标跟随聚焦)/ PDF 外部编译热重载 / 多 PDF 连续阅读 / 当前 PDF 路径复制 / 当前页复制为图片 / 选区文字、当前页图片与当前 PDF 发送到 Codex / `serein://open?file=…` 本地 PDF 深链 / Reveal in Finder / Open With 系统阅读器 / Outline / Search / 会话恢复 / 当前文档与跨打开文档搜索 / 文本高亮、下划线与删除线 / 批注评论 / 删除批注 / 手动 & 自动保存 / 批注导出(Markdown / Plain / JSON) / 系统 Share / Clean Copy 导出 / 深色主题 / 反色夜间 / 配置化快捷键 / 设置窗口 / 侧栏独立显隐 / 全览 grid / show all tabs / 历史前进后退 / 重开最近关闭 / find bar / 跳转页 / Vim 翻页 / 批注撤销(50 步) / 同窗分屏 / 多窗口恢复 / macOS 原生绿灯窗口管理。
 
 多窗口与完整分屏恢复 / 有界多页链接预览 / Apple 选区翻译与译文注释 / 目录位置跟随与快速搜索 / 窗口内 MRU 切换 / 定向分屏 / 每区页码与就地跳页。Apple 翻译要求 macOS 15+，应用最低版本仍为 macOS 14；论文页内双栏阅读模式（需求 72）暂缓。
@@ -24,6 +26,7 @@
 ### 2.2 V1 明确不做
 
 - 自研 PDF 渲染器(直接 `PDFKit`)
+- EPUB 固定版式、脚本执行、完整 CSS 排版与 DRM 解密
 - 文件树 / Finder 式侧栏
 - 云同步 / 书签库 / 知识库
 - 完美夜间模式 / 复杂微动效
@@ -37,6 +40,7 @@
 | 语言 | Swift |
 | UI | AppKit(主阅读窗口)|
 | PDF | PDFKit |
+| EPUB | 独立的 `SereinEPUB` 模块解析书籍，AppKit 与 TextKit 2 排版，不引入 WebView |
 | 目录树 | NSOutlineView |
 | 布局 | NSSplitViewController |
 | 窗口样式 | 原生标题栏 + 顶部 `NSTitlebarAccessoryViewController`，承载侧栏按钮与水平 tabs |
@@ -66,6 +70,8 @@ flowchart LR
     H --> J["WindowWorkspace"]
     J --> J1["ReaderLayoutGroup"]
     E1 --> K["PDFView / lazy PDFDocument"]
+    E1 --> R["EPUBReader / TextKit 2"]
+    R --> S["EPUBPublication / SereinEPUB"]
     E1 --> L["HighlightService + Undo"]
     E1 --> M["ThemeManager"]
     E1 --> P["ReadingFocusOverlayView"]
@@ -78,12 +84,14 @@ flowchart LR
 | 决策 | 结论 |
 |---|---|
 | 多文档管理 | `DocumentStore` 持有多个 `DocumentSession` |
-| 多窗口管理 | 每个窗口独立维护标签、搜索、分屏和阅读位置，支持合并窗口与跨窗口移动 PDF。退出时保存仍打开的窗口。关闭其他窗口时释放不再使用的文档，不保存窗口历史。 |
+| 多窗口管理 | 每个窗口独立维护标签、搜索、分屏和阅读位置，支持合并窗口与跨窗口移动文档。退出时保存仍打开的窗口。关闭其他窗口时释放不再使用的文档，不保存窗口历史。 |
 | 侧栏布局 | `SidebarArrangement` 根据窗口偏好分配文档栏与导航栏。垂直标签默认在导航栏对侧，也可在同侧上方。水平标签保留上下排列偏好，切回垂直标签时恢复。 |
 | 中栏承载 | `ReaderWorkspaceViewController` 按稳定 pane ID 管理动态 Reader,以 `NSSplitView` + `ReaderSplitHostView` 递归呈现分屏树 |
-| 目录来源 | 导航栏或浮动目录需要时才从 `PDFDocument.outlineRoot` 抽取 `OutlineNode` |
+| 目录来源 | PDF 按需读取 `PDFDocument.outlineRoot`。EPUB 读取 NAV 或 NCX，映射为相同的 `OutlineNode`，目标指向分节和锚点。 |
+| EPUB 资源 | 仅 EPUB 会话创建电子书状态。可见窗格共享书籍与相同章节的读取任务。最后一个窗格移除后释放归档和正文。跨文档搜索使用独立的可取消任务，不创建阅读视图。 |
+| 阅读位置 | `ReadingLocation` 保持原有 PDF 页码与坐标编码。EPUB 使用分节索引和规范化正文的 UTF-16 偏移，搜索、目录与导航历史共用坐标。 |
 | 搜索预览 | find bar 只负责输入 / scope / 大小写 / 全词 / 导航,命中列表放在导航栏。首次提交非空搜索时记录原面板和显隐状态，结束搜索或切换标签时恢复。用户主动切换面板或显隐时以新选择为准；搜索条仅显示时约束为阅读区宽度，隐藏时不参与阅读区最小宽度计算 |
-| 搜索范围 | `This Document` / `All Open`;`All Open` 覆盖当前窗口的公开 PDF tabs,跨文档命中点击先切 session 再跳转；结果以窗口级 `SearchSnapshot` 显式重建，读取不触发 PDF IO |
+| 搜索范围 | `This Document` / `All Open` 覆盖当前文档或当前窗口的 PDF 与 EPUB 标签。优先聚焦已显示结果的窗格。侧栏按分组标题位置读取 `SearchSnapshot`，不为每条命中重复建立行数据。 |
 | 多 PDF 连续阅读 | 窗口内连续组保存有序 session IDs;不合成虚拟 PDF,只在页边界切换到组内相邻 PDF |
 | PDF 热重载 | `DocumentStore` 通过文件 / 目录事件监听已打开 PDF,空闲时不轮询;原地写入只检查对应文件,原子替换及目录重建后重新绑定监听;只重载 clean sessions,优先恢复 PDFView 实时页码;dirty 批注会话保持内存状态 |
 | PDF 库 | 配置保存库文件夹路径;首次打开库时递归扫描 PDF,建立轻量 root / folder / search 索引并缓存,用轻量搜索面板打开目标文件 |
@@ -527,6 +535,9 @@ Features/Translation/                     # 选区翻译与译文注释
   TranslationPanelContent.swift           # 翻译小窗展示内容的模型
 
 Features/PDFTools/                        # 页内编辑、签名、表单、整理、合并和固定副本
+EPUB/                                     # ZIP 按需读取、包与目录解析、正文、样式和有界排版片段
+UI/EPUB/                                  # EPUB 阅读视图、文字排版与图片附件
+
 Features/Annotations/                     # 高亮批注功能域
   HighlightColor.swift                    # 六种预设、自定义 sRGB 与全局常用色
   PDFMarkupReader.swift                   # 导入时识别文字标记，保留已有高亮的透明度
@@ -548,7 +559,7 @@ Features/Theme/                           # 主题与夜间模式
   NightModeStyle.swift                    # 基于 immutable snapshot 的动态颜色与 PDF 映射 facade
 
 Resources/                                # 资源
-  Info.plist                              # Bundle 信息与 PDF 文档类型声明
+  Info.plist                              # Bundle 信息与 PDF、EPUB 文档类型声明
   AppIcon.svg                             # 应用图标矢量源文件
   AppIcon.icns                            # 应用图标(发布)
   AppIcon.png                             # 应用图标(1024×1024 透明导出)

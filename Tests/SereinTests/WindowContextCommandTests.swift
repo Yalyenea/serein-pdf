@@ -4,6 +4,67 @@ import XCTest
 
 @MainActor
 final class WindowContextCommandTests: XCTestCase {
+    func testEPUBOffersDocumentCommandsWithoutPDFTools() throws {
+        let app = NSApplication.shared
+        let savedMenu = app.mainMenu, savedWindows = app.windowsMenu
+        let store = makeIsolatedDocumentStore()
+        let pdf = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "menu"))
+        let otherPDF = try store.open(documentAt: TestPDFFixtures.makeBlankPDF(named: "second-menu"))
+        let book = try store.open(documentAt: makeEPUB())
+        let controller = MainWindowController(documentStore: store)
+        let delegate = AppDelegate()
+        defer {
+            NotificationCenter.default.removeObserver(delegate)
+            controller.close()
+            app.mainMenu = savedMenu
+            app.windowsMenu = savedWindows
+        }
+        delegate.installMenuForTesting(documentStore: store, controllers: [controller])
+        let id = controller.windowID
+        store.selectSessions([pdf.id, book.id], in: id)
+        XCTAssertEqual(store.selectedPDFSessionIDs(in: id), [pdf.id])
+        XCTAssertEqual(OpenTabsPaletteItem(session: book, isActive: true).compactPageText, "§ 1")
+        let palette = delegate.availableCommandPaletteCommands(targetWindowID: id)
+        let commands = Set(palette.map(\.command))
+        let common: Set<ShortcutCommand> = [
+            .showOutline, .showSearch, .findInDocument, .findAllOpen, .openWith, .openContainingFolder,
+            .copyCurrentPDFPath, .shareDocument, .zoomIn, .zoomOut, .pageDown, .goToFirstPage, .gotoPage,
+            .moveCurrentPDFToNewWindow, .toggleImmersiveMode, .toggleNightMode, .toggleReadingFocus,
+        ]
+        XCTAssertTrue(common.isSubset(of: commands), "Missing \(common.subtracting(commands))")
+        let pdfOnly: Set<ShortcutCommand> = [
+            .showPages, .showAnnotations, .editPDF, .mergePDFs, .organizePages, .saveAnnotations,
+            .printDocument, .sendCurrentPDFToCodex, .copyCurrentPageAsImage, .exportCleanCopy,
+            .exportHighlights, .toggleAllPagesOverview, .toggleRightSidebarMode, .fitWidth, .book,
+            .startContinuousReading, .toggleContinuousReading,
+        ]
+        XCTAssertTrue(commands.isDisjoint(with: pdfOnly), "Unexpected \(commands.intersection(pdfOnly))")
+        store.selectSessions([pdf.id, otherPDF.id, book.id], in: id)
+        XCTAssertEqual(store.selectedPDFSessionIDs(in: id), [pdf.id, otherPDF.id])
+        XCTAssertTrue(delegate.availableCommandPaletteCommands(targetWindowID: id).contains { $0.command == .mergePDFs })
+        store.selectSessions([pdf.id, book.id], in: id)
+        XCTAssertEqual(palette.first { $0.command == .gotoPage }?.title, L10n.text("Go to Section…", "跳转到分节…"))
+        delegate.withCommandWindowContext(id) {
+            XCTAssertEqual(delegate.currentPublicDocumentSession()?.id, book.id)
+            XCTAssertNil(delegate.currentPageImageSession())
+            XCTAssertNil(delegate.currentPDFShareContext())
+            let handlers = delegate.shortcutHandlerMap()
+            for command: ShortcutCommand in [.editPDF, .organizePages, .toggleAllPagesOverview, .book, .showPages] {
+                handlers[command]?()
+            }
+            XCTAssertNil(controller.pdfEditor)
+            XCTAssertFalse(controller.isAllPagesOverviewActive)
+            XCTAssertEqual(store.activeSession(in: id)?.displayMode, book.displayMode)
+            XCTAssertNotEqual(store.rightSidebarMode(in: id), .pages)
+            XCTAssertFalse(store.isPDFDocumentLoaded(for: book.id))
+            store.activateTab(sessionID: pdf.id, in: id)
+            XCTAssertTrue(controller.canPerformWindowCommand(.showPages))
+            XCTAssertEqual(delegate.currentPageImageSession()?.id, pdf.id)
+            let pdfPalette = delegate.availableCommandPaletteCommands(targetWindowID: id)
+            XCTAssertEqual(pdfPalette.first { $0.command == .gotoPage }?.title, ShortcutCommand.gotoPage.menuTitle)
+        }
+    }
+
     private func click(in window: NSWindow) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [],
             timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))

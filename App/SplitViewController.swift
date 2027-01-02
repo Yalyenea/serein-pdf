@@ -783,29 +783,38 @@ final class SplitViewController: NSSplitViewController {
     }
 
     private func activateSearchMatch(_ match: SearchSidebarMatch) {
-        let isSplit = documentStore.isSplitEnabled(in: windowID)
-        let focusedSessionID = documentStore.displayedSessionID(
-            for: documentStore.focusedPane(in: windowID),
-            in: windowID
-        )
-        let activeSessionID = documentStore.activeSessionID(in: windowID)
-        let alreadyShowingMatch = isSplit
-            ? focusedSessionID == match.sessionID
-            : activeSessionID == match.sessionID
+        guard let workspace = documentStore.windowWorkspace(for: windowID) else { return }
+        // All-open results belong to tabs. A comparison pane has its own reading session.
+        let allOpen = workspace.searchScope == .allOpen
+        func showsMatch(_ pane: ReaderPane) -> Bool {
+            let id = workspace.activeGroup?.sessionIDsByPane[pane]
+            return (allOpen ? documentStore.publicSessionID(for: id, in: workspace) : id) == match.sessionID
+        }
+        let visiblePane = showsMatch(workspace.focusedPane) ? workspace.focusedPane
+            : workspace.paneIDs.first(where: showsMatch)
+        let alreadyShowingMatch = visiblePane != nil
 
         // Skip redundant activate for same-session find-next; store notify was wiping
         // search table selection under the full chrome observer graph.
-        if alreadyShowingMatch == false {
+        if let visiblePane {
+            if visiblePane != workspace.focusedPane {
+                if workspace.activeGroup?.zoomedPane != nil { documentStore.togglePaneZoom(in: windowID) }
+                documentStore.setFocusedPane(visiblePane, in: windowID)
+            }
+        } else {
             readerWorkspaceViewController.activeReaderViewController()
                 .recordCurrentPositionForNavigation()
-            let targetPane = isSplit ? documentStore.focusedPane(in: windowID) : nil
+            let targetPane = workspace.isSplitEnabled ? workspace.focusedPane : nil
             documentStore.activate(sessionID: match.sessionID, in: windowID, targetPane: targetPane)
         }
-        guard let selection = documentStore.searchSelection(for: match) else { return }
-        readerWorkspaceViewController.activeReaderViewController().go(
-            to: selection,
-            recordHistory: alreadyShowingMatch
-        )
+        let reader = readerWorkspaceViewController.activeReaderViewController()
+        switch match.location {
+        case .chapter(let index):
+            reader.epubReader?.select(chapter: index, range: match.textRange, recordHistory: alreadyShowingMatch)
+        case .page:
+            guard let selection = documentStore.searchSelection(for: match) else { return }
+            reader.go(to: selection, recordHistory: alreadyShowingMatch)
+        }
         syncFindStatus()
     }
 

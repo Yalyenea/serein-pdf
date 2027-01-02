@@ -12,6 +12,13 @@ enum RightSidebarMode: Int, CaseIterable, Codable, Sendable {
     case search = 2
     case annotations = 3
 
+    func supports(_ session: DocumentSession) -> Bool {
+        switch self {
+        case .outline, .search: true
+        case .pages, .annotations: !session.isEPUB
+        }
+    }
+
     func toggledPreviewMode() -> RightSidebarMode {
         switch self {
         case .outline:
@@ -35,7 +42,7 @@ enum SearchScope: String, CaseIterable, Codable, Sendable {
         case .currentDocument:
             L10n.text("Find in document", "在当前文档中查找")
         case .allOpen:
-            L10n.text("Find in all open PDFs", "在所有打开的 PDF 中查找")
+            L10n.text("Find in all open documents", "在所有打开的文档中查找")
         }
     }
 }

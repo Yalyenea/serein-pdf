@@ -3,6 +3,20 @@ import XCTest
 @testable import Serein
 
 final class ReadingStateStoreTests: XCTestCase {
+    func testLegacyPDFLocationKeepsItsOriginalEncodingAlongsideEPUB() throws {
+        let oldRecord = Data("""
+        {"url":"file:///tmp/legacy.pdf","displayMode":"single_page_continuous",
+         "scaleMode":"manual","scaleFactor":1.25,
+         "readingPosition":{"pageIndex":42,"pointX":18.5,"pointY":312}}
+        """.utf8)
+        let state = try JSONDecoder().decode(PersistedReadingState.self, from: oldRecord)
+        XCTAssertEqual(state.readingPosition, .pdf(ReadingPosition(pageIndex: 42, point: CGPoint(x: 18.5, y: 312))))
+        let encodedLocation = try JSONEncoder().encode(state.readingPosition)
+        XCTAssertEqual(try JSONDecoder().decode(ReadingPosition.self, from: encodedLocation), state.readingPosition.pdfPosition)
+        let positions = [state.readingPosition, .epub(EPUBPosition(chapter: 2, offset: 312))]
+        XCTAssertEqual(try JSONDecoder().decode([ReadingLocation].self, from: JSONEncoder().encode(positions)), positions)
+    }
+
     func testConcurrentSavesAndFlushesPreserveEveryReadingState() throws {
         let suiteName = "SereinTests.ReadingStateStore.Concurrent.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -38,7 +52,7 @@ final class ReadingStateStoreTests: XCTestCase {
             displayMode: .bookContinuous,
             scaleMode: .manual,
             scaleFactor: 1.6,
-            readingPosition: ReadingPosition(pageIndex: 5, point: CGPoint(x: 18, y: 24))
+            readingPosition: .pdf(ReadingPosition(pageIndex: 5, point: CGPoint(x: 18, y: 24)))
         )
 
         try store.saveState(state)
@@ -66,8 +80,8 @@ final class ReadingStateStoreTests: XCTestCase {
         try store.saveState(makeState(url: third, page: 2))
 
         XCTAssertNil(try store.loadState(for: first))
-        XCTAssertEqual(try store.loadState(for: second)?.readingPosition.pageIndex, 1)
-        XCTAssertEqual(try store.loadState(for: third)?.readingPosition.pageIndex, 2)
+        XCTAssertEqual(try store.loadState(for: second)?.readingPosition.pdfPosition?.pageIndex, 1)
+        XCTAssertEqual(try store.loadState(for: third)?.readingPosition.pdfPosition?.pageIndex, 2)
 
         userDefaults.removePersistentDomain(forName: suiteName)
     }
@@ -141,8 +155,8 @@ final class ReadingStateStoreTests: XCTestCase {
 
         let store = UserDefaultsReadingStateStore(userDefaults: userDefaults, debounceInterval: 0)
 
-        XCTAssertEqual(try store.loadState(for: first)?.readingPosition.pageIndex, 4)
-        XCTAssertEqual(try store.loadState(for: second)?.readingPosition.pageIndex, 8)
+        XCTAssertEqual(try store.loadState(for: first)?.readingPosition.pdfPosition?.pageIndex, 4)
+        XCTAssertEqual(try store.loadState(for: second)?.readingPosition.pdfPosition?.pageIndex, 8)
         let migratedStates = try JSONDecoder().decode(
             [String: PersistedReadingState].self,
             from: try XCTUnwrap(userDefaults.data(forKey: UserDefaultsReadingStateStore.stateKey))
@@ -168,7 +182,7 @@ final class ReadingStateStoreTests: XCTestCase {
             displayMode: .twoUpContinuous,
             scaleMode: .fitWidth,
             scaleFactor: 1.65,
-            readingPosition: ReadingPosition(pageIndex: 3, point: CGPoint(x: 21, y: 34))
+            readingPosition: .pdf(ReadingPosition(pageIndex: 3, point: CGPoint(x: 21, y: 34)))
         )
         try store.saveState(expectedState)
 
@@ -202,7 +216,7 @@ final class ReadingStateStoreTests: XCTestCase {
         try store.flush()
 
         let peer = UserDefaultsReadingStateStore(userDefaults: userDefaults, debounceInterval: 0)
-        XCTAssertEqual(try peer.loadState(for: url)?.readingPosition.pageIndex, 3)
+        XCTAssertEqual(try peer.loadState(for: url)?.readingPosition.pdfPosition?.pageIndex, 3)
     }
 
     private func makeState(url: URL, page: Int) -> PersistedReadingState {
@@ -211,7 +225,7 @@ final class ReadingStateStoreTests: XCTestCase {
             displayMode: .singlePageContinuous,
             scaleMode: .manual,
             scaleFactor: 1.0,
-            readingPosition: ReadingPosition(pageIndex: page, point: .zero)
+            readingPosition: .pdf(ReadingPosition(pageIndex: page, point: .zero))
         )
     }
 }

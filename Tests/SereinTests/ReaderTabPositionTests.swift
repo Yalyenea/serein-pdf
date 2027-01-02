@@ -48,7 +48,7 @@ struct ReaderTabPositionTests {
             store.activate(sessionID: first.id)
             // Restoring a PDF must never persist its temporary first-page viewport.
             #expect(store.session(for: first.id)?.lastReadPosition.pageIndex == before.pageIndex)
-            #expect(readingStates.states[first.url]?.readingPosition.pageIndex == before.pageIndex)
+            #expect(readingStates.states[first.url]?.readingPosition.pdfPosition?.pageIndex == before.pageIndex)
             settle(window)
             NotificationCenter.default.post(name: .documentStoreDidChange, object: store)
             settle(window)

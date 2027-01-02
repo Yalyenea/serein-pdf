@@ -6,6 +6,7 @@ on:
     paths: &reader_paths
       - "App/**"
       - "Core/**"
+      - "EPUB/**"
       - "Features/**"
       - "UI/**"
       - "Tests/**"

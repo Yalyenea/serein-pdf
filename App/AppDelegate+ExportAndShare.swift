@@ -38,7 +38,9 @@ private enum ShareDocumentError: Error, LocalizedError {
 
 extension AppDelegate {
     @objc func mergePDFs(_ sender: Any?) {
-        guard let controller = mainWindowController, let parent = controller.window else { return }
+        guard let controller = mainWindowController, let parent = controller.window,
+              documentStore.activeSession(in: controller.windowID)?.isEPUB != true ||
+                documentStore.selectedPDFSessionIDs(in: controller.windowID).count > 1 else { return }
         PDFMergeController.present(in: parent, store: documentStore, windowID: controller.windowID)
     }
 
@@ -49,7 +51,7 @@ extension AppDelegate {
               let window = controller.window,
               window.attachedSheet == nil,
               let session = documentStore.activeSession(in: controller.windowID),
-              session.isBlank == false else { return }
+              session.isPDF else { return }
 
         do {
             let document = try documentStore.pdfDocument(for: session.id)
@@ -74,6 +76,12 @@ extension AppDelegate {
 
     @objc
     func shareDocument(_ sender: Any?) {
+        if let controller = mainWindowController,
+           let session = documentStore.activeSession(in: controller.windowID), session.isEPUB {
+            do { try presentSharingPicker(items: [session.url], from: controller) }
+            catch { presentShareError(error) }
+            return
+        }
         guard let context = currentPDFShareContext() else { return }
         let document: PDFDocument
         do { document = try documentStore.pdfDocument(for: context.session.id) }
@@ -257,7 +265,7 @@ extension AppDelegate {
     @objc
     func sendCurrentPDFToCodex(_ sender: Any?) {
         guard appConfiguration.integrations.codexEnabled,
-              let session = currentPublicPDFSession(),
+              let session = currentPublicDocumentSession(), session.isPDF,
               saveBeforeSharingIfNeeded(session) else { return }
         openFilesInCodex([session.url])
     }
@@ -310,20 +318,13 @@ extension AppDelegate {
     }
 
     func focusedPDFSession(in windowID: UUID) -> DocumentSession? {
-        let pane = documentStore.isSplitEnabled(in: windowID)
-            ? documentStore.focusedPane(in: windowID)
-            : .primary
-        guard let sessionID = documentStore.displayedSessionID(for: pane, in: windowID),
-              let session = documentStore.session(for: sessionID),
-              session.isBlank == false else {
-            return nil
-        }
+        guard let session = documentStore.activeSession(in: windowID), session.isPDF else { return nil }
         return session
     }
 
-    func currentPublicPDFSession() -> DocumentSession? {
+    func currentPublicDocumentSession() -> DocumentSession? {
         guard let windowID = mainWindowController?.windowID,
-              let focusedSession = focusedPDFSession(in: windowID),
+              let focusedSession = documentStore.activeSession(in: windowID), !focusedSession.isBlank,
               let publicSessionID = documentStore.publicSessionID(
                 forDisplayedSessionID: focusedSession.id,
                 in: windowID
@@ -357,8 +358,8 @@ extension AppDelegate {
 
     func rebuildOpenWithMenu() {
         menus.openWithMenu.removeAllItems()
-        guard let session = currentPublicPDFSession() else {
-            addUnavailableOpenWithItem(to: menus.openWithMenu, title: L10n.text("No PDF Open", "未打开 PDF"))
+        guard let session = currentPublicDocumentSession() else {
+            addUnavailableOpenWithItem(to: menus.openWithMenu, title: L10n.text("No Document Open", "未打开文档"))
             return
         }
         populateOpenWithMenu(menus.openWithMenu, session: session)
@@ -412,7 +413,7 @@ extension AppDelegate {
         guard let controller = mainWindowController,
               let id = documentStore.activeSessionID(in: controller.windowID),
               let session = sessionAfterFinishingText(for: id),
-              session.isBlank == false else { return nil }
+              session.isPDF else { return nil }
         return (controller, session)
     }
 
@@ -587,7 +588,7 @@ extension AppDelegate {
     }
 
     func presentExternalApplicationError(_ error: Error) {
-        presentErrorAlert(error, message: L10n.text("Failed to open PDF", "无法打开 PDF"))
+        presentErrorAlert(error, message: L10n.text("Failed to open document", "无法打开文档"))
     }
 
     func presentConfigurationError(_ error: Error) {
@@ -620,7 +621,7 @@ extension AppDelegate {
 
     func currentHighlightExportContext() -> (documentTitle: String, groups: [DocumentHighlightGroup])? {
         guard let windowID = mainWindowController?.windowID,
-              let session = documentStore.activeSession(in: windowID) else { return nil }
+              let session = documentStore.activeSession(in: windowID), session.isPDF else { return nil }
         let groups = documentStore.annotationGroups(for: session.id)
         guard groups.isEmpty == false else { return nil }
         return (session.title, groups)
@@ -629,7 +630,7 @@ extension AppDelegate {
     func currentAllOpenHighlightExportContext() -> [HighlightExporter.DocumentGroups]? {
         guard let windowID = mainWindowController?.windowID else { return nil }
         let documents = documentStore.sessions(in: windowID).compactMap { session -> HighlightExporter.DocumentGroups? in
-            guard session.isBlank == false else { return nil }
+            guard session.isPDF else { return nil }
             let groups = documentStore.annotationGroups(for: session.id)
             guard groups.isEmpty == false else { return nil }
             return (documentTitle: session.title, groups: groups)
@@ -641,7 +642,7 @@ extension AppDelegate {
     /// treated as potentially containing highlights; the explicit export action
     /// resolves the exact groups after the user chooses it.
     func mayHaveHighlights(_ session: DocumentSession) -> Bool {
-        guard session.isBlank == false else { return false }
+        guard session.isPDF else { return false }
         guard session.isAnnotationCacheLoaded else { return true }
         return session.annotationCache.groups.isEmpty == false
     }

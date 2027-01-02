@@ -235,7 +235,7 @@ extension DocumentStore {
     func saveAnnotations(for sessionID: UUID) throws {
         let sessionID = documentSessionID(for: sessionID)
         guard let sessionIndex = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
-        guard sessions[sessionIndex].isBlank == false else { return }
+        guard sessions[sessionIndex].isPDF else { return }
         guard sessions[sessionIndex].isDirty else { return }
         let document = try pdfDocument(for: sessionID)
         let url = sessions[sessionIndex].url
@@ -277,7 +277,7 @@ extension DocumentStore {
         var errors: [URL: Error] = [:]
         // The annotation autosave preference does not authorize page deletion
         // or reordering on disk. Keep structural edits pending until Save.
-        for session in sessions where session.isDirty && !session.isBlank && !session.hasPageChanges {
+        for session in sessions where session.isDirty && session.isPDF && !session.hasPageChanges {
             guard let interval = session.annotationSavePolicy.autoSaveInterval,
                   let dirtySince = session.dirtySince,
                   now.timeIntervalSince(dirtySince) >= interval else { continue }
@@ -402,7 +402,7 @@ extension DocumentStore {
     }
 
     func ensureAnnotationCacheLoaded(for sessionIndex: Int) {
-        guard sessions[sessionIndex].isAnnotationCacheLoaded == false else { return }
+        guard sessions[sessionIndex].isPDF, sessions[sessionIndex].isAnnotationCacheLoaded == false else { return }
         rebuildAnnotationCache(for: sessionIndex)
     }
 }
