@@ -204,16 +204,15 @@ final class ReferencePreviewTests: XCTestCase {
     }
 
     func testTargetIsVisibleWithRotatedAndOffsetCropBoxes() throws {
-        let fixture = try makeFixture()
-        defer { fixture.window.close() }
-        let document = try XCTUnwrap(fixture.view.document)
         let cropBox = NSRect(x: 36, y: 48, width: 528, height: 704)
-        fixture.targetPage.setBounds(cropBox, for: .cropBox)
         let point = NSPoint(x: cropBox.maxX - 72, y: cropBox.minY + 90)
 
         for rotation in [0, 90, 180, 270] {
-            fixture.targetPage.rotation = rotation
-            let destination = PDFDestination(page: fixture.targetPage, at: point)
+            let document = TestPDFFixtures.makeBlankDocument(pageCount: 2, pageSize: NSSize(width: 600, height: 800))
+            let target = try XCTUnwrap(document.page(at: 1))
+            target.setBounds(cropBox, for: .cropBox)
+            target.rotation = rotation
+            let destination = PDFDestination(page: target, at: point)
             let preview = try makePreview(destination: destination, document: document)
             defer { preview.window.close() }
             let page = try XCTUnwrap(preview.pdfView.currentPage)

@@ -621,6 +621,7 @@ Tests/SereinTests/                      # Swift Testing + XCTest 测试套件
 - `24523f8` 让更新助手独立运行。`AppUpdateServiceTests.testScheduleInstallAndRelaunchStagesDMGAndReplacesAppInDetachedSession` 曾在重启标记写入后立即断言临时目录已删除。模拟程序现在等到暂存完成才退出，测试等到助手清理目录后核对替换与重启。让重启命令晚 250 ms 返回可以复现旧问题。
 - `fc1e3af` 处理了页面布局完成后圆点被遮挡的问题。这次入口是 `CommentIconOverlayTests.testCommentChangesRefreshDotsWithoutResizingReader`。首次挂载与后续编辑都要等到自绘圆点数量正确、原生图标已隐藏。隔离副本中将评论刷新延后 180 ms，修复前复现失败，修复后整组通过。
 - `PresentationAnnotationOverlayViewTests.testPageCoordinateRoundTripSurvivesCropRotationAndZoom` 旋转已挂载的页面后立即关闭窗口。GitHub 上运行到 `ReaderCommentCardTests` 时，主队列才处理 PDFKit 的 `didRotatePageNotification:` 回调，崩溃于 `layoutDocumentView`。沿用 `cd8954a` 里评论命中测试的做法，旋转前解绑文档，重新挂载后检查四个方向和两档缩放的坐标转换。
+  - 引用预览测试也触发了同一回调。Mac mini 上连续运行 `ReferencePreviewHistoryTests.testSourceLinkHitTestingSurvivesRotationAndOffsetCropBox` 和 `ReferencePreviewScrollingTests.testDeclinedSplitKeepsPreviewOpen` 即可复现。前者在挂载源文档前裁剪和旋转目标页，`ReferencePreviewTests.testTargetIsVisibleWithRotatedAndOffsetCropBoxes` 直接用独立文档创建预览。三项回归一起通过。
 
 PDF 滚动位置延迟写回期间调整菜单，外观通知会让阅读器重新应用旧坐标。在 870 × 620 的窗口里，`ReaderContextMenuTests.testColorLayoutKeepsOriginalSwatchAndSelectedMarkTarget` 的标记从可见位置移出了视口。阅读器现在先提交待写回的位置，再比较显示状态。`NavigationHistoryTests.testChangingMenuLayoutKeepsThePendingPDFScrollPosition` 同时检查可见位置、保存位置与导航历史。
 

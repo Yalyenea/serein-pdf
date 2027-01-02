@@ -125,10 +125,11 @@ final class ReferencePreviewHistoryTests: XCTestCase {
 
     func testSourceLinkHitTestingSurvivesRotationAndOffsetCropBox() throws {
         for rotation in [0, 90, 180, 270] {
-            let fixture = try PreviewHistoryFixture()
+            let fixture = try PreviewHistoryFixture { target in
+                target.setBounds(NSRect(x: 36, y: 48, width: 528, height: 704), for: .cropBox)
+                target.rotation = rotation
+            }
             defer { fixture.close() }
-            fixture.pages[1].setBounds(NSRect(x: 36, y: 48, width: 528, height: 704), for: .cropBox)
-            fixture.pages[1].rotation = rotation
             let content = try fixture.show()
 
             try fixture.clickLink(in: content, sourcePageIndex: 1, corruptCopiedAction: true)
@@ -260,10 +261,11 @@ private final class PreviewHistoryFixture {
     let window: NSWindow
     let controller = ReaderReferencePreviewController(documentStore: makeIsolatedDocumentStore())
 
-    init() throws {
+    init(prepareTarget: (PDFPage) -> Void = { _ in }) throws {
         _ = NSApplication.shared
         let sourceDocument = TestPDFFixtures.makeBlankDocument(pageCount: 3, pageSize: NSSize(width: 600, height: 800))
         let sourcePages = try (0..<3).map { try XCTUnwrap(sourceDocument.page(at: $0)) }
+        prepareTarget(sourcePages[1])
         document = sourceDocument
         pages = sourcePages
         links = sourcePages.indices.map { _ in
